@@ -92,7 +92,7 @@ services:
       - AWS_S3_BUCKET=${AWS_S3_BUCKET:-}
     volumes:
       - ./storage:/app/storage
-    command: celery -A app.worker.celery_app worker --loglevel=warning --concurrency=4
+    command: celery -A app.workers.celery_app worker --loglevel=warning --concurrency=4
     deploy:
       resources:
         limits:
@@ -115,7 +115,7 @@ services:
       - STORAGE_LOCAL_PATH=/app/storage
     volumes:
       - ./storage:/app/storage
-    command: celery -A app.worker.celery_app beat --loglevel=warning
+    command: celery -A app.workers.celery_app beat --loglevel=warning
     deploy:
       resources:
         limits:

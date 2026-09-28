@@ -80,7 +80,7 @@ services:
       dockerfile: Dockerfile
     container_name: docuflow_worker
     restart: always
-    command: celery -A app.worker.celery_app worker --loglevel=info
+    command: celery -A app.workers.celery_app worker --loglevel=info
     environment:
       - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-docuflow}:${POSTGRES_PASSWORD:-docuflow_pass}@db:5432/${POSTGRES_DB:-docuflow_db}
       - SYNC_DATABASE_URL=postgresql://${POSTGRES_USER:-docuflow}:${POSTGRES_PASSWORD:-docuflow_pass}@db:5432/${POSTGRES_DB:-docuflow_db}
@@ -106,7 +106,7 @@ services:
       dockerfile: Dockerfile
     container_name: docuflow_beat
     restart: always
-    command: celery -A app.worker.celery_app beat --loglevel=info
+    command: celery -A app.workers.celery_app beat --loglevel=info
     environment:
       - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-docuflow}:${POSTGRES_PASSWORD:-docuflow_pass}@db:5432/${POSTGRES_DB:-docuflow_db}
       - SYNC_DATABASE_URL=postgresql://${POSTGRES_USER:-docuflow}:${POSTGRES_PASSWORD:-docuflow_pass}@db:5432/${POSTGRES_DB:-docuflow_db}
