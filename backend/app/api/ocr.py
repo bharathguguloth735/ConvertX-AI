@@ -76,6 +76,21 @@ async def run_ocr(
         db.add(ocr_record)
         await db.flush()
 
+        # Save to MongoDB Atlas (Option A: Hybrid Architecture)
+        try:
+            from app.services.mongo_service import OCRRepository
+            await OCRRepository.save_ocr_result(
+                file_id=db_file.id,
+                user_id=current_user.id,
+                text=result.get("text", ""),
+                confidence=int(result.get("confidence") or 0),
+                language=language,
+                pages=result.get("pages", []),
+                sql_ocr_id=ocr_record.id,
+            )
+        except Exception as e:
+            pass
+
         return {
             "status": "completed",
             "file_id": db_file.id,

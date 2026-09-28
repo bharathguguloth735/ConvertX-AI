@@ -187,3 +187,89 @@ def test_api_key_hashing_and_prefix():
 
     # Re-hashing produces exact deterministic match
     assert hashlib.sha256(raw_key.encode("utf-8")).hexdigest() == key_hash
+
+
+@pytest.mark.asyncio
+async def test_concurrent_chunk_embeddings():
+    """Verify concurrent chunk embedding builder handles multi-chunk text cleanly."""
+    from app.api.ai import _build_document_chunks
+    sample_text = " ".join([f"Word{i} information about ConvertX AI system." for i in range(300)])
+    chunks = await _build_document_chunks("test-doc-id-123", sample_text, chunk_size=50, overlap=5)
+    assert len(chunks) > 1
+    for idx, c in enumerate(chunks):
+        assert c.chunk_index == idx
+        assert c.file_id == "test-doc-id-123"
+        assert len(c.content) > 0
+        assert c.embedding_json is not None
+
+
+def test_batch_image_compression():
+    """Verify ImageService.compress is invoked cleanly for batch processing."""
+    from PIL import Image
+    from app.services.image.image_service import ImageService
+    img = Image.new("RGB", (200, 200), color="blue")
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG")
+    orig_bytes = buf.getvalue()
+
+    compressed_bytes = ImageService.compress(orig_bytes, quality=50)
+    assert len(compressed_bytes) > 0
+    assert len(compressed_bytes) <= len(orig_bytes)
+
+
+def test_celery_task_routes_configuration():
+    """Verify Celery task routes partition PDF, Media, and AI workloads."""
+    from app.workers.celery_app import celery_app
+    routes = celery_app.conf.task_routes
+    assert routes["pdf.*"]["queue"] == "pdf_queue"
+    assert routes["batch.*"]["queue"] == "pdf_queue"
+    assert routes["image.*"]["queue"] == "media_queue"
+    assert routes["ai.*"]["queue"] == "ai_queue"
+
+
+def test_local_storage_presigned_upload_url():
+    """Verify LocalStorageService generates valid HMAC presigned upload URLs."""
+    import urllib.parse
+    from app.services.storage.storage_service import LocalStorageService, verify_signed_download_token
+
+    storage = LocalStorageService()
+    path = "uploads/test-user/report.pdf"
+    presigned = storage.generate_presigned_upload_url(
+        path=path,
+        content_type="application/pdf",
+        expires_in=600,
+    )
+    assert presigned["storage_path"] == path
+    assert presigned["method"] == "POST"
+    assert "/api/files/upload/direct" in presigned["upload_url"]
+    assert "token=" in presigned["upload_url"]
+    assert presigned["headers"]["Content-Type"] == "application/pdf"
+    assert presigned["expires_in"] == 600
+
+    # Verify that the generated token is cryptographically valid
+    parsed = urllib.parse.urlparse(presigned["upload_url"])
+    params = urllib.parse.parse_qs(parsed.query)
+    token = params["token"][0]
+    assert verify_signed_download_token(path, token) is True
+
+
+@pytest.mark.asyncio
+async def test_social_media_download_deduplication():
+    """Verify SocialMediaService.download_media caches and deduplicates concurrent downloads."""
+    from app.services.social.social_service import social_service
+
+    test_url = "https://www.instagram.com/reel/C8X9L0P5678/"
+    metadata = await social_service.analyze_url(test_url)
+    option_id = metadata.options[0].id
+
+    # 1. First download
+    c1, f1, m1 = await social_service.download_media(test_url, option_id)
+    assert len(c1) > 0
+
+    # 2. Second download of identical URL & option (serves from deduplication cache)
+    c2, f2, m2 = await social_service.download_media(test_url, option_id)
+    assert c1 == c2
+    assert f1 == f2
+    assert m1 == m2
+
+

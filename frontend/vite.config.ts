@@ -7,9 +7,16 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),
+      'react': path.resolve(__dirname, './node_modules/react'),
+      'react-dom': path.resolve(__dirname, './node_modules/react-dom'),
     },
+    dedupe: ['react', 'react-dom', 'react-router-dom', '@tanstack/react-query'],
+  },
+  optimizeDeps: {
+    include: ['react', 'react-dom', 'react-router-dom', '@tanstack/react-query'],
   },
   server: {
+    host: true,
     port: 5175,
     strictPort: true,
     proxy: {
@@ -32,6 +39,7 @@ export default defineConfig({
           'vendor-react': ['react', 'react-dom', 'react-router-dom'],
           'vendor-ui': ['lucide-react', 'framer-motion', 'recharts'],
           'vendor-utils': ['@tanstack/react-query', 'axios', 'zustand', 'date-fns', 'clsx'],
+          'vendor-pdf': ['pdf-lib'],
         },
       },
     },

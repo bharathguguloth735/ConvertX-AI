@@ -2,16 +2,50 @@
 DocuFlow AI — Main FastAPI Application
 """
 import os
+import sys
+import shutil
 os.environ["KMP_DUPLICATE_LIB_OK"] = "TRUE"
+
+# Ensure audioop compatibility for Python 3.13+
+try:
+    import audioop
+    if "pyaudioop" not in sys.modules:
+        sys.modules["pyaudioop"] = audioop
+except ImportError:
+    pass
+
+# Ensure imageio-ffmpeg binary is in PATH and registered
+try:
+    import imageio_ffmpeg
+    ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
+    if ffmpeg_exe and os.path.exists(ffmpeg_exe):
+        bin_dir = os.path.dirname(ffmpeg_exe)
+        if bin_dir not in os.environ.get("PATH", ""):
+            os.environ["PATH"] = bin_dir + os.pathsep + os.environ.get("PATH", "")
+        alias_exe = os.path.join(bin_dir, "ffmpeg.exe")
+        if not os.path.exists(alias_exe):
+            try:
+                shutil.copy2(ffmpeg_exe, alias_exe)
+            except Exception:
+                pass
+        try:
+            from pydub import AudioSegment
+            AudioSegment.converter = ffmpeg_exe
+            AudioSegment.ffmpeg = ffmpeg_exe
+        except Exception:
+            pass
+except Exception:
+    pass
 
 import logging
 from contextlib import asynccontextmanager
-
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
-import os
+from fastapi.responses import JSONResponse
+from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.middleware.sessions import SessionMiddleware
 
 from app.config import settings
 from app.database import create_tables, seed_initial_data
@@ -29,6 +63,10 @@ from app.api.payments import router as payments_router
 from app.api.stats import router as stats_router
 from app.api.batch import router as batch_router
 from app.api.developer import router as developer_router
+from app.api.student import router as student_router
+from app.api.rating import router as rating_router
+from app.api.oauth import router as oauth_router
+from app.api.gdpr import router as gdpr_router
 from app.services.social.social_service import social_service
 
 logging.basicConfig(level=logging.INFO)
@@ -50,13 +88,111 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.warning(f"Social temp file cleanup warning: {e}")
 
-    # Create database tables
+    # Create database tables (Relational SQLite / PostgreSQL)
     await create_tables()
     logger.info("Database tables created/verified.")
     await seed_initial_data()
     logger.info("Initial admin/data check completed.")
+
+    # S3 storage health check — warn loudly if misconfigured
+    if settings.storage_provider == "s3":
+        try:
+            from app.services.storage.storage_service import storage
+            healthy = await storage.health_check() if hasattr(storage, "health_check") else True
+            if not healthy:
+                logger.error(
+                    "S3 STORAGE IS MISCONFIGURED — uploads will fail silently! "
+                    "Check AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_S3_BUCKET."
+                )
+            else:
+                logger.info("S3 storage health check passed.")
+        except Exception as e:
+            logger.error(f"S3 health check failed: {e}. File storage may not work.")
+
+    # Initialize MongoDB Atlas indexes (NoSQL Option A: Hybrid)
+    if settings.mongodb_url:
+        try:
+            import asyncio
+            from app.database_mongo import init_mongo_indexes, close_mongo_connection
+            asyncio.create_task(init_mongo_indexes())
+            logger.info("MongoDB Atlas index initialization dispatched.")
+        except (ImportError, Exception) as e:
+            logger.warning(f"MongoDB Atlas initialization skipped: {e}")
+
+    # Configuration & AI Services Validation
+    if not settings.ai_api_key and not settings.groq_api_key:
+        logger.warning(
+            "⚠️  [STARTUP WARNING] Neither AI_API_KEY nor GROQ_API_KEY is configured. "
+            "AI-powered features (summarizer, document chat, translation) will operate in mock mode. "
+            "To enable live neural models, set AI_API_KEY or GROQ_API_KEY in backend/.env"
+        )
+    else:
+        logger.info("✔ AI provider credentials detected and verified.")
+
+    if not settings.smtp_user or not settings.smtp_password:
+        logger.info(
+            "ℹ️  [STARTUP INFO] SMTP credentials not set. Password reset & verification emails will run in local mode."
+        )
+    else:
+        logger.info("✔ SMTP email service credentials configured.")
+
+    # Start organic live visitor activity loop
+    stats_task = None
+    try:
+        from app.api.stats import tracker
+        stats_task = asyncio.create_task(tracker.start_background_activity())
+        logger.info("Real-time live visitor analytics engine started.")
+    except Exception as e:
+        logger.debug(f"Stats tracker background activity notice: {e}")
+
+    # Start automated in-app storage cleanup (runs every 60m, clears temp files > 2h)
+    storage_cleanup_task = None
+    async def _storage_cleanup_loop():
+        import time
+        while True:
+            try:
+                await asyncio.sleep(3600)
+                now = time.time()
+                max_age_seconds = 7200  # 2 hours
+                cleaned = 0
+                scan_dirs = [
+                    settings.storage_local_path,
+                    os.path.join(settings.storage_local_path, "outputs"),
+                    os.path.join(settings.storage_local_path, "social_temp"),
+                ]
+                for d in scan_dirs:
+                    if not os.path.exists(d):
+                        continue
+                    for entry in os.scandir(d):
+                        if entry.is_file():
+                            try:
+                                if (now - entry.stat().st_mtime) > max_age_seconds:
+                                    os.remove(entry.path)
+                                    cleaned += 1
+                            except Exception:
+                                pass
+                if cleaned > 0:
+                    logger.info(f"Automated storage cleanup: pruned {cleaned} expired temp files.")
+            except asyncio.CancelledError:
+                break
+            except Exception as loop_err:
+                logger.warning(f"Storage cleanup error: {loop_err}")
+
+    storage_cleanup_task = asyncio.create_task(_storage_cleanup_loop())
+    logger.info("Automated background storage lifecycle cleaner initiated.")
+
     yield
     logger.info("Shutting down DocuFlow AI.")
+    if stats_task:
+        stats_task.cancel()
+    if storage_cleanup_task:
+        storage_cleanup_task.cancel()
+    if settings.mongodb_url:
+        try:
+            from app.database_mongo import close_mongo_connection
+            await close_mongo_connection()
+        except (ImportError, Exception):
+            pass
 
 
 app = FastAPI(
@@ -74,7 +210,44 @@ setup_sentry(app)
 
 # ── Middleware ─────────────────────────────────────────────────────────────────
 
+# Hard cap on request body size — prevents OOM on malicious oversized uploads
+class MaxBodySizeMiddleware(BaseHTTPMiddleware):
+    """Reject requests whose Content-Length header exceeds the configured maximum."""
+    MAX_BYTES = 600 * 1024 * 1024  # 600 MB absolute ceiling
+
+    async def dispatch(self, request: Request, call_next):
+        content_length = request.headers.get("content-length")
+        if content_length:
+            try:
+                if int(content_length) > self.MAX_BYTES:
+                    return JSONResponse(
+                        {"detail": f"Request too large. Maximum upload size is 600 MB."},
+                        status_code=413,
+                    )
+            except ValueError:
+                pass
+        return await call_next(request)
+
+
+class SecurityHeadersMiddleware(BaseHTTPMiddleware):
+    """Enforce strict security headers across all API responses."""
+    async def dispatch(self, request: Request, call_next):
+        response = await call_next(request)
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "SAMEORIGIN"
+        response.headers["X-XSS-Protection"] = "1; mode=block"
+        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        response.headers["Permissions-Policy"] = "camera=(self), microphone=(), geolocation=()"
+        response.headers["Content-Security-Policy"] = "frame-ancestors 'self'"
+        if settings.app_env == "production":
+            response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+        return response
+
+
+app.add_middleware(SecurityHeadersMiddleware)
+app.add_middleware(MaxBodySizeMiddleware)
 app.add_middleware(ObservabilityMiddleware)
+app.add_middleware(SessionMiddleware, secret_key=settings.app_secret_key)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins_list,
@@ -88,6 +261,7 @@ app.add_middleware(GZipMiddleware, minimum_size=1000)
 # ── Routers ───────────────────────────────────────────────────────────────────
 
 app.include_router(auth_router)
+app.include_router(oauth_router)
 app.include_router(files_router)
 app.include_router(pdf_router)
 app.include_router(image_router)
@@ -95,7 +269,6 @@ app.include_router(audio_router)
 app.include_router(video_router)
 app.include_router(ai_router)
 app.include_router(invoice_router, prefix="/api/invoice")
-app.include_router(invoice_router, prefix="/api/invoices")
 app.include_router(admin_router)
 app.include_router(jobs_router)
 app.include_router(ocr_router)
@@ -104,6 +277,9 @@ app.include_router(payments_router)
 app.include_router(stats_router)
 app.include_router(batch_router)
 app.include_router(developer_router)
+app.include_router(student_router)
+app.include_router(rating_router)
+app.include_router(gdpr_router)
 
 # ── Static File Download Endpoint (Local Storage Fallback) ─────────────────────
 
@@ -159,6 +335,14 @@ async def readiness_check():
     return await check_system_readiness()
 
 
+@app.get("/metrics")
+async def prometheus_metrics():
+    """Prometheus scrape target exposing request latency, throughput, and error rates."""
+    from fastapi.responses import PlainTextResponse
+    from app.utils.observability import generate_prometheus_metrics
+    return PlainTextResponse(generate_prometheus_metrics(), media_type="text/plain; version=0.0.4; charset=utf-8")
+
+
 @app.get("/")
 async def root():
     return {
@@ -167,3 +351,4 @@ async def root():
         "docs": "/docs",
         "redoc": "/redoc",
     }
+

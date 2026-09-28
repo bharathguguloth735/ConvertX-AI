@@ -4,7 +4,7 @@ All image operations using Pillow.
 """
 import io
 from typing import Optional, Tuple, List
-from PIL import Image, ImageFilter, ImageEnhance, ImageOps, ExifTags
+from PIL import Image, ImageFilter, ImageEnhance, ImageOps, ExifTags, ImageDraw, ImageFont
 
 
 class ImageService:
@@ -101,9 +101,10 @@ class ImageService:
 
     @staticmethod
     def rotate(image_bytes: bytes, angle: float, expand: bool = True) -> bytes:
-        """Rotate image by given angle."""
+        """Rotate image clockwise by given angle."""
         img = Image.open(io.BytesIO(image_bytes))
-        rotated = img.rotate(angle, expand=expand, resample=Image.BICUBIC)
+        # PIL rotate angle is counter-clockwise by convention; negate to achieve clockwise rotation
+        rotated = img.rotate(-angle, expand=expand, resample=Image.BICUBIC)
         return ImageService._to_bytes(rotated, img.format or "PNG")
 
     @staticmethod
@@ -192,3 +193,182 @@ class ImageService:
         buf = io.BytesIO()
         images[0].save(buf, format="PDF", save_all=True, append_images=images[1:])
         return buf.getvalue()
+
+    # ── Exam Photo & Signature Resize Studio ─────────────────────────────────
+
+    @staticmethod
+    def exam_resize(
+        image_bytes: bytes,
+        mode: str = "photo",
+        width: int = 350,
+        height: int = 450,
+        crop_box: Optional[Tuple[int, int, int, int]] = None,
+        target_min_kb: Optional[int] = None,
+        target_max_kb: Optional[int] = None,
+        enhance_signature: bool = False,
+        add_name_date: bool = False,
+        candidate_name: Optional[str] = None,
+        photo_date: Optional[str] = None,
+        dpi: int = 300,
+        output_format: str = "JPEG",
+    ) -> Tuple[bytes, dict]:
+        """
+        Specialized exam and government portal resizer for photos and signatures.
+        Handles aspect-locked cropping, exact dimensions, signature background whitening,
+        name & date stamping, and target KB bracket optimization.
+        """
+        img = Image.open(io.BytesIO(image_bytes))
+
+        # Flatten transparency to clean white background
+        if img.mode not in ("RGB", "L"):
+            if img.mode in ("RGBA", "LA", "P"):
+                bg = Image.new("RGB", img.size, (255, 255, 255))
+                if img.mode == "P":
+                    img = img.convert("RGBA")
+                bg.paste(img, mask=img.split()[-1] if "A" in img.mode else None)
+                img = bg
+            else:
+                img = img.convert("RGB")
+        elif img.mode == "L":
+            img = img.convert("RGB")
+
+        # 1. Cropping
+        if crop_box and len(crop_box) == 4 and crop_box[2] > 0 and crop_box[3] > 0:
+            cx, cy, cw, ch = crop_box
+            cx = max(0, min(img.width - 1, int(cx)))
+            cy = max(0, min(img.height - 1, int(cy)))
+            cw = max(1, min(img.width - cx, int(cw)))
+            ch = max(1, min(img.height - cy, int(ch)))
+            img = img.crop((cx, cy, cx + cw, cy + ch))
+        else:
+            # Auto center-crop to target aspect ratio to prevent stretching/distortion
+            target_ratio = width / max(1, height)
+            current_ratio = img.width / max(1, img.height)
+            if abs(current_ratio - target_ratio) > 0.01:
+                if current_ratio > target_ratio:
+                    new_w = max(1, int(img.height * target_ratio))
+                    left = max(0, (img.width - new_w) // 2)
+                    img = img.crop((left, 0, left + new_w, img.height))
+                else:
+                    new_h = max(1, int(img.width / target_ratio))
+                    top = max(0, (img.height - new_h) // 2)
+                    img = img.crop((0, top, img.width, top + new_h))
+
+        # 2. Signature Enhancement (if mode == 'signature' or enhance_signature is True)
+        if mode == "signature" or enhance_signature:
+            gray = img.convert("L")
+            gray = ImageOps.autocontrast(gray, cutoff=2)
+            lut = []
+            for i in range(256):
+                if i > 185:
+                    lut.append(255)
+                elif i < 110:
+                    lut.append(max(0, int(i * 0.75)))
+                else:
+                    t = (i - 110) / 75.0
+                    lut.append(min(255, max(0, int(80 + t * 175))))
+            img = gray.point(lut).convert("RGB")
+
+        # 3. High-Quality Resize
+        width = max(20, min(4000, width))
+        height = max(20, min(4000, height))
+        img = img.resize((width, height), Image.LANCZOS)
+
+        # 4. Name & Date of Photo (DOPO) stamping (typically for exam photos)
+        if add_name_date and (candidate_name or photo_date):
+            banner_h = max(32, int(height * 0.18))
+            draw = ImageDraw.Draw(img)
+            # White banner at bottom with dark top border
+            draw.rectangle([(0, height - banner_h), (width, height)], fill=(255, 255, 255))
+            draw.line([(0, height - banner_h), (width, height - banner_h)], fill=(20, 20, 20), width=1)
+
+            # Font resolution
+            font_size = max(11, int(banner_h * 0.32))
+            try:
+                font = ImageFont.truetype("arial.ttf", size=font_size)
+            except Exception:
+                try:
+                    font = ImageFont.truetype("DejaVuSans.ttf", size=font_size)
+                except Exception:
+                    font = ImageFont.load_default()
+
+            lines = []
+            if candidate_name:
+                lines.append(candidate_name.strip().upper())
+            if photo_date:
+                lines.append(f"DOPO: {photo_date.strip()}")
+
+            if len(lines) == 1:
+                draw.text((width // 2, height - banner_h // 2), lines[0], fill=(0, 0, 0), font=font, anchor="mm")
+            elif len(lines) >= 2:
+                draw.text((width // 2, height - banner_h + int(banner_h * 0.30)), lines[0], fill=(0, 0, 0), font=font, anchor="mm")
+                draw.text((width // 2, height - banner_h + int(banner_h * 0.72)), lines[1], fill=(0, 0, 0), font=font, anchor="mm")
+
+        # 5. Output encoding and Target KB optimization
+        fmt = output_format.upper()
+        if fmt in ("JPG", "JPEG"):
+            fmt = "JPEG"
+        elif fmt == "PNG":
+            fmt = "PNG"
+        elif fmt == "WEBP":
+            fmt = "WEBP"
+        else:
+            fmt = "JPEG"
+
+        best_bytes: Optional[bytes] = None
+        selected_quality = 85
+
+        if fmt in ("JPEG", "WEBP"):
+            # Test descending qualities to find file size <= target_max_kb
+            qualities = [95, 90, 85, 80, 75, 70, 60, 50, 40, 30, 20, 10]
+            for q in qualities:
+                buf = io.BytesIO()
+                save_args = {"format": fmt, "quality": q, "dpi": (dpi, dpi)}
+                if fmt == "JPEG":
+                    save_args["optimize"] = True
+                img.save(buf, **save_args)
+                test_bytes = buf.getvalue()
+                test_kb = len(test_bytes) / 1024.0
+
+                if target_max_kb and test_kb > target_max_kb:
+                    # Still too large, continue stepping down quality
+                    continue
+
+                best_bytes = test_bytes
+                selected_quality = q
+                break
+
+            if best_bytes is None:
+                buf = io.BytesIO()
+                img.save(buf, format=fmt, quality=10, dpi=(dpi, dpi))
+                best_bytes = buf.getvalue()
+                selected_quality = 10
+
+            # If target_min_kb is specified and best_bytes is smaller than min_kb:
+            if target_min_kb and fmt == "JPEG":
+                min_bytes = int(target_min_kb * 1024)
+                if len(best_bytes) < min_bytes:
+                    pad_needed = min_bytes - len(best_bytes)
+                    chunk_size = min(pad_needed - 4, 65000)
+                    if chunk_size > 0:
+                        com_header = b'\xFF\xFE' + (chunk_size + 2).to_bytes(2, 'big')
+                        com_payload = b' ' * chunk_size
+                        # Insert right after SOI marker (0xFFD8)
+                        best_bytes = best_bytes[:2] + com_header + com_payload + best_bytes[2:]
+        else:
+            # PNG (Lossless)
+            buf = io.BytesIO()
+            img.save(buf, format="PNG", dpi=(dpi, dpi), optimize=True)
+            best_bytes = buf.getvalue()
+
+        actual_size_kb = round(len(best_bytes) / 1024.0, 2)
+        meta = {
+            "mode": mode,
+            "width": width,
+            "height": height,
+            "dpi": dpi,
+            "quality": selected_quality,
+            "file_size_kb": actual_size_kb,
+            "format": fmt,
+        }
+        return best_bytes, meta

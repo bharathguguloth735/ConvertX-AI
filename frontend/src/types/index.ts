@@ -252,3 +252,20 @@ export interface PlanLimits {
   batch_processing: boolean;
   api_access: boolean;
 }
+
+export interface StudentVerificationRecord {
+  id: string;
+  user_id: string;
+  student_name: string;
+  college_name: string;
+  student_id_number: string;
+  graduation_year?: number;
+  status: 'pending_review' | 'approved' | 'rejected' | 'expired';
+  ai_confidence_score: number;
+  rejection_reason?: string;
+  reviewed_by?: string;
+  extracted_text?: string;
+  id_card_filename?: string;
+  valid_until?: string;
+  created_at: string;
+}

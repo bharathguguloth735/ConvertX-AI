@@ -17,6 +17,8 @@ import {
 } from 'lucide-react';
 import apiClient from '@/api/client';
 import toast from 'react-hot-toast';
+import { getDownloadUrlWithToken, downloadFile } from '@/utils/downloadHelper';
+import { BackToToolsButton } from '@/components/BackToToolsButton';
 
 interface PIIEntity {
   id: string;
@@ -131,7 +133,7 @@ export const PDFRedactStudioPage: React.FC = () => {
       // Footer
       ctx.font = '9px system-ui, sans-serif';
       ctx.fillStyle = '#94a3b8';
-      ctx.fillText('Page 1 of 1 • DocuFlow AI Enterprise Compliance Engine', 40, 810);
+      ctx.fillText('Page 1 of 1 • ConvertX AI Enterprise Compliance Engine', 40, 810);
     }
 
     setPages([
@@ -227,7 +229,6 @@ export const PDFRedactStudioPage: React.FC = () => {
       const { data } = await apiClient.post('/pdf/apply-redactions', fd);
       setIsRedacted(true);
       setRedactedDownloadUrl(data.download_url);
-      toast.success('Redactions permanently burned into pixel layer! Safe PDF ready.');
     } catch (err: any) {
       toast.error(err?.response?.data?.detail || 'Failed to burn redactions.');
     } finally {
@@ -285,6 +286,11 @@ export const PDFRedactStudioPage: React.FC = () => {
       <div className="border-b border-slate-800 bg-slate-900/90 backdrop-blur sticky top-16 z-30 px-4 py-3">
         <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center space-x-3">
+            <BackToToolsButton
+              defaultCategory="pdf"
+              label="Back"
+              className="text-xs text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-750 px-2.5 py-1.5 rounded-lg border border-slate-700 shadow-xs mr-1"
+            />
             <div className="w-9 h-9 rounded-lg bg-rose-500/20 text-rose-400 flex items-center justify-center font-bold">
               <ShieldAlert className="w-5 h-5" />
             </div>
@@ -413,7 +419,7 @@ export const PDFRedactStudioPage: React.FC = () => {
               Zero Text Leak Guarantee
             </div>
             <p className="text-[11px] text-rose-200/80 leading-relaxed">
-              Unlike superficial CSS black banners, DocuFlow's redaction engine burns into the PDF raster pixel layer and purges underlying text glyphs. Redacted strings cannot be selected, copied, or extracted via OCR.
+              Unlike superficial CSS black banners, ConvertX's redaction engine burns into the PDF raster pixel layer and purges underlying text glyphs. Redacted strings cannot be selected, copied, or extracted via OCR.
             </p>
           </div>
         </div>
@@ -535,9 +541,13 @@ export const PDFRedactStudioPage: React.FC = () => {
                 </div>
               </div>
               <a
-                href={redactedDownloadUrl}
-                download
-                className="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs flex items-center gap-1.5 transition shadow"
+                href={getDownloadUrlWithToken(redactedDownloadUrl, 'redacted_document.pdf')}
+                download="redacted_document.pdf"
+                onClick={(e) => {
+                  e.preventDefault();
+                  downloadFile(redactedDownloadUrl, 'redacted_document.pdf');
+                }}
+                className="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs flex items-center gap-1.5 transition shadow cursor-pointer"
               >
                 <Download className="w-4 h-4" />
                 Download Redacted PDF

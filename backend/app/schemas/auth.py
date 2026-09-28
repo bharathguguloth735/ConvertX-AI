@@ -2,7 +2,7 @@
 DocuFlow AI — Pydantic Schemas for Auth
 """
 from typing import Optional
-from pydantic import BaseModel, EmailStr, field_validator, ConfigDict
+from pydantic import BaseModel, EmailStr, Field, field_validator, ConfigDict
 import re
 
 
@@ -10,7 +10,7 @@ class RegisterRequest(BaseModel):
     email: EmailStr
     username: str
     password: str
-    full_name: Optional[str] = None
+    full_name: Optional[str] = Field(None, max_length=200)
 
     @field_validator("username")
     @classmethod
@@ -24,6 +24,10 @@ class RegisterRequest(BaseModel):
     def validate_password(cls, v: str) -> str:
         if len(v) < 8:
             raise ValueError("Password must be at least 8 characters")
+        if not re.search(r"[A-Z]", v):
+            raise ValueError("Password must contain at least one uppercase letter")
+        if not re.search(r"\d", v):
+            raise ValueError("Password must contain at least one digit")
         return v
 
 
@@ -73,4 +77,51 @@ class ResetPasswordRequest(BaseModel):
     def validate_password(cls, v: str) -> str:
         if len(v) < 8:
             raise ValueError("Password must be at least 8 characters")
+        if not re.search(r"[A-Z]", v):
+            raise ValueError("Password must contain at least one uppercase letter")
+        if not re.search(r"\d", v):
+            raise ValueError("Password must contain at least one digit")
         return v
+
+
+class LogoutRequest(BaseModel):
+    refresh_token: Optional[str] = None
+    all_devices: bool = False
+
+
+class UpdateProfileRequest(BaseModel):
+    full_name: Optional[str] = Field(None, max_length=200)
+    avatar_url: Optional[str] = Field(None, max_length=500)
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str
+    new_password: str
+
+    @field_validator("new_password")
+    @classmethod
+    def validate_password(cls, v: str) -> str:
+        if len(v) < 8:
+            raise ValueError("New password must be at least 8 characters")
+        if not re.search(r"[A-Z]", v):
+            raise ValueError("New password must contain at least one uppercase letter")
+        if not re.search(r"\d", v):
+            raise ValueError("New password must contain at least one digit")
+        return v
+
+
+class ResendVerificationRequest(BaseModel):
+    email: EmailStr
+
+
+class UserUsageResponse(BaseModel):
+    plan: str
+    role: str
+    storage_used_bytes: int
+    storage_limit_bytes: int
+    ai_requests_used: int
+    ai_requests_limit: int
+    conversions_used: int
+    conversions_limit: int
+    total_files: int
+    files_by_type: dict[str, int]

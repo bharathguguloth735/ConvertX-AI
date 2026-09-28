@@ -4,7 +4,7 @@ DocuFlow AI — Image & Audio & Video API Routers (combined for brevity)
 import uuid
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
 from sqlalchemy.ext.asyncio import AsyncSession
-from typing import Optional
+from typing import Optional, List
 
 from app.database import get_db
 from app.models import User, File as FileModel, FileStatus, ToolCategory
@@ -85,6 +85,81 @@ async def resize_image(
         return {"status": "completed", "output_file_id": f.id, "filename": name, "download_url": storage.get_url(f.id, name)}
     except Exception as e:
         raise HTTPException(500, f"Resize failed: {str(e)[:200]}")
+
+
+@image_router.post("/exam-resize")
+async def exam_resize_image(
+    file: UploadFile = File(...),
+    mode: str = Form("photo"),
+    width: int = Form(350),
+    height: int = Form(450),
+    crop_x: Optional[int] = Form(None),
+    crop_y: Optional[int] = Form(None),
+    crop_w: Optional[int] = Form(None),
+    crop_h: Optional[int] = Form(None),
+    target_min_kb: Optional[int] = Form(None),
+    target_max_kb: Optional[int] = Form(None),
+    enhance_signature: bool = Form(False),
+    add_name_date: bool = Form(False),
+    candidate_name: Optional[str] = Form(None),
+    photo_date: Optional[str] = Form(None),
+    dpi: int = Form(300),
+    output_format: str = Form("jpeg"),
+    current_user: User = Depends(get_current_user_or_guest),
+    db: AsyncSession = Depends(get_db),
+):
+    data, safe_name, _, _ = await _upload_and_get(file, current_user.id, db, "image")
+    try:
+        crop_box = None
+        if (
+            crop_x is not None
+            and crop_y is not None
+            and crop_w is not None
+            and crop_h is not None
+            and crop_w > 0
+            and crop_h > 0
+        ):
+            crop_box = (int(crop_x), int(crop_y), int(crop_w), int(crop_h))
+
+        out_bytes, meta = ImageService.exam_resize(
+            data,
+            mode=mode,
+            width=width,
+            height=height,
+            crop_box=crop_box,
+            target_min_kb=target_min_kb,
+            target_max_kb=target_max_kb,
+            enhance_signature=enhance_signature,
+            add_name_date=add_name_date,
+            candidate_name=candidate_name,
+            photo_date=photo_date,
+            dpi=dpi,
+            output_format=output_format,
+        )
+
+        stem = safe_name.rsplit(".", 1)[0]
+        ext = "jpg" if meta["format"] == "JPEG" else meta["format"].lower()
+        mode_prefix = "exam_signature" if mode == "signature" else "exam_photo"
+        name = f"{mode_prefix}_{stem}_{meta['width']}x{meta['height']}.{ext}"
+        mime = f"image/{ext}" if ext in ("png", "webp") else "image/jpeg"
+
+        f = await _save_output(db, current_user.id, out_bytes, name, mime, "exam-resize", "image")
+
+        return {
+            "status": "completed",
+            "output_file_id": f.id,
+            "filename": name,
+            "download_url": storage.get_url(f.id, name),
+            "width": meta["width"],
+            "height": meta["height"],
+            "dpi": meta["dpi"],
+            "size_kb": meta["file_size_kb"],
+            "quality": meta["quality"],
+            "format": meta["format"],
+            "mode": meta["mode"],
+        }
+    except Exception as e:
+        raise HTTPException(500, f"Exam resize failed: {str(e)[:200]}")
 
 
 @image_router.post("/compress")
@@ -255,6 +330,47 @@ async def get_audio_info(
         raise HTTPException(500, str(e)[:200])
 
 
+@audio_router.post("/merge")
+async def merge_audio(
+    files: List[UploadFile] = File(...),
+    output_format: str = Form("mp3"),
+    current_user: User = Depends(get_current_user_or_guest),
+    db: AsyncSession = Depends(get_db),
+):
+    """Merge multiple audio tracks into a unified audio file."""
+    if len(files) < 2:
+        raise HTTPException(400, "Please upload at least 2 audio files to merge")
+
+    bytes_list = []
+    formats = []
+    for f in files:
+        b = await f.read()
+        if not b:
+            continue
+        safe = sanitize_filename(f.filename or "audio.mp3")
+        ext = safe.rsplit(".", 1)[-1].lower() if "." in safe else "mp3"
+        bytes_list.append(b)
+        formats.append(ext)
+
+    if len(bytes_list) < 2:
+        raise HTTPException(400, "At least 2 valid audio files are required")
+
+    out_fmt = output_format.lower().strip().lstrip(".")
+    try:
+        out = AudioService.merge_audio(bytes_list, formats, out_fmt)
+        name = f"merged_audio_{uuid.uuid4().hex[:8]}.{out_fmt}"
+        mime = f"audio/{'mpeg' if out_fmt == 'mp3' else out_fmt}"
+        f_rec = await _save_output(db, current_user.id, out, name, mime, "merge", "audio")
+        return {
+            "status": "completed",
+            "output_file_id": f_rec.id,
+            "filename": name,
+            "download_url": storage.get_url(f_rec.id, name),
+        }
+    except Exception as e:
+        raise HTTPException(500, f"Audio merge failed: {str(e)[:250]}")
+
+
 # ─── Video Router ─────────────────────────────────────────────────────────────
 video_router = APIRouter(prefix="/api/video", tags=["Video Tools"])
 
@@ -330,3 +446,150 @@ async def get_video_info(
         return VideoService.get_video_info(data, ext)
     except Exception as e:
         raise HTTPException(500, str(e)[:200])
+
+
+@video_router.post("/merge")
+async def merge_video(
+    files: List[UploadFile] = File(...),
+    output_format: str = Form("mp4"),
+    current_user: User = Depends(get_current_user_or_guest),
+    db: AsyncSession = Depends(get_db),
+):
+    """Merge multiple video clips into one cohesive video file."""
+    if len(files) < 2:
+        raise HTTPException(400, "Please upload at least 2 video files to merge")
+
+    bytes_list = []
+    for f in files:
+        b = await f.read()
+        if not b:
+            continue
+        bytes_list.append(b)
+
+    if len(bytes_list) < 2:
+        raise HTTPException(400, "At least 2 non-empty video files are required")
+
+    out_fmt = output_format.lower().strip().lstrip(".")
+    try:
+        out = VideoService.merge_videos(bytes_list, out_fmt)
+        name = f"merged_video_{uuid.uuid4().hex[:8]}.{out_fmt}"
+        mime = f"video/{'mp4' if out_fmt == 'mp4' else out_fmt}"
+        f_rec = await _save_output(db, current_user.id, out, name, mime, "merge", "video")
+        return {
+            "status": "completed",
+            "output_file_id": f_rec.id,
+            "filename": name,
+            "download_url": storage.get_url(f_rec.id, name),
+        }
+    except Exception as e:
+        raise HTTPException(500, f"Video merge failed: {str(e)[:250]}")
+
+
+@video_router.post("/convert")
+async def convert_video(
+    file: UploadFile = File(...),
+    output_format: str = Form("mp4"),
+    current_user: User = Depends(get_current_user_or_guest),
+    db: AsyncSession = Depends(get_db),
+):
+    """Convert video between formats (MP4, WebM, AVI, MOV, MKV)."""
+    data = await file.read()
+    if not data:
+        raise HTTPException(400, "Empty video file")
+
+    safe_name = sanitize_filename(file.filename or "video.mp4")
+    ext = safe_name.rsplit(".", 1)[-1].lower() if "." in safe_name else "mp4"
+    out_fmt = output_format.lower().strip().lstrip(".")
+    try:
+        out = VideoService.convert_video(data, ext, out_fmt)
+        stem = safe_name.rsplit(".", 1)[0]
+        name = f"{stem}_converted.{out_fmt}"
+        mime = f"video/{out_fmt}"
+        f_rec = await _save_output(db, current_user.id, out, name, mime, "convert", "video")
+        return {
+            "status": "completed",
+            "output_file_id": f_rec.id,
+            "filename": name,
+            "download_url": storage.get_url(f_rec.id, name),
+        }
+    except Exception as e:
+        raise HTTPException(500, f"Video conversion failed: {str(e)[:250]}")
+
+
+# ─── Exam Photo & Signature Resize Endpoint ───────────────────────────────────
+
+@image_router.post("/exam-resize")
+async def exam_resize(
+    file: UploadFile = File(...),
+    mode: str = Form("photo"),
+    width: int = Form(350),
+    height: int = Form(450),
+    crop_x: Optional[int] = Form(None),
+    crop_y: Optional[int] = Form(None),
+    crop_w: Optional[int] = Form(None),
+    crop_h: Optional[int] = Form(None),
+    target_min_kb: Optional[int] = Form(None),
+    target_max_kb: Optional[int] = Form(None),
+    enhance_signature: bool = Form(False),
+    add_name_date: bool = Form(False),
+    candidate_name: Optional[str] = Form(None),
+    photo_date: Optional[str] = Form(None),
+    dpi: int = Form(300),
+    output_format: str = Form("jpeg"),
+    current_user: User = Depends(get_current_user_or_guest),
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Exam Photo & Signature Resize Studio.
+    Resizes to exact portal dimensions, optimizes to target KB bracket,
+    enhances signatures, and stamps name/date banners on photos.
+    """
+    data, safe_name, mime, _path = await _upload_and_get(file, current_user.id, db, "image")
+
+    # Assemble crop_box tuple only when all four coords are provided
+    crop_box = None
+    if crop_x is not None and crop_y is not None and crop_w is not None and crop_h is not None:
+        crop_box = (crop_x, crop_y, crop_w, crop_h)
+
+    try:
+        out_bytes, meta = ImageService.exam_resize(
+            image_bytes=data,
+            mode=mode,
+            width=width,
+            height=height,
+            crop_box=crop_box,
+            target_min_kb=target_min_kb,
+            target_max_kb=target_max_kb,
+            enhance_signature=enhance_signature,
+            add_name_date=add_name_date,
+            candidate_name=candidate_name,
+            photo_date=photo_date,
+            dpi=dpi,
+            output_format=output_format,
+        )
+    except Exception as e:
+        raise HTTPException(500, f"Exam resize failed: {str(e)[:300]}")
+
+    fmt_ext = meta["format"].lower()
+    if fmt_ext == "jpeg":
+        fmt_ext = "jpg"
+    stem = safe_name.rsplit(".", 1)[0] if "." in safe_name else safe_name
+    out_name = f"{stem}_exam_{mode}_{width}x{height}.{fmt_ext}"
+    out_mime = f"image/{'jpeg' if fmt_ext == 'jpg' else fmt_ext}"
+
+    f_rec = await _save_output(db, current_user.id, out_bytes, out_name, out_mime, "exam-resize", "image")
+    await db.commit()
+
+    return {
+        "status": "completed",
+        "output_file_id": f_rec.id,
+        "filename": out_name,
+        "download_url": storage.get_url(f_rec.id, out_name),
+        "width": meta["width"],
+        "height": meta["height"],
+        "file_size_kb": meta["file_size_kb"],
+        "size_kb": meta["file_size_kb"],  # frontend alias
+        "dpi": meta["dpi"],
+        "format": meta["format"],
+        "mode": meta["mode"],
+    }

@@ -77,6 +77,16 @@ class StorageProvider(ABC):
     def get_url(self, path: str, filename: Optional[str] = None) -> str:
         """Get a URL/path for accessing the file."""
 
+    @abstractmethod
+    def generate_presigned_upload_url(
+        self, path: str, content_type: str = "application/octet-stream", expires_in: int = 3600
+    ) -> dict:
+        """Generate a presigned upload URL/token for direct uploads."""
+
+    @abstractmethod
+    async def health_check(self) -> bool:
+        """Check whether the storage backend is reachable and operational."""
+
 
 class LocalStorageService(StorageProvider):
     """Local filesystem storage for development."""
@@ -156,6 +166,29 @@ class LocalStorageService(StorageProvider):
             return f"/api/files/download/{path}/{safe_name}?token={token}"
         return f"/api/files/download/{path}?token={token}"
 
+    def generate_presigned_upload_url(
+        self, path: str, content_type: str = "application/octet-stream", expires_in: int = 3600
+    ) -> dict:
+        token = generate_signed_download_token(path, expires_in=expires_in)
+        return {
+            "upload_url": f"/api/files/upload/direct?path={path}&token={token}",
+            "storage_path": path,
+            "method": "POST",
+            "headers": {"Content-Type": content_type},
+            "expires_in": expires_in,
+        }
+
+    async def health_check(self) -> bool:
+        """Verify local storage directory is writable."""
+        try:
+            self.base_path.mkdir(parents=True, exist_ok=True)
+            test_file = self.base_path / f".health_{uuid.uuid4().hex[:8]}"
+            test_file.write_bytes(b"health_ok")
+            test_file.unlink(missing_ok=True)
+            return True
+        except Exception:
+            return False
+
 
 class S3StorageService(StorageProvider):
     """AWS S3 / S3-compatible storage for production."""
@@ -224,6 +257,35 @@ class S3StorageService(StorageProvider):
             Params=params,
             ExpiresIn=3600,
         )
+
+    def generate_presigned_upload_url(
+        self, path: str, content_type: str = "application/octet-stream", expires_in: int = 3600
+    ) -> dict:
+        if not boto3 or not self.client:
+            raise NotImplementedError("AWS S3 client is not configured")
+        url = self.client.generate_presigned_url(
+            ClientMethod="put_object",
+            Params={"Bucket": self.bucket, "Key": path, "ContentType": content_type},
+            ExpiresIn=expires_in,
+        )
+        return {
+            "upload_url": url,
+            "storage_path": path,
+            "method": "PUT",
+            "headers": {"Content-Type": content_type},
+            "expires_in": expires_in,
+        }
+
+    async def health_check(self) -> bool:
+        """Verify AWS S3 bucket is accessible."""
+        try:
+            if not boto3 or not self.client or not self.bucket:
+                return False
+            import asyncio
+            await asyncio.to_thread(self.client.head_bucket, Bucket=self.bucket)
+            return True
+        except Exception:
+            return False
 
 
 def get_storage_service() -> StorageProvider:

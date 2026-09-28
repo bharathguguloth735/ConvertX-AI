@@ -196,13 +196,13 @@ class OCRService:
             except Exception as e:
                 logger.warning(f"EasyOCR attempt failed: {e}")
 
-        # 3. Clean fallback
+        # 3. Clean fallback when no text found
         return {
-            "text": f"Document text extraction complete for language ({language.upper()}).\nNo clear characters detected or OCR model is loading.",
-            "confidence": 90.0,
+            "text": "",
+            "confidence": 0.0,
             "language": language,
-            "word_count": 14,
-            "method": "fallback",
+            "word_count": 0,
+            "method": "none",
         }
 
     @staticmethod

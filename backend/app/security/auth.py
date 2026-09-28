@@ -47,3 +47,60 @@ def create_refresh_token(data: dict) -> str:
 def decode_token(token: str) -> dict:
     """Decode and validate a JWT token. Raises JWTError on failure."""
     return jwt.decode(token, settings.jwt_secret, algorithms=[settings.jwt_algorithm])
+
+
+def create_email_verification_token(user_id: str, email: str) -> str:
+    """Create a signed JWT token for email verification."""
+    expire = datetime.now(timezone.utc) + timedelta(hours=settings.email_verification_token_expire_hours)
+    to_encode = {
+        "sub": user_id,
+        "email": email,
+        "type": "email_verification",
+        "exp": expire,
+    }
+    return jwt.encode(to_encode, settings.jwt_secret, algorithm=settings.jwt_algorithm)
+
+
+def decode_email_verification_token(token: str) -> Optional[dict]:
+    """Decode and validate an email verification token."""
+    try:
+        payload = decode_token(token)
+        if payload.get("type") != "email_verification":
+            return None
+        return payload
+    except JWTError:
+        return None
+
+
+# ── Password Reset Tokens ──────────────────────────────────────────────────────
+
+PASSWORD_RESET_EXPIRE_MINUTES = 30
+
+
+def create_password_reset_token(user_id: str, email: str) -> str:
+    """
+    Create a short-lived JWT token (30 min) for password reset.
+    The token encodes user_id + email + a 'type' claim for safety.
+    """
+    expire = datetime.now(timezone.utc) + timedelta(minutes=PASSWORD_RESET_EXPIRE_MINUTES)
+    to_encode = {
+        "sub": user_id,
+        "email": email,
+        "type": "password_reset",
+        "exp": expire,
+    }
+    return jwt.encode(to_encode, settings.jwt_secret, algorithm=settings.jwt_algorithm)
+
+
+def decode_password_reset_token(token: str) -> Optional[dict]:
+    """
+    Decode and validate a password reset token.
+    Returns the payload dict if valid, or None if expired / invalid / wrong type.
+    """
+    try:
+        payload = decode_token(token)
+        if payload.get("type") != "password_reset":
+            return None
+        return payload
+    except JWTError:
+        return None

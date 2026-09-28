@@ -1,7 +1,7 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 import { ShieldCheck, Zap, Sparkles, FileCheck, Star } from 'lucide-react';
-import fileConverterImg from '@/assets/all_file_converter.png';
+import fileConverterImg from '@/assets/all_file_converter.webp';
 
 /**
  * Modern "All File Converter" Side Showcase for Login & Register Pages

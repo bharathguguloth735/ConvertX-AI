@@ -55,20 +55,15 @@ async def create_tables():
         import app.models  # Ensure all models are registered
         await conn.run_sync(Base.metadata.create_all)
 
-        # Reconcile columns on existing SQLite/Postgres tables
-        migrations = [
-            "ALTER TABLE jobs ADD COLUMN celery_task_id VARCHAR(255)",
-            "ALTER TABLE jobs ADD COLUMN started_at DATETIME",
-            "ALTER TABLE jobs ADD COLUMN processing_time_ms INTEGER",
-            "ALTER TABLE document_chunks ADD COLUMN embedding_json TEXT",
-            "ALTER TABLE ocr_results ADD COLUMN page_count INTEGER DEFAULT 1",
-            "ALTER TABLE ocr_results ADD COLUMN page_texts TEXT",
-        ]
-        for sql in migrations:
-            try:
-                await conn.execute(text(sql))
-            except Exception:
-                pass
+        # ──────────────────────────────────────────────────────────────────────
+        # Schema migrations are managed exclusively via Alembic.
+        # To add new columns or modify the schema, create a migration:
+        #   cd backend && alembic revision --autogenerate -m "describe_your_change"
+        #   alembic upgrade head
+        #
+        # Do NOT add ad-hoc ALTER TABLE statements here — they bypass version
+        # control, silently fail, and cause schema drift across environments.
+        # ──────────────────────────────────────────────────────────────────────
 
 
 async def seed_initial_data():
@@ -112,10 +107,9 @@ async def seed_initial_data():
             else:
                 user.role = UserRole.ADMIN.value
                 user.plan = SubscriptionPlan.ENTERPRISE.value
-                user.hashed_password = hash_password(settings.first_admin_password)
                 user.is_active = True
                 user.is_email_verified = True
-                logger.info(f"Synchronized admin user: {admin_email}")
+                logger.info(f"Synchronized admin user permissions: {admin_email}")
             await session.commit()
         except Exception as e:
             await session.rollback()

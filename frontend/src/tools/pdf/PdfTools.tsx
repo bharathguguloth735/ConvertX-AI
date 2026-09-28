@@ -1,0 +1,953 @@
+/**
+ * PDF Tools — extracted from FileToolPage.tsx
+ * Each PDF-specific tool lives here; the base FileToolPage component stays in ../FileToolPage.tsx
+ */
+import React, { useState } from 'react';
+import FileToolPage from '../FileToolPage';
+import { getDownloadUrlWithToken, downloadFile } from '@/utils/downloadHelper';
+import RotatePreviewControls from '@/components/RotatePreviewControls';
+import WatermarkPreviewControls, { WatermarkSettings } from '@/components/WatermarkPreviewControls';
+import CropPreviewControls, { CropMargins } from '@/components/CropPreviewControls';
+
+// PDF Compress Tool
+export const PDFCompressTool: React.FC = () => {
+  const [quality, setQuality] = useState(75);
+  return (
+    <FileToolPage
+      title="PDF Compressor"
+      description="Reduce PDF file size without losing quality"
+      icon="🗜️"
+      acceptedFormats={['pdf']}
+      endpoint="/pdf/compress"
+      maxSizeMB={50}
+      buildFormData={(file) => {
+        const fd = new FormData();
+        fd.append('file', file);
+        fd.append('quality', String(quality));
+        return fd;
+      }}
+      extraFields={
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <label className="text-xs font-bold text-slate-700 uppercase tracking-wider">Compression Quality</label>
+            <span className="text-brand-600 font-mono font-bold text-xs bg-brand-50 border border-brand-200 px-2 py-0.5 rounded-lg">{quality}%</span>
+          </div>
+          <input
+            id="quality-slider"
+            type="range"
+            min={30}
+            max={95}
+            value={quality}
+            onChange={e => setQuality(Number(e.target.value))}
+            className="w-full accent-brand-500"
+          />
+          <div className="flex justify-between text-xs text-slate-500 font-medium">
+            <span>More compressed</span>
+            <span>Better quality</span>
+          </div>
+        </div>
+      }
+      resultRenderer={(result: unknown) => {
+        const r = result as { original_size?: number; compressed_size?: number; reduction_percent?: number };
+        return r.original_size ? (
+          <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 mb-4 text-sm">
+            <div className="flex justify-between text-slate-500">
+              <span>Original: {(r.original_size / 1024 / 1024).toFixed(2)} MB</span>
+              <span>Compressed: {((r.compressed_size ?? 0) / 1024 / 1024).toFixed(2)} MB</span>
+            </div>
+            <div className="text-emerald-600 font-bold mt-1">✓ Reduced by {r.reduction_percent}%</div>
+          </div>
+        ) : null;
+      }}
+    />
+  );
+};
+
+// PDF Protect Tool
+export const PDFProtectTool: React.FC = () => {
+  const [password, setPassword] = useState('');
+  return (
+    <FileToolPage
+      title="Protect PDF"
+      description="Add a password to encrypt and secure your PDF"
+      icon="🔒"
+      acceptedFormats={['pdf']}
+      endpoint="/pdf/protect"
+      maxSizeMB={50}
+      buildFormData={(file) => {
+        const fd = new FormData();
+        fd.append('file', file);
+        fd.append('password', password);
+        return fd;
+      }}
+      extraFields={
+        <div>
+          <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Password</label>
+          <input
+            id="pdf-protect-password"
+            type="password"
+            className="input w-full font-medium text-slate-900 bg-white border-slate-300"
+            placeholder="Enter password..."
+            value={password}
+            onChange={e => setPassword(e.target.value)}
+            required
+          />
+        </div>
+      }
+    />
+  );
+};
+
+// PDF Unlock Tool
+export const PDFUnlockTool: React.FC = () => {
+  const [password, setPassword] = useState('');
+  return (
+    <FileToolPage
+      title="Unlock PDF"
+      description="Remove password encryption from a PDF"
+      icon="🔓"
+      acceptedFormats={['pdf']}
+      endpoint="/pdf/unlock"
+      maxSizeMB={50}
+      buildFormData={(file) => {
+        const fd = new FormData();
+        fd.append('file', file);
+        fd.append('password', password);
+        return fd;
+      }}
+      extraFields={
+        <div>
+          <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Original Password</label>
+          <input
+            id="pdf-unlock-password"
+            type="password"
+            className="input w-full font-medium text-slate-900 bg-white border-slate-300"
+            placeholder="Enter original password..."
+            value={password}
+            onChange={e => setPassword(e.target.value)}
+            required
+          />
+        </div>
+      }
+    />
+  );
+};
+
+// PDF Extract Pages Tool
+export const PDFExtractPagesTool: React.FC = () => {
+  const [pages, setPages] = useState('');
+  return (
+    <FileToolPage
+      title="Extract PDF Pages"
+      description="Extract specific pages from your PDF into a new document"
+      icon="📄"
+      acceptedFormats={['pdf']}
+      endpoint="/pdf/extract-pages"
+      maxSizeMB={50}
+      buildFormData={(file) => {
+        const fd = new FormData();
+        fd.append('file', file);
+        fd.append('pages', pages);
+        return fd;
+      }}
+      extraFields={
+        <div>
+          <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Pages to Extract</label>
+          <input
+            id="pdf-extract-pages"
+            type="text"
+            className="input w-full font-medium text-slate-900 bg-white border-slate-300"
+            placeholder="e.g. 1, 3, 5-10"
+            value={pages}
+            onChange={e => setPages(e.target.value)}
+            required
+          />
+        </div>
+      }
+    />
+  );
+};
+
+// PDF Remove Pages Tool
+export const PDFRemovePagesTool: React.FC = () => {
+  const [pages, setPages] = useState('');
+  return (
+    <FileToolPage
+      title="Remove PDF Pages"
+      description="Delete unwanted pages from your PDF document"
+      icon="🗑️"
+      acceptedFormats={['pdf']}
+      endpoint="/pdf/remove-pages"
+      maxSizeMB={50}
+      buildFormData={(file) => {
+        const fd = new FormData();
+        fd.append('file', file);
+        fd.append('pages', pages);
+        return fd;
+      }}
+      extraFields={
+        <div>
+          <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Pages to Remove</label>
+          <input
+            id="pdf-remove-pages"
+            type="text"
+            className="input w-full font-medium text-slate-900 bg-white border-slate-300"
+            placeholder="e.g. 2, 4-6"
+            value={pages}
+            onChange={e => setPages(e.target.value)}
+            required
+          />
+        </div>
+      }
+    />
+  );
+};
+
+// PDF Add Page Numbers Tool
+export const PDFAddPageNumbersTool: React.FC = () => {
+  const [position, setPosition] = useState('bottom-center');
+  const [start, setStart] = useState(1);
+  const [formatStyle, setFormatStyle] = useState<'number' | 'page_x' | 'page_x_of_y'>('number');
+
+  const previewText = formatStyle === 'page_x_of_y' 
+    ? `Page ${start} of 5` 
+    : formatStyle === 'page_x' 
+    ? `Page ${start}` 
+    : `${start}`;
+
+  return (
+    <FileToolPage
+      title="Add Page Numbers"
+      description="Add customizable, high-contrast page numbers to your PDF documents or images (PNG, JPG, WebP)"
+      icon="🔢"
+      acceptedFormats={['pdf', 'jpg', 'jpeg', 'png', 'webp']}
+      endpoint="/pdf/add-page-numbers"
+      maxSizeMB={50}
+      processButtonText="Add Page Numbers & Download"
+      buildFormData={(file) => {
+        const fd = new FormData();
+        fd.append('file', file);
+        fd.append('position', position);
+        fd.append('start', String(start));
+        fd.append('format_style', formatStyle);
+        return fd;
+      }}
+      extraFields={
+        <div className="space-y-4 bg-slate-50/90 p-5 rounded-xl border border-slate-200 text-left">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">Position</label>
+              <select
+                id="pdf-page-num-pos"
+                className="select w-full bg-white text-slate-800 border-slate-300"
+                value={position}
+                onChange={e => setPosition(e.target.value)}
+              >
+                <option value="bottom-center">Bottom Center (Standard)</option>
+                <option value="bottom-right">Bottom Right</option>
+                <option value="bottom-left">Bottom Left</option>
+                <option value="top-center">Top Center</option>
+                <option value="top-right">Top Right</option>
+                <option value="top-left">Top Left</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">Numbering Format</label>
+              <select
+                id="pdf-page-num-format"
+                className="select w-full bg-white text-slate-800 border-slate-300"
+                value={formatStyle}
+                onChange={e => setFormatStyle(e.target.value as any)}
+              >
+                <option value="number">1, 2, 3... (Numbers Only)</option>
+                <option value="page_x">Page 1, Page 2... (Prefix)</option>
+                <option value="page_x_of_y">Page 1 of N... (With Total Pages)</option>
+              </select>
+            </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">Start Number</label>
+              <input
+                id="pdf-page-num-start"
+                type="number"
+                className="input w-full bg-white text-slate-800 border-slate-300"
+                value={start}
+                onChange={e => setStart(Math.max(1, Number(e.target.value)))}
+                min={1}
+              />
+            </div>
+            <div className="pt-1">
+              <span className="text-xs font-semibold text-slate-600 block mb-1">Preview Style:</span>
+              <span className="inline-flex items-center px-3 py-1.5 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-700 text-xs font-mono font-bold shadow-2xs">
+                {previewText}
+              </span>
+            </div>
+          </div>
+        </div>
+      }
+    />
+  );
+};
+
+// PDF Add Pages Tool (Insert blank pages, other PDFs, or images into an existing PDF or image document)
+export const PDFAddPagesTool: React.FC = () => {
+  const [sourceType, setSourceType] = useState<'blank' | 'pdf' | 'image'>('blank');
+  const [position, setPosition] = useState<'end' | 'beginning' | 'after'>('end');
+  const [targetPage, setTargetPage] = useState<number>(1);
+  const [blankCount, setBlankCount] = useState<number>(1);
+  const [blankSize, setBlankSize] = useState<'a4' | 'letter' | 'match'>('a4');
+  const [additionalFiles, setAdditionalFiles] = useState<File[]>([]);
+  const [pagesToInsert, setPagesToInsert] = useState<string>('');
+  const [includePageNumbers, setIncludePageNumbers] = useState<boolean>(false);
+  const [pageNumberPos, setPageNumberPos] = useState<string>('bottom-center');
+  const [pageNumberFormat, setPageNumberFormat] = useState<string>('number');
+
+  const handleAdditionalFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files) {
+      setAdditionalFiles(Array.from(e.target.files));
+    }
+  };
+
+  return (
+    <FileToolPage
+      title="Add Pages to PDF"
+      description="Insert blank pages, other PDFs, or images (JPG, PNG, WebP) into an existing PDF or image with optional automatic page numbering"
+      icon="➕"
+      acceptedFormats={['pdf', 'jpg', 'jpeg', 'png', 'webp']}
+      endpoint="/pdf/add-pages"
+      maxSizeMB={100}
+      processButtonText="Insert Pages & Download PDF"
+      buildFormData={(file) => {
+        const fd = new FormData();
+        fd.append('file', file);
+        fd.append('source_type', sourceType);
+        fd.append('position', position);
+        fd.append('target_page', String(targetPage));
+        fd.append('blank_count', String(blankCount));
+        fd.append('blank_size', blankSize);
+        if (pagesToInsert.trim()) {
+          fd.append('pages_to_insert', pagesToInsert.trim());
+        }
+        if (additionalFiles.length > 0) {
+          additionalFiles.forEach((f) => {
+            fd.append('add_files', f);
+          });
+        }
+        fd.append('add_page_numbers', String(includePageNumbers));
+        if (includePageNumbers) {
+          fd.append('page_number_position', pageNumberPos);
+          fd.append('page_number_format', pageNumberFormat);
+        }
+        return fd;
+      }}
+      extraFields={
+        <div className="space-y-5 bg-slate-50/90 p-5 rounded-xl border border-slate-200 text-left">
+          {/* Source Type Selector */}
+          <div>
+            <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-2">
+              What kind of page(s) do you want to add?
+            </label>
+            <div className="grid grid-cols-3 gap-2 sm:gap-3">
+              <button
+                type="button"
+                onClick={() => { setSourceType('blank'); setAdditionalFiles([]); }}
+                className={`flex flex-col items-center justify-center p-3 rounded-xl border text-xs font-semibold transition-all cursor-pointer ${
+                  sourceType === 'blank'
+                    ? 'bg-indigo-50 border-indigo-500 text-indigo-950 shadow-xs ring-2 ring-indigo-500/20'
+                    : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
+                }`}
+              >
+                <span className="text-xl mb-1">📄</span>
+                <span>Blank Page(s)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => { setSourceType('pdf'); setAdditionalFiles([]); }}
+                className={`flex flex-col items-center justify-center p-3 rounded-xl border text-xs font-semibold transition-all cursor-pointer ${
+                  sourceType === 'pdf'
+                    ? 'bg-indigo-50 border-indigo-500 text-indigo-950 shadow-xs ring-2 ring-indigo-500/20'
+                    : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
+                }`}
+              >
+                <span className="text-xl mb-1">📑</span>
+                <span>Another PDF</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => { setSourceType('image'); setAdditionalFiles([]); }}
+                className={`flex flex-col items-center justify-center p-3 rounded-xl border text-xs font-semibold transition-all cursor-pointer ${
+                  sourceType === 'image'
+                    ? 'bg-indigo-50 border-indigo-500 text-indigo-950 shadow-xs ring-2 ring-indigo-500/20'
+                    : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
+                }`}
+              >
+                <span className="text-xl mb-1">🖼️</span>
+                <span>Images (JPG/PNG/WebP)</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Blank Page Configuration */}
+          {sourceType === 'blank' && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 rounded-xl bg-white border border-slate-200/90 shadow-2xs">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Number of Blank Pages
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={50}
+                  value={blankCount}
+                  onChange={(e) => setBlankCount(Math.max(1, Math.min(50, Number(e.target.value))))}
+                  className="input w-full bg-slate-50 border-slate-300"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Page Dimensions
+                </label>
+                <select
+                  value={blankSize}
+                  onChange={(e) => setBlankSize(e.target.value as any)}
+                  className="select w-full bg-slate-50 border-slate-300"
+                >
+                  <option value="a4">Standard A4 (595 × 842 pt)</option>
+                  <option value="letter">US Letter (612 × 792 pt)</option>
+                  <option value="match">Match Document First Page</option>
+                </select>
+              </div>
+            </div>
+          )}
+
+          {/* Secondary PDF Configuration */}
+          {sourceType === 'pdf' && (
+            <div className="p-4 rounded-xl bg-white border border-slate-200/90 space-y-3 shadow-2xs">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Select Secondary PDF File to Insert
+                </label>
+                <input
+                  type="file"
+                  accept=".pdf,application/pdf"
+                  onChange={handleAdditionalFileChange}
+                  className="block w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 cursor-pointer"
+                />
+                {additionalFiles.length > 0 && (
+                  <p className="text-xs text-emerald-600 mt-1.5 font-medium">
+                    ✓ Selected: {additionalFiles[0].name} ({(additionalFiles[0].size / 1024).toFixed(1)} KB)
+                  </p>
+                )}
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Pages to Insert (optional)
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. 1-3, 5 (leave blank for all pages)"
+                  value={pagesToInsert}
+                  onChange={(e) => setPagesToInsert(e.target.value)}
+                  className="input w-full text-xs bg-slate-50 border-slate-300"
+                />
+              </div>
+            </div>
+          )}
+
+          {/* Images Configuration */}
+          {sourceType === 'image' && (
+            <div className="p-4 rounded-xl bg-white border border-slate-200/90 space-y-2 shadow-2xs">
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                Select Image(s) to Convert & Insert (JPG, PNG, WebP)
+              </label>
+              <input
+                type="file"
+                multiple
+                accept="image/jpeg,image/png,image/webp,image/bmp,image/tiff"
+                onChange={handleAdditionalFileChange}
+                className="block w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 cursor-pointer"
+              />
+              {additionalFiles.length > 0 && (
+                <div className="mt-2 text-xs text-emerald-600 font-medium space-y-1">
+                  <p>✓ {additionalFiles.length} image(s) selected:</p>
+                  <ul className="text-slate-600 list-disc list-inside">
+                    {additionalFiles.map((f, i) => (
+                      <li key={i} className="truncate">{f.name} ({(f.size / 1024).toFixed(1)} KB)</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Insertion Position */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                Where to Insert New Page(s)?
+              </label>
+              <select
+                value={position}
+                onChange={(e) => setPosition(e.target.value as any)}
+                className="select w-full bg-white border-slate-300 text-slate-800"
+              >
+                <option value="end">At the End of Document</option>
+                <option value="beginning">At the Beginning (Before Page 1)</option>
+                <option value="after">After a Specific Page...</option>
+              </select>
+            </div>
+            {position === 'after' && (
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Insert After Page Number
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  value={targetPage}
+                  onChange={(e) => setTargetPage(Math.max(1, Number(e.target.value)))}
+                  className="input w-full bg-white border-slate-300 text-slate-800"
+                />
+              </div>
+            )}
+          </div>
+
+          {/* Numbering option */}
+          <div className="pt-3 border-t border-slate-200">
+            <label className="flex items-center gap-2.5 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={includePageNumbers}
+                onChange={(e) => setIncludePageNumbers(e.target.checked)}
+                className="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+              />
+              <span className="text-xs font-bold text-slate-800">
+                Automatically add page numbers across all pages in document
+              </span>
+            </label>
+            {includePageNumbers && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3 p-3.5 rounded-xl bg-white border border-slate-200 shadow-2xs">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Number Position</label>
+                  <select
+                    value={pageNumberPos}
+                    onChange={(e) => setPageNumberPos(e.target.value)}
+                    className="select w-full text-xs bg-slate-50 border-slate-300 text-slate-800"
+                  >
+                    <option value="bottom-center">Bottom Center (Standard)</option>
+                    <option value="bottom-right">Bottom Right</option>
+                    <option value="bottom-left">Bottom Left</option>
+                    <option value="top-center">Top Center</option>
+                    <option value="top-right">Top Right</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Numbering Format</label>
+                  <select
+                    value={pageNumberFormat}
+                    onChange={(e) => setPageNumberFormat(e.target.value)}
+                    className="select w-full text-xs bg-slate-50 border-slate-300 text-slate-800"
+                  >
+                    <option value="number">1, 2, 3... (Numbers Only)</option>
+                    <option value="page_x">Page 1, Page 2... (Prefix)</option>
+                    <option value="page_x_of_y">Page 1 of N... (With Total Pages)</option>
+                  </select>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      }
+      resultRenderer={(result: unknown) => {
+        const r = result as { pages?: number; filename?: string; size?: number };
+        return (
+          <div className="bg-slate-50 border border-slate-200 rounded-lg p-4 mb-4 text-sm text-slate-700">
+            <div className="flex items-center gap-2 text-emerald-600 font-bold mb-2">
+              <span>✓ Pages added successfully!</span>
+            </div>
+            <div className="flex justify-between text-xs text-slate-500">
+              <span>Total Pages in Document:</span>
+              <span className="font-semibold text-slate-800">{r.pages ?? 'Updated'}</span>
+            </div>
+            {r.size && (
+              <div className="flex justify-between text-xs text-slate-500 mt-1">
+                <span>File Size:</span>
+                <span className="font-semibold text-slate-800">{(r.size / 1024).toFixed(1)} KB</span>
+              </div>
+            )}
+          </div>
+        );
+      }}
+    />
+  );
+};
+
+// PDF Split Tool
+export const PDFSplitTool: React.FC = () => {
+  const [pagesPerSplit, setPagesPerSplit] = useState(1);
+  return (
+    <FileToolPage
+      title="PDF Splitter"
+      description="Split a PDF document into smaller page chunks"
+      icon="✂️"
+      acceptedFormats={['pdf']}
+      endpoint="/pdf/split"
+      maxSizeMB={50}
+      buildFormData={(file) => {
+        const fd = new FormData();
+        fd.append('file', file);
+        fd.append('pages_per_split', String(pagesPerSplit));
+        return fd;
+      }}
+      extraFields={
+        <div>
+          <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Pages Per Split File</label>
+          <input
+            id="pdf-split-pages"
+            type="number"
+            className="input w-full font-medium text-slate-900 bg-white border-slate-300"
+            value={pagesPerSplit}
+            onChange={e => setPagesPerSplit(Math.max(1, Number(e.target.value)))}
+            min={1}
+          />
+          <p className="text-xs text-slate-500 mt-1 font-medium">E.g., 1 splits every single page into an individual PDF</p>
+        </div>
+      }
+      resultRenderer={(result: unknown) => {
+        const r = result as { parts?: Array<{ part: number; filename: string; download_url: string }> };
+        if (!r.parts || r.parts.length === 0) return null;
+        return (
+          <div className="space-y-2 mb-4">
+            <p className="text-sm font-semibold text-slate-800">Split Parts Created ({r.parts.length}):</p>
+            <div className="max-h-48 overflow-y-auto space-y-1.5 pr-1">
+              {r.parts.map((p) => (
+                <div key={p.part} className="flex items-center justify-between p-2.5 rounded-lg bg-slate-50 text-xs border border-slate-200">
+                  <span className="truncate text-slate-700 font-mono">{p.filename}</span>
+                  <a
+                    href={getDownloadUrlWithToken(p.download_url, p.filename)}
+                    download={p.filename}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      downloadFile(p.download_url, p.filename);
+                    }}
+                    className="text-blue-600 font-semibold hover:underline flex-shrink-0 ml-2 cursor-pointer"
+                  >
+                    Download
+                  </a>
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      }}
+    />
+  );
+};
+
+// PDF Rotate Tool
+export const PDFRotateTool: React.FC = () => {
+  const [angle, setAngle] = useState(90);
+  return (
+    <FileToolPage
+      title="Rotate PDF & Documents"
+      description="Rotate your PDF pages or uploaded photos with live visual preview"
+      icon="🔄"
+      acceptedFormats={['pdf', 'png', 'jpg', 'jpeg', 'webp']}
+      endpoint="/pdf/rotate"
+      maxSizeMB={50}
+      processButtonText="Rotate Document"
+      buildFormData={(file) => {
+        const fd = new FormData();
+        fd.append('file', file);
+        fd.append('angle', String(angle));
+        return fd;
+      }}
+      canvasContent={({ file }) => (
+        <RotatePreviewControls
+          file={file}
+          angle={angle}
+          setAngle={setAngle}
+          isPdf={!file || file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')}
+          onlyPreview
+        />
+      )}
+      extraFields={
+        <RotatePreviewControls
+          file={null}
+          angle={angle}
+          setAngle={setAngle}
+          onlyControls
+        />
+      }
+    />
+  );
+};
+
+// PDF Watermark Tool
+export const PDFWatermarkTool: React.FC = () => {
+  const [settings, setSettings] = useState<WatermarkSettings>({
+    text: 'WATERMARK',
+    mode: 'continuous',
+    fontSize: 32,
+    fontColor: '#64748b',
+    opacity: 35,
+    rotation: 45,
+    hSpacing: 50,
+    vSpacing: 50,
+    layer: 'background',
+  });
+
+  const handleSettingChange = (key: keyof WatermarkSettings, value: any) => {
+    setSettings((prev) => ({ ...prev, [key]: value }));
+  };
+
+  return (
+    <FileToolPage
+      title="PDF Watermark"
+      description="Add a continuous background or custom diagonal text watermark across every PDF page"
+      icon="💧"
+      acceptedFormats={['pdf', 'png', 'jpg', 'jpeg', 'webp']}
+      endpoint="/pdf/watermark"
+      maxSizeMB={50}
+      previewType="none"
+      buildFormData={(file) => {
+        const fd = new FormData();
+        fd.append('file', file);
+        fd.append('text', settings.text);
+        fd.append('mode', settings.mode);
+        fd.append('font_size', String(settings.fontSize));
+        fd.append('font_color', settings.fontColor);
+        fd.append('opacity', String(settings.opacity / 100));
+        fd.append('rotation', String(settings.rotation));
+        fd.append('h_spacing', String(settings.hSpacing));
+        fd.append('v_spacing', String(settings.vSpacing));
+        fd.append('layer', settings.layer);
+        return fd;
+      }}
+      canvasContent={({ file }) => (
+        <WatermarkPreviewControls
+          file={file}
+          settings={settings}
+          onChange={handleSettingChange}
+          onlyPreview
+        />
+      )}
+      extraFields={
+        <WatermarkPreviewControls
+          file={null}
+          settings={settings}
+          onChange={handleSettingChange}
+          onlyControls
+        />
+      }
+    />
+  );
+};
+
+// PDF Repair Tool
+export const PDFRepairTool: React.FC = () => (
+  <FileToolPage
+    title="Repair PDF"
+    description="Analyze and recover damaged, broken, or corrupted PDF documents"
+    icon="🔧"
+    acceptedFormats={['pdf']}
+    endpoint="/pdf/repair"
+    maxSizeMB={50}
+    buildFormData={(file) => {
+      const fd = new FormData();
+      fd.append('file', file);
+      return fd;
+    }}
+  />
+);
+
+// PDF Crop Tool
+export const PDFCropTool: React.FC = () => {
+  const [margins, setMargins] = useState<CropMargins>({
+    uniform: true,
+    globalMargin: 36,
+    top: 36,
+    bottom: 36,
+    left: 36,
+    right: 36,
+  });
+
+  return (
+    <FileToolPage
+      title="Crop PDF & Photos"
+      description="Trim outer margins, borders, and whitespace with live visual document & photo preview"
+      icon="✂️"
+      acceptedFormats={['pdf', 'png', 'jpg', 'jpeg', 'webp']}
+      endpoint="/pdf/crop"
+      maxSizeMB={50}
+      previewType="none"
+      buildFormData={(file) => {
+        const fd = new FormData();
+        fd.append('file', file);
+        fd.append('margin', String(margins.globalMargin));
+        if (!margins.uniform) {
+          fd.append('top', String(margins.top));
+          fd.append('bottom', String(margins.bottom));
+          fd.append('left', String(margins.left));
+          fd.append('right', String(margins.right));
+        } else {
+          fd.append('top', String(margins.globalMargin));
+          fd.append('bottom', String(margins.globalMargin));
+          fd.append('left', String(margins.globalMargin));
+          fd.append('right', String(margins.globalMargin));
+        }
+        return fd;
+      }}
+      canvasContent={({ file }) => (
+        <CropPreviewControls
+          file={file}
+          margins={margins}
+          onChange={setMargins}
+          onlyPreview
+        />
+      )}
+      extraFields={
+        <CropPreviewControls
+          file={null}
+          margins={margins}
+          onChange={setMargins}
+          onlyControls
+        />
+      }
+    />
+  );
+};
+
+// PDF Convert Tool
+export const PDFConvertTool: React.FC<{ operation: string }> = ({ operation }) => {
+  const opLabels: Record<string, { title: string; desc: string; icon: string }> = {
+    jpg_to_pdf: { title: 'JPG to PDF', desc: 'Convert JPG, PNG and image files to high-quality PDF documents', icon: '🖼️' },
+    word_to_pdf: { title: 'WORD to PDF', desc: 'Convert Word documents (DOCX, DOC) to PDF format', icon: '📝' },
+    docx_to_pdf: { title: 'WORD to PDF', desc: 'Convert Word documents (DOCX, DOC) to PDF format', icon: '📝' },
+    powerpoint_to_pdf: { title: 'POWERPOINT to PDF', desc: 'Convert PowerPoint slides (PPTX, PPT) to PDF format', icon: '📊' },
+    pptx_to_pdf: { title: 'POWERPOINT to PDF', desc: 'Convert PowerPoint slides (PPTX, PPT) to PDF format', icon: '📊' },
+    excel_to_pdf: { title: 'EXCEL to PDF', desc: 'Convert Excel spreadsheets (XLSX, XLS) to PDF format', icon: '📈' },
+    xlsx_to_pdf: { title: 'EXCEL to PDF', desc: 'Convert Excel spreadsheets (XLSX, XLS) to PDF format', icon: '📈' },
+    html_to_pdf: { title: 'HTML to PDF', desc: 'Convert web pages and HTML files to standard PDF documents', icon: '🌐' },
+    pdf_to_jpg: { title: 'PDF to JPG', desc: 'Extract PDF pages into crystal-clear JPG image files', icon: '🖼️' },
+    to_jpg: { title: 'PDF to JPG', desc: 'Extract PDF pages into crystal-clear JPG image files', icon: '🖼️' },
+    pdf_to_word: { title: 'PDF to WORD', desc: 'Convert PDF documents into editable Word (DOCX) files', icon: '📄' },
+    to_docx: { title: 'PDF to WORD', desc: 'Convert PDF documents into editable Word (DOCX) files', icon: '📄' },
+    pdf_to_powerpoint: { title: 'PDF to POWERPOINT', desc: 'Convert PDF files into PowerPoint (PPTX) presentations', icon: '📊' },
+    to_pptx: { title: 'PDF to POWERPOINT', desc: 'Convert PDF files into PowerPoint (PPTX) presentations', icon: '📊' },
+    pdf_to_excel: { title: 'PDF to EXCEL', desc: 'Extract tables and spreadsheet data from PDF into Excel (XLSX)', icon: '📈' },
+    to_xlsx: { title: 'PDF to EXCEL', desc: 'Extract tables and spreadsheet data from PDF into Excel (XLSX)', icon: '📈' },
+    pdf_to_pdfa: { title: 'PDF to PDF/A', desc: 'Convert PDF to ISO-standardized PDF/A for long-term archiving', icon: '📑' },
+    to_pdfa: { title: 'PDF to PDF/A', desc: 'Convert PDF to ISO-standardized PDF/A for long-term archiving', icon: '📑' },
+    to_txt: { title: 'PDF to Text', desc: 'Extract plain text from PDF', icon: '📝' },
+    to_md: { title: 'PDF to Markdown', desc: 'Convert PDF content into clean Markdown text', icon: '📋' },
+    // DOCX Conversion Options (Image Formats, Document Formats, Web & Code Formats)
+    word_to_txt: { title: 'WORD to TXT', desc: 'Extract clean plain text from Word documents (DOCX, DOC)', icon: '📋' },
+    docx_to_txt: { title: 'WORD to TXT', desc: 'Extract clean plain text from Word documents (DOCX, DOC)', icon: '📋' },
+    word_to_md: { title: 'WORD to Markdown', desc: 'Convert Word documents to clean formatted Markdown (.md)', icon: '📝' },
+    docx_to_md: { title: 'WORD to Markdown', desc: 'Convert Word documents to clean formatted Markdown (.md)', icon: '📝' },
+    word_to_html: { title: 'WORD to HTML', desc: 'Convert Word documents into web-ready styled HTML5 (.html)', icon: '🌐' },
+    docx_to_html: { title: 'WORD to HTML', desc: 'Convert Word documents into web-ready styled HTML5 (.html)', icon: '🌐' },
+    word_to_xml: { title: 'WORD to XML', desc: 'Extract clean structured XML markup from Word documents', icon: '🗂️' },
+    docx_to_xml: { title: 'WORD to XML', desc: 'Extract clean structured XML markup from Word documents', icon: '🗂️' },
+    word_to_rtf: { title: 'WORD to RTF', desc: 'Convert Word documents into Rich Text Format (.rtf)', icon: '📑' },
+    docx_to_rtf: { title: 'WORD to RTF', desc: 'Convert Word documents into Rich Text Format (.rtf)', icon: '📑' },
+    word_to_odt: { title: 'WORD to ODT', desc: 'Convert Word documents into OpenDocument Text (.odt)', icon: '📄' },
+    docx_to_odt: { title: 'WORD to ODT', desc: 'Convert Word documents into OpenDocument Text (.odt)', icon: '📄' },
+    word_to_jpg: { title: 'WORD to JPG', desc: 'Convert Word document pages into high-resolution JPG images', icon: '🖼️' },
+    docx_to_jpg: { title: 'WORD to JPG', desc: 'Convert Word document pages into high-resolution JPG images', icon: '🖼️' },
+    word_to_png: { title: 'WORD to PNG', desc: 'Convert Word document pages into lossless transparent PNG images', icon: '🖼️' },
+    docx_to_png: { title: 'WORD to PNG', desc: 'Convert Word document pages into lossless transparent PNG images', icon: '🖼️' },
+    word_to_tiff: { title: 'WORD to TIFF', desc: 'Convert Word documents into high-resolution TIFF images', icon: '🖨️' },
+    docx_to_tiff: { title: 'WORD to TIFF', desc: 'Convert Word documents into high-resolution TIFF images', icon: '🖨️' },
+    word_to_svg: { title: 'WORD to SVG', desc: 'Convert Word document pages into scalable vector graphics (SVG)', icon: '📐' },
+    docx_to_svg: { title: 'WORD to SVG', desc: 'Convert Word document pages into scalable vector graphics (SVG)', icon: '📐' },
+  };
+
+  const getAcceptedFormats = (op: string): string[] => {
+    if (op === 'jpg_to_pdf') return ['jpg', 'jpeg', 'png', 'webp', 'bmp', 'tiff'];
+    if (op === 'docx_to_pdf' || op === 'word_to_pdf' || op.startsWith('word_to_') || op.startsWith('docx_to_')) return ['docx', 'doc'];
+    if (op === 'pptx_to_pdf' || op === 'powerpoint_to_pdf') return ['pptx', 'ppt'];
+    if (op === 'xlsx_to_pdf' || op === 'excel_to_pdf') return ['xlsx', 'xls'];
+    if (op === 'html_to_pdf') return ['html', 'htm'];
+    return ['pdf'];
+  };
+
+  const getButtonText = (op: string): string => {
+    if (op.endsWith('_to_pdf')) return 'Convert to PDF';
+    if (op === 'pdf_to_jpg' || op === 'to_jpg') return 'Convert PDF to JPG';
+    if (op === 'pdf_to_word' || op === 'to_docx') return 'Convert PDF to Word';
+    if (op === 'pdf_to_powerpoint' || op === 'to_pptx') return 'Convert PDF to PowerPoint';
+    if (op === 'pdf_to_excel' || op === 'to_xlsx') return 'Convert PDF to Excel';
+    if (op === 'pdf_to_pdfa' || op === 'to_pdfa') return 'Convert PDF to PDF/A';
+    if (op.endsWith('_to_txt')) return 'Convert Word to Text';
+    if (op.endsWith('_to_md')) return 'Convert Word to Markdown';
+    if (op.endsWith('_to_html')) return 'Convert Word to HTML';
+    if (op.endsWith('_to_xml')) return 'Extract XML';
+    if (op.endsWith('_to_rtf')) return 'Convert Word to RTF';
+    if (op.endsWith('_to_odt')) return 'Convert Word to ODT';
+    if (op.endsWith('_to_jpg')) return 'Convert Word to JPG';
+    if (op.endsWith('_to_png')) return 'Convert Word to PNG';
+    if (op.endsWith('_to_tiff')) return 'Convert Word to TIFF';
+    if (op.endsWith('_to_svg')) return 'Convert Word to SVG';
+    return 'Convert Document';
+  };
+
+  const info = opLabels[operation] || { title: 'Convert PDF', desc: 'Convert your file to or from PDF format', icon: '📄' };
+
+  return (
+    <FileToolPage
+      key={operation}
+      title={info.title}
+      description={info.desc}
+      icon={info.icon}
+      acceptedFormats={getAcceptedFormats(operation)}
+      endpoint="/pdf/convert"
+      maxSizeMB={50}
+      processButtonText={getButtonText(operation)}
+      buildFormData={(file) => {
+        const fd = new FormData();
+        fd.append('file', file);
+        fd.append('operation', operation);
+        return fd;
+      }}
+    />
+  );
+};
+
+// OCR Tool
+export const OCRTool: React.FC = () => {
+  const [language, setLanguage] = useState('en');
+  return (
+    <FileToolPage
+      title="OCR Text Extractor"
+      description="Extract text from scanned PDFs and images using Tesseract OCR"
+      icon="👁️"
+      acceptedFormats={['pdf', 'jpg', 'jpeg', 'png', 'tiff']}
+      endpoint="/ocr"
+      maxSizeMB={50}
+      buildFormData={(file) => {
+        const fd = new FormData();
+        fd.append('file', file);
+        fd.append('language', language);
+        return fd;
+      }}
+      extraFields={
+        <div>
+          <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Document Language</label>
+          <select id="ocr-language" className="select w-full font-medium text-slate-900 bg-white border-slate-300" value={language} onChange={e => setLanguage(e.target.value)}>
+            <option value="en">English</option>
+            <option value="hi">Hindi</option>
+            <option value="kn">Kannada</option>
+            <option value="ta">Tamil</option>
+            <option value="te">Telugu</option>
+            <option value="ml">Malayalam</option>
+            <option value="mr">Marathi</option>
+            <option value="bn">Bengali</option>
+          </select>
+        </div>
+      }
+    />
+  );
+};

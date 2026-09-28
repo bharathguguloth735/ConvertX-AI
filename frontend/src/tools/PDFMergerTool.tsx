@@ -1,51 +1,79 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { useDropzone } from 'react-dropzone';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import {
-  Upload, X, FileText, CheckCircle, AlertCircle, Download, RefreshCw,
-  Loader2, Info, Layers, ArrowLeft
+  Upload, X, FileText, CheckCircle, AlertCircle, Download,
+  RefreshCw, Loader2, Layers, Info, ArrowUp, ArrowDown, Copy,
+  Check, Lock, Plus
 } from 'lucide-react';
-import { uploadWithProgress } from '@/api/client';
-import { useAuthStore } from '@/store/authStore';
+import { uploadWithProgress, getUserFriendlyErrorMessage } from '@/api/client';
 import { Link } from 'react-router-dom';
+import { useAuthStore } from '@/store/authStore';
 import toast from 'react-hot-toast';
-import { getDownloadUrlWithToken } from '@/utils/downloadHelper';
+import { getDownloadUrlWithToken, downloadFile } from '@/utils/downloadHelper';
+import BackToToolsButton from '@/components/BackToToolsButton';
 
-const PDFMergerTool: React.FC = () => {
+export const PDFMergerTool: React.FC = () => {
   const [files, setFiles] = useState<File[]>([]);
   const [uploading, setUploading] = useState(false);
   const [uploadPercent, setUploadPercent] = useState(0);
   const [result, setResult] = useState<Record<string, unknown> | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [isCopied, setIsCopied] = useState(false);
+  const [hideGuestBanner, setHideGuestBanner] = useState(false);
+
+  const addMoreInputRef = useRef<HTMLInputElement>(null);
   const { isAuthenticated } = useAuthStore();
 
   const onDrop = useCallback((accepted: File[]) => {
-    const validFiles = accepted.filter(f => f.size <= 50 * 1024 * 1024);
-    if (validFiles.length < accepted.length) {
-      toast.error('Some files were ignored because they exceed 50MB');
-    }
-    if (files.length + validFiles.length > 20) {
-      toast.error('Maximum 20 files allowed');
+    const validPdfs = accepted.filter(
+      (f) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name)
+    );
+
+    if (validPdfs.length === 0) {
+      toast.error('Only PDF files are accepted.');
       return;
     }
-    setFiles(prev => [...prev, ...validFiles]);
+
+    setFiles((prev) => {
+      const combined = [...prev, ...validPdfs];
+      if (combined.length > 20) {
+        toast.error('Maximum 20 PDFs can be merged at once.');
+        return combined.slice(0, 20);
+      }
+      return combined;
+    });
+
     setResult(null);
     setError(null);
-  }, [files]);
+  }, []);
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     onDrop,
     accept: { 'application/pdf': ['.pdf'] },
+    maxFiles: 20,
     multiple: true,
   });
 
   const removeFile = (index: number) => {
-    setFiles(prev => prev.filter((_, i) => i !== index));
+    setFiles((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const moveFile = (index: number, direction: 'up' | 'down') => {
+    setFiles((prev) => {
+      const newFiles = [...prev];
+      const targetIndex = direction === 'up' ? index - 1 : index + 1;
+      if (targetIndex < 0 || targetIndex >= newFiles.length) return prev;
+      const temp = newFiles[index];
+      newFiles[index] = newFiles[targetIndex];
+      newFiles[targetIndex] = temp;
+      return newFiles;
+    });
   };
 
   const handleProcess = async () => {
     if (files.length < 2) {
-      toast.error('Please upload at least 2 PDF files to merge');
+      toast.error('Please add at least 2 PDF files to merge.');
       return;
     }
 
@@ -55,23 +83,13 @@ const PDFMergerTool: React.FC = () => {
 
     try {
       const formData = new FormData();
-      files.forEach(file => {
-        formData.append('files', file);
-      });
+      files.forEach((f) => formData.append('files', f));
 
       const { data } = await uploadWithProgress('/pdf/merge', formData, setUploadPercent);
       setResult(data);
-      toast.success('Merge complete!');
+      toast.success('PDFs merged successfully!');
     } catch (err: unknown) {
-      const detail = (err as { response?: { data?: { detail?: string | Array<{ msg: string }> } } })?.response?.data?.detail;
-      let msg = 'Merge failed. Please check your files and try again.';
-      if (typeof detail === 'string') {
-        msg = detail;
-      } else if (Array.isArray(detail) && detail.length > 0 && detail[0].msg) {
-        msg = detail[0].msg;
-      } else if ((err as Error)?.message) {
-        msg = (err as Error).message;
-      }
+      const msg = getUserFriendlyErrorMessage(err);
       setError(msg);
       toast.error(msg);
     } finally {
@@ -86,192 +104,421 @@ const PDFMergerTool: React.FC = () => {
     setUploadPercent(0);
   };
 
+  // Keyboard shortcut listener
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement;
+      const isInput = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA');
+
+      if (e.key === 'Enter' && !isInput) {
+        if (files.length >= 2 && !uploading && !result) {
+          e.preventDefault();
+          handleProcess();
+        }
+      } else if (e.key === 'Escape') {
+        if (files.length > 0 && !uploading) {
+          reset();
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  });
+
+  const totalSizeBytes = files.reduce((acc, f) => acc + f.size, 0);
+
+  const handleCopyLink = () => {
+    if (!result?.download_url) return;
+    const url = getDownloadUrlWithToken(String(result.download_url), String(result.filename || 'merged.pdf'));
+    navigator.clipboard.writeText(url);
+    setIsCopied(true);
+    toast.success('Download link copied!');
+    setTimeout(() => setIsCopied(false), 2000);
+  };
+
   return (
-    <div className="min-h-screen pt-24 pb-16 px-4 sm:px-6 relative z-10">
-      <div className="max-w-2xl mx-auto">
-        {/* Navigation & Header Status */}
-        <div className="flex items-center justify-between mb-8">
-          <Link
-            to="/tools"
-            className="inline-flex items-center gap-2 text-slate-400 hover:text-white transition-colors text-sm font-medium"
-          >
-            <ArrowLeft className="w-4 h-4" /> Back to Tools
-          </Link>
-          <div className="flex items-center gap-2 text-xs font-semibold px-3 py-1.5 rounded-full bg-brand-500/10 text-brand-400 border border-brand-500/20">
-            <Layers className="w-3.5 h-3.5 text-brand-400" />
-            <span>PDF Studio • Fast & Lossless</span>
+    <div className="min-h-screen pt-28 sm:pt-32 pb-20 px-4 sm:px-6 lg:px-8 relative z-10 text-slate-900">
+      <div className="max-w-7xl mx-auto space-y-6">
+        
+        {/* Top Command Bar */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200/80">
+          <div className="flex items-center gap-3">
+            <BackToToolsButton defaultCategory="pdf" />
+            <div className="h-5 w-px bg-slate-200 hidden sm:block" />
+            <div className="flex items-center gap-2 text-xs font-mono text-slate-500">
+              <span className="font-semibold text-slate-700">Merge PDF</span>
+              <span>•</span>
+              <span className="text-slate-400">Workbench Studio</span>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <div className="hidden md:flex items-center gap-1.5 text-[11px] font-mono text-slate-500 bg-slate-100 border border-slate-200 px-2.5 py-1 rounded-lg">
+              <span>Shortcuts:</span>
+              <kbd className="bg-white px-1.5 py-0.5 rounded border border-slate-300 shadow-2xs font-semibold text-slate-700">Enter ↵</kbd>
+              <span>Merge</span>
+              <kbd className="bg-white px-1.5 py-0.5 rounded border border-slate-300 shadow-2xs font-semibold text-slate-700">Esc</kbd>
+              <span>Reset</span>
+            </div>
+
+            <div className="flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200 shadow-2xs">
+              <Layers className="w-3.5 h-3.5 text-blue-600" />
+              <span>PDF Studio • Fast & Lossless</span>
+            </div>
           </div>
         </div>
 
-        {/* Hero Header */}
-        <div className="text-center mb-8">
-          <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-brand-500 to-indigo-600 flex items-center justify-center mx-auto mb-4 shadow-glow">
-            <Layers className="w-7 h-7 text-white" />
-          </div>
-          <h1 className="text-3xl sm:text-4xl font-black text-white mb-2 tracking-tight">
-            Merge <span className="gradient-text">PDF Files</span>
-          </h1>
-          <p className="text-slate-400 text-sm sm:text-base max-w-lg mx-auto">
-            Combine multiple PDF documents into a single, perfectly structured document.
-          </p>
-        </div>
-
-        {!isAuthenticated && (
-          <div className="glass-card rounded-xl p-4 mb-6 border border-brand-500/20 bg-brand-500/5 flex items-center gap-3">
-            <Info className="w-5 h-5 text-brand-400 flex-shrink-0" />
-            <p className="text-slate-300 text-sm">
-              Operating in Guest Mode.{' '}
-              <Link to="/login" className="font-semibold text-brand-400 underline">Login</Link> or{' '}
-              <Link to="/register" className="font-semibold text-brand-400 underline">Create Account</Link> to save merged PDFs to your dashboard.
-            </p>
+        {/* Slim Guest Banner */}
+        {!isAuthenticated && !hideGuestBanner && (
+          <div className="rounded-xl px-4 py-2.5 bg-gradient-to-r from-blue-50/90 via-indigo-50/70 to-slate-50 border border-blue-200/80 flex items-center justify-between gap-3 text-xs sm:text-sm text-slate-700 shadow-2xs">
+            <div className="flex items-center gap-2 min-w-0">
+              <Info className="w-4 h-4 text-blue-600 flex-shrink-0" />
+              <p className="truncate">
+                <span className="font-semibold text-slate-900">Guest Mode:</span> Merged files are processed securely. {' '}
+                <Link to="/login" className="font-bold text-blue-600 hover:underline">Login</Link> or{' '}
+                <Link to="/register" className="font-bold text-blue-600 hover:underline">Create Account</Link> to save to dashboard history.
+              </p>
+            </div>
+            <button
+              onClick={() => setHideGuestBanner(true)}
+              className="text-slate-400 hover:text-slate-600 p-1 rounded-md hover:bg-slate-200/60 transition-colors cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
           </div>
         )}
 
-        <AnimatePresence mode="wait">
-          {!result ? (
-            <motion.div
-              key="upload"
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -20 }}
-              className="space-y-4"
-            >
+        {/* 2-Column Responsive Studio Workbench */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+          
+          {/* LEFT COLUMN: Document Canvas & Multi-PDF Organizer */}
+          <div className="lg:col-span-6 xl:col-span-6 space-y-4">
+            
+            {files.length > 0 && (
+              <input
+                type="file"
+                ref={addMoreInputRef}
+                className="hidden"
+                multiple
+                accept="application/pdf,.pdf"
+                onChange={(e) => {
+                  if (e.target.files) {
+                    onDrop(Array.from(e.target.files));
+                  }
+                }}
+              />
+            )}
+
+            {files.length === 0 ? (
+              /* Empty Drop Canvas */
               <div
                 {...getRootProps()}
-                className={`upload-zone p-8 text-center cursor-pointer transition-all duration-300 rounded-2xl border-2 border-dashed ${
+                className={`relative rounded-3xl border-2 border-dashed p-8 sm:p-10 text-center cursor-pointer transition-all duration-300 min-h-[420px] flex flex-col items-center justify-center overflow-hidden bg-white shadow-xl ${
                   isDragActive
-                    ? 'border-brand-500 bg-brand-500/10 shadow-glow'
-                    : 'border-surface-700/60 hover:border-brand-500/50 bg-surface-900/40 hover:bg-surface-900/70'
+                    ? 'border-blue-500 bg-blue-50/50 shadow-blue-500/20 scale-[1.01]'
+                    : 'border-slate-300 hover:border-blue-500 hover:bg-slate-50/50'
                 }`}
               >
                 <input {...getInputProps()} />
-                <div className={`w-14 h-14 rounded-2xl mx-auto mb-3 flex items-center justify-center transition-all duration-300 ${isDragActive ? 'bg-brand-500 shadow-glow scale-110' : 'bg-surface-800'}`}>
-                  <Upload className={`w-6 h-6 ${isDragActive ? 'text-white' : 'text-brand-400'}`} />
+
+                <div
+                  className="absolute inset-0 opacity-20 pointer-events-none"
+                  style={{
+                    backgroundImage: 'radial-gradient(circle at 1px 1px, #3b82f6 1px, transparent 0)',
+                    backgroundSize: '24px 24px',
+                  }}
+                />
+
+                <div className="w-20 h-20 rounded-3xl bg-gradient-to-br from-blue-50 to-indigo-50 border border-blue-200 text-blue-600 flex items-center justify-center mx-auto mb-6 shadow-md">
+                  <Upload className="w-10 h-10" />
                 </div>
-                <p className="text-base font-semibold text-white mb-1">
-                  Drag & Drop PDF files here
+
+                <h3 className="text-xl sm:text-2xl font-black text-slate-900 mb-2 tracking-tight">
+                  {isDragActive ? 'Release to Add PDFs!' : 'Drag & Drop PDF Files to Merge'}
+                </h3>
+                <p className="text-slate-500 text-sm font-medium max-w-md mb-6">
+                  Select 2 or more PDF documents to combine into a single seamless file
                 </p>
-                <p className="text-slate-400 text-xs">or click to browse from device</p>
-                <div className="flex items-center justify-center gap-2 mt-3 text-xs text-slate-500">
-                  <span className="px-2 py-0.5 rounded bg-surface-800/80 border border-surface-700/50">PDF only</span>
-                  <span>•</span>
+
+                <button
+                  type="button"
+                  className="btn-primary py-3 px-8 text-sm font-bold rounded-2xl shadow-md shadow-blue-500/20 mb-6 cursor-pointer"
+                >
+                  <Upload className="w-4 h-4 mr-2" />
+                  <span>Choose PDF Files</span>
+                </button>
+
+                <div className="flex items-center gap-2 text-xs text-slate-400 font-mono">
                   <span>Up to 20 files</span>
                   <span>•</span>
                   <span>50MB each</span>
+                  <span>•</span>
+                  <span>Lossless Quality</span>
                 </div>
               </div>
+            ) : (
+              /* Active Multi-PDF Canvas Organizer */
+              <div className="space-y-4">
+                {/* Canvas Header Bar */}
+                <div className="rounded-2xl bg-white border border-slate-200/90 p-4 flex flex-wrap items-center justify-between gap-3 shadow-xs">
+                  <div>
+                    <h4 className="text-slate-900 font-bold text-sm">
+                      Document Sequence ({files.length} PDFs)
+                    </h4>
+                    <p className="text-xs text-slate-500">
+                      Files will be merged in the exact order shown below. Use arrows to reorder.
+                    </p>
+                  </div>
 
-              {files.length > 0 && (
-                <div className="space-y-2 mt-4">
-                  <div className="flex items-center justify-between text-sm font-medium text-slate-300 mb-2">
-                    <span>Files to merge ({files.length}):</span>
+                  <div className="flex items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => setFiles([])}
-                      className="text-xs text-red-400 hover:underline"
+                      onClick={() => addMoreInputRef.current?.click()}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 transition-colors cursor-pointer"
                     >
-                      Clear all
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Add More</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={reset}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 transition-colors cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                      <span>Clear All</span>
                     </button>
                   </div>
+                </div>
+
+                {/* Document Cards List */}
+                <div className="space-y-2.5 max-h-[520px] overflow-y-auto pr-1">
                   {files.map((file, index) => (
-                    <div
+                    <motion.div
                       key={`${file.name}-${index}`}
-                      className="glass-card rounded-xl p-3 flex items-center gap-3 border border-surface-800 bg-surface-900/60"
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      className="rounded-2xl p-3.5 sm:p-4 flex items-center gap-3.5 border border-slate-200/90 bg-white shadow-xs hover:border-blue-300 transition-colors"
                     >
-                      <div className="w-8 h-8 rounded-lg bg-brand-500/15 flex items-center justify-center text-brand-400 flex-shrink-0">
-                        <FileText className="w-4 h-4" />
+                      <div className="w-8 h-8 rounded-xl bg-blue-50 border border-blue-200 flex items-center justify-center font-bold text-xs font-mono text-blue-700 flex-shrink-0">
+                        {index + 1}
                       </div>
+
+                      <div className="w-9 h-9 rounded-xl bg-slate-100 flex items-center justify-center text-slate-600 flex-shrink-0">
+                        <FileText className="w-5 h-5 text-blue-600" />
+                      </div>
+
                       <div className="flex-1 min-w-0">
-                        <p className="text-slate-200 font-medium text-sm truncate">{file.name}</p>
-                        <p className="text-slate-500 text-xs">{(file.size / 1024 / 1024).toFixed(2)} MB</p>
+                        <p className="text-slate-900 font-bold text-sm truncate" title={file.name}>
+                          {file.name}
+                        </p>
+                        <p className="text-slate-500 text-xs font-mono">
+                          {(file.size / 1024 / 1024).toFixed(2)} MB
+                        </p>
                       </div>
-                      <button
-                        onClick={() => removeFile(index)}
-                        className="text-slate-500 hover:text-red-400 p-1.5 rounded-lg hover:bg-red-500/10 transition-colors"
-                        title="Remove file"
-                      >
-                        <X className="w-4 h-4" />
-                      </button>
-                    </div>
+
+                      {/* Move Up / Down Buttons */}
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => moveFile(index, 'up')}
+                          disabled={index === 0}
+                          className="p-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                          title="Move up"
+                        >
+                          <ArrowUp className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => moveFile(index, 'down')}
+                          disabled={index === files.length - 1}
+                          className="p-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                          title="Move down"
+                        >
+                          <ArrowDown className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => removeFile(index)}
+                          className="p-1.5 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-red-600 cursor-pointer ml-1"
+                          title="Remove file"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </motion.div>
                   ))}
                 </div>
-              )}
+              </div>
+            )}
+          </div>
 
-              {files.length >= 2 && (
-                <button
-                  onClick={handleProcess}
-                  disabled={uploading}
-                  className="btn-primary w-full py-3 flex items-center justify-center gap-2 text-base mt-4 shadow-glow"
-                >
-                  {uploading ? (
-                    <><Loader2 className="w-5 h-5 animate-spin" /> Merging... {uploadPercent}%</>
-                  ) : (
-                    <><Layers className="w-5 h-5" /> Merge {files.length} PDFs</>
-                  )}
-                </button>
-              )}
-
-              {uploading && (
-                <div className="w-full bg-surface-800 rounded-full h-1.5 overflow-hidden">
-                  <motion.div
-                    className="progress-bar h-full rounded-full"
-                    initial={{ width: 0 }}
-                    animate={{ width: `${uploadPercent}%` }}
-                    transition={{ duration: 0.3 }}
-                  />
-                </div>
-              )}
-
-              {error && (
-                <div className="glass-card rounded-xl p-4 border border-red-500/20 bg-red-500/5 flex items-start gap-3">
-                  <AlertCircle className="w-5 h-5 text-red-400 flex-shrink-0 mt-0.5" />
-                  <div>
-                    <p className="text-red-300 font-medium text-sm">Merge Failed</p>
-                    <p className="text-red-400/80 text-xs mt-1">{error}</p>
+          {/* RIGHT COLUMN: Control Console & Action Deck */}
+          <div className="lg:col-span-6 xl:col-span-6">
+            <div className="sticky top-24 space-y-5">
+              <div className="rounded-3xl bg-white border border-slate-200/90 shadow-xl p-6 sm:p-7 space-y-6">
+                
+                {/* Header */}
+                <div className="flex items-start gap-3.5 pb-4 border-b border-slate-100">
+                  <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white flex items-center justify-center text-2xl flex-shrink-0 shadow-sm">
+                    <Layers className="w-6 h-6" />
                   </div>
-                </div>
-              )}
-            </motion.div>
-          ) : (
-            <motion.div
-              key="result"
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              className="space-y-3"
-            >
-              <div className="glass-card rounded-xl p-5 border border-emerald-500/20 bg-emerald-500/5">
-                <div className="flex items-center gap-3 mb-4">
-                  <CheckCircle className="w-6 h-6 text-emerald-400" />
                   <div>
-                    <p className="text-white font-semibold">Merge Complete!</p>
-                    {result.size ? <p className="text-slate-500 text-xs">{((result.size as number) / 1024 / 1024).toFixed(2)} MB • {String(result.pages || 0)} pages</p> : null}
+                    <h2 className="text-xl font-black text-slate-900 tracking-tight">Merge PDF Files</h2>
+                    <p className="text-slate-500 text-xs mt-0.5">Combine documents into one structured PDF</p>
                   </div>
                 </div>
 
-                <div className="flex gap-3 mt-6">
-                  {result.download_url ? (
-                    <a
-                      href={getDownloadUrlWithToken(
-                        String(result.download_url),
-                        result.filename ? String(result.filename) : 'merged.pdf'
-                      )}
-                      download={String(result.filename || 'merged.pdf')}
-                      className="btn-primary flex-1 flex items-center justify-center gap-2 py-2.5 shadow-glow"
+                {/* Queue Summary */}
+                <div className="grid grid-cols-2 gap-2 text-center text-xs font-mono">
+                  <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200/80">
+                    <div className="text-slate-400 text-[10px] uppercase">Selected Files</div>
+                    <div className="text-slate-900 font-black text-base mt-0.5">
+                      {files.length} {files.length === 1 ? 'File' : 'Files'}
+                    </div>
+                  </div>
+                  <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200/80">
+                    <div className="text-slate-400 text-[10px] uppercase">Combined Size</div>
+                    <div className="text-blue-600 font-black text-base mt-0.5">
+                      {(totalSizeBytes / 1024 / 1024).toFixed(2)} MB
+                    </div>
+                  </div>
+                </div>
+
+                {/* Error Banner */}
+                {error && (
+                  <div className="rounded-2xl p-4 border border-red-200 bg-red-50 text-xs text-red-600 flex items-start gap-2.5">
+                    <AlertCircle className="w-4 h-4 text-red-500 flex-shrink-0 mt-0.5" />
+                    <span>{error}</span>
+                  </div>
+                )}
+
+                {/* Action Button */}
+                {!result && (
+                  <div className="space-y-3 pt-1">
+                    <button
+                      id="merge-process-btn"
+                      onClick={handleProcess}
+                      disabled={files.length < 2 || uploading}
+                      className={`w-full py-4 text-base font-black flex items-center justify-center gap-2 rounded-2xl shadow-lg transition-all ${
+                        files.length < 2
+                          ? 'bg-slate-100 border border-slate-200/90 text-slate-500 font-bold cursor-not-allowed shadow-2xs'
+                          : 'btn-primary text-white shadow-blue-500/25 hover:shadow-blue-500/40 hover:scale-[1.01] cursor-pointer'
+                      }`}
                     >
-                      <Download className="w-4 h-4" /> Download {result.filename ? String(result.filename) : 'Merged PDF'}
-                    </a>
-                  ) : null}
-                  <button
-                    onClick={reset}
-                    className="btn-secondary flex items-center gap-2 px-4 py-2.5"
+                      {uploading ? (
+                        <>
+                          <Loader2 className="w-5 h-5 animate-spin" />
+                          <span>Merging {files.length} PDFs ({uploadPercent}%)</span>
+                        </>
+                      ) : (
+                        <>
+                          <Layers className={`w-5 h-5 ${files.length < 2 ? 'text-slate-400' : 'text-white'}`} />
+                          <span>Merge {files.length} PDFs</span>
+                          <span className={`hidden sm:inline-block ml-auto text-[10px] uppercase font-mono px-2 py-0.5 rounded font-bold ${files.length < 2 ? 'bg-slate-200 text-slate-600' : 'bg-white/20 text-white'}`}>
+                            Enter ↵
+                          </span>
+                        </>
+                      )}
+                    </button>
+
+                    {files.length === 1 && (
+                      <p className="text-[11px] text-amber-600 text-center font-medium">
+                        ⚠️ Please add at least 1 more PDF to merge
+                      </p>
+                    )}
+
+                    {uploading && (
+                      <div className="w-full bg-slate-100 border border-slate-200 rounded-full h-2 overflow-hidden p-0.5">
+                        <motion.div
+                          className="h-full rounded-full bg-gradient-to-r from-blue-600 to-indigo-600"
+                          initial={{ width: 0 }}
+                          animate={{ width: `${uploadPercent}%` }}
+                          transition={{ duration: 0.3 }}
+                        />
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Results Deck */}
+                {result && (
+                  <motion.div
+                    initial={{ opacity: 0, scale: 0.95 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    className="space-y-4 pt-1"
                   >
-                    <RefreshCw className="w-4 h-4" /> Merge More
-                  </button>
+                    <div className="rounded-2xl p-5 border border-emerald-200 bg-emerald-50/70 space-y-4">
+                      <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-600 border border-emerald-200 flex items-center justify-center">
+                          <CheckCircle className="w-6 h-6" />
+                        </div>
+                        <div>
+                          <h4 className="text-slate-900 font-black text-base">Merge Successful!</h4>
+                          <p className="text-slate-500 text-xs font-mono">
+                            {result.size ? `${((result.size as number) / 1024 / 1024).toFixed(2)} MB` : ''}
+                            {result.pages ? ` • ${String(result.pages)} Pages Total` : ''}
+                          </p>
+                        </div>
+                      </div>
+
+                      {Boolean(result.download_url) && (
+                        <a
+                          id="download-merged-pdf-btn"
+                          href={getDownloadUrlWithToken(
+                            String(result.download_url),
+                            result.filename ? String(result.filename) : 'merged.pdf'
+                          )}
+                          download={String(result.filename || 'merged.pdf')}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            downloadFile(
+                              String(result.download_url),
+                              result.filename ? String(result.filename) : 'merged.pdf'
+                            );
+                          }}
+                          className="btn-primary w-full py-3.5 text-sm font-bold flex items-center justify-center gap-2 rounded-xl shadow-md shadow-blue-500/25 cursor-pointer"
+                        >
+                          <Download className="w-4 h-4" />
+                          <span>Download Merged PDF</span>
+                        </a>
+                      )}
+
+                      <div className="flex items-center gap-2 pt-1">
+                        {Boolean(result.download_url) && (
+                          <button
+                            type="button"
+                            onClick={handleCopyLink}
+                            className="flex-1 py-2 px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                          >
+                            {isCopied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5 text-slate-500" />}
+                            <span>{isCopied ? 'Copied' : 'Copy Link'}</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={reset}
+                          className="flex-1 py-2 px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                        >
+                          <RefreshCw className="w-3.5 h-3.5 text-slate-500" />
+                          <span>Merge More</span>
+                        </button>
+                      </div>
+                    </div>
+                  </motion.div>
+                )}
+
+                {/* Security Footer */}
+                <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400 font-mono">
+                  <span className="flex items-center gap-1">
+                    <Lock className="w-3 h-3" />
+                    <span>256-bit SSL</span>
+                  </span>
+                  <span>Zero-Retention</span>
                 </div>
               </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   );

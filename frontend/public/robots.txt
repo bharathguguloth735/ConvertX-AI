@@ -1,0 +1,10 @@
+User-agent: *
+Allow: /
+Allow: /privacy
+Allow: /terms
+Allow: /refund
+Allow: /cookies
+Allow: /accessibility
+Disallow: /dashboard
+Disallow: /admin
+Disallow: /api/

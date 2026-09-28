@@ -50,6 +50,23 @@ def test_jwt_refresh_token_lifecycle():
     assert payload.get("type") == "refresh"
 
 
+def test_password_reset_token_lifecycle():
+    """Verify password reset token generation, claims, and decoding."""
+    from app.security.auth import create_password_reset_token, decode_password_reset_token
+    user_id = str(uuid.uuid4())
+    email = "reset_user@docuflow.ai"
+    token = create_password_reset_token(user_id, email)
+
+    payload = decode_password_reset_token(token)
+    assert payload is not None
+    assert payload.get("sub") == user_id
+    assert payload.get("email") == email
+    assert payload.get("type") == "password_reset"
+
+    # Malformed token handling
+    assert decode_password_reset_token("garbage.jwt.token") is None
+
+
 @pytest.mark.asyncio
 async def test_user_creation_and_query():
     """Verify user persistence and password verification in DB."""

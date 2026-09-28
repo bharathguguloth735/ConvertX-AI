@@ -33,9 +33,17 @@ wheels/
 *.db
 *.sqlite
 *.sqlite3
+*.rdb
+dump.rdb
 docuflow.db
 docuflow_test.db
 test.db
+
+# Secrets & Keys
+*.pem
+*.key
+*.cert
+*.crt
 
 # Storage & Uploads
 /uploads/

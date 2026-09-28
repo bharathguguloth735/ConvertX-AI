@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Zap, Lock, Shield, Users } from 'lucide-react';
-import { useLiveViewers } from '@/hooks/useLiveViewers';
+import { Zap, Lock, Shield, Heart } from 'lucide-react';
+import { AnimatedVisitorCounter } from './AnimatedVisitorCounter';
 
 interface FooterItem {
   label: string;
@@ -37,6 +37,7 @@ const FOOTER_SECTIONS: FooterColumn[] = [
   {
     title: 'Company',
     links: [
+      { label: 'Home', to: '/' },
       { label: 'About', to: '/about' },
       { label: 'Blog', to: '/blog' },
       { label: 'Pricing', to: '/pricing' },
@@ -44,63 +45,66 @@ const FOOTER_SECTIONS: FooterColumn[] = [
       { label: 'API Docs', to: '/docs' },
     ],
   },
+  {
+    title: 'Legal',
+    links: [
+      { label: 'Privacy Policy', to: '/privacy' },
+      { label: 'Terms of Service', to: '/terms' },
+      { label: 'Refund Policy', to: '/refund' },
+      { label: 'Cookie Policy', to: '/cookies' },
+      { label: 'Accessibility', to: '/accessibility' },
+    ],
+  },
 ];
 
 export const Footer: React.FC = () => {
   const location = useLocation();
-  const { liveViewers, totalViews } = useLiveViewers();
 
   // Do not render footer on dashboard or standalone auth pages
   if (
     location.pathname.startsWith('/dashboard') ||
     location.pathname === '/login' ||
-    location.pathname === '/register'
+    location.pathname === '/register' ||
+    location.pathname === '/tools/ai/analyzer' ||
+    location.pathname === '/ai-analyser' ||
+    location.pathname === '/ai-analyzer'
   ) {
     return null;
   }
 
   return (
-    <footer className="border-t border-surface-800/50 py-12 px-4 bg-[#030712]/60 backdrop-blur-sm relative z-20">
+    <footer className="border-t border-slate-200/90 py-10 sm:py-12 px-4 bg-white/80 backdrop-blur-md relative z-20 overflow-x-hidden">
       <div className="max-w-7xl mx-auto">
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-8 mb-12">
-          {/* Brand Info */}
-          <div className="col-span-2">
-            <Link to="/" className="flex items-center gap-2 mb-4 group inline-flex">
-              <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-brand-500 to-accent-500 flex items-center justify-center shadow-glow group-hover:scale-105 transition-transform">
+        {/* Responsive footer grid: 2-col on mobile → 6-col on md */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-6 sm:gap-8 mb-10 sm:mb-12">
+          {/* Brand Info — spans 2 cols on mobile, 2 cols on md */}
+          <div className="col-span-2 sm:col-span-3 md:col-span-2">
+            <Link to="/" className="flex items-center gap-2 mb-4 group w-fit">
+              <div className="w-8 h-8 flex-shrink-0 rounded-lg bg-gradient-to-br from-brand-500 to-accent-500 flex items-center justify-center shadow-sm group-hover:scale-105 transition-transform">
                 <Zap className="w-4 h-4 text-white" fill="white" />
               </div>
-              <span className="font-black text-lg text-white">
+              <span className="font-black text-lg text-slate-900">
                 DocuFlow <span className="gradient-text">AI</span>
               </span>
             </Link>
             <p className="text-slate-500 text-sm leading-relaxed max-w-xs">
               Convert • Edit • Cut • Compress • Understand. The all-in-one AI document platform.
             </p>
-
-            {/* Live Activity Badge */}
-            <div className="mt-4 inline-flex items-center gap-2.5 px-3 py-1.5 rounded-full bg-surface-900/80 border border-surface-700/50 text-xs text-slate-300 shadow-sm backdrop-blur-md">
-              <span className="relative flex h-2 w-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-              </span>
-              <span className="text-slate-400 font-medium">Live Viewers:</span>
-              <span className="font-bold text-emerald-400 font-mono tabular-nums">{liveViewers.toLocaleString()}</span>
-              <span className="text-slate-600">•</span>
-              <span className="text-slate-400">Total Visits:</span>
-              <span className="font-semibold text-slate-300 font-mono tabular-nums">{totalViews.toLocaleString()}</span>
+            <div className="mt-5">
+              <AnimatedVisitorCounter />
             </div>
           </div>
 
           {/* Navigation Columns */}
           {FOOTER_SECTIONS.map((col) => (
-            <div key={col.title}>
-              <h4 className="font-semibold text-white mb-3 text-sm tracking-wide">{col.title}</h4>
+            <div key={col.title} className="min-w-0">
+              <h4 className="font-semibold text-slate-900 mb-3 text-sm tracking-wide">{col.title}</h4>
               <ul className="space-y-2">
                 {col.links.map((item) => (
                   <li key={item.label}>
                     <Link
                       to={item.to}
-                      className="text-slate-400 text-sm hover:text-white transition-colors duration-150 inline-block py-0.5 hover:translate-x-0.5 transform"
+                      className="text-slate-500 text-sm hover:text-blue-600 transition-colors duration-150 inline-block py-0.5 hover:translate-x-0.5 transform"
                     >
                       {item.label}
                     </Link>
@@ -112,29 +116,38 @@ export const Footer: React.FC = () => {
         </div>
 
         {/* Bottom Bar */}
-        <div className="border-t border-surface-800/50 pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-slate-500 text-sm">
-          <p>© {new Date().getFullYear()} DocuFlow AI. All rights reserved.</p>
-          <div className="flex flex-wrap items-center gap-4 sm:gap-5 text-xs text-slate-400">
-            {/* Live Viewers Indicator */}
-            <div className="flex items-center gap-2 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 font-medium shadow-sm">
-              <span className="relative flex h-2 w-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-              </span>
-              <Users className="w-3.5 h-3.5 text-emerald-400" />
-              <span className="text-slate-300">
-                <span className="text-emerald-400 font-semibold tabular-nums">{liveViewers.toLocaleString()}</span> Live Viewers
+        <div className="border-t border-slate-200 pt-6 flex flex-col md:flex-row items-center justify-between gap-4 text-slate-500 text-sm">
+          <div className="flex flex-col sm:flex-row items-center gap-3 text-center sm:text-left">
+            <p className="whitespace-nowrap">© {new Date().getFullYear()} DocuFlow AI. All rights reserved.</p>
+            <span className="hidden sm:inline text-slate-300">•</span>
+            <div
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-orange-50 via-white to-emerald-50 border border-slate-200/90 text-slate-700 text-xs font-semibold shadow-2xs hover:shadow-xs hover:border-rose-300 transition-all cursor-default group whitespace-nowrap"
+              title="Crafted with Love from India 🇮🇳"
+            >
+              <span className="text-slate-600">Made with</span>
+              <Heart className="w-3.5 h-3.5 text-rose-500 fill-rose-500 animate-pulse group-hover:scale-125 transition-transform inline-block" />
+              <span className="bg-gradient-to-r from-orange-600 via-slate-800 to-emerald-600 bg-clip-text text-transparent font-bold">
+                in India
               </span>
             </div>
+          </div>
 
+          <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-5 text-xs text-slate-500">
             <div className="flex items-center gap-1.5">
-              <Lock className="w-3.5 h-3.5 text-brand-400" />
+              <Lock className="w-3.5 h-3.5 text-blue-600 flex-shrink-0" />
               <span>Enterprise-grade security</span>
             </div>
             <div className="flex items-center gap-1.5">
-              <Shield className="w-3.5 h-3.5 text-accent-400" />
+              <Shield className="w-3.5 h-3.5 text-purple-600 flex-shrink-0" />
               <span>SOC2 ready architecture</span>
             </div>
+            <button
+              onClick={() => { localStorage.removeItem('docuflow_cookie_consent'); window.location.reload(); }}
+              className="flex items-center gap-1.5 hover:text-indigo-600 transition-colors min-h-[44px] sm:min-h-0"
+              aria-label="Manage cookie settings"
+            >
+              <span>🍪 Cookie Settings</span>
+            </button>
           </div>
         </div>
       </div>

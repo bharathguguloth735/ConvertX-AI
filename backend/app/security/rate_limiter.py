@@ -136,9 +136,20 @@ class RateLimiter:
         self.in_memory_requests[client_ip].append(now)
 
 
+# ── IMPORTANT: Multi-Worker Caveat ────────────────────────────────────────────
+# The in-memory fallback (defaultdict) is NOT shared across processes.
+# When running with multiple Uvicorn workers (e.g. `uvicorn --workers 4`),
+# each worker maintains its own counter, allowing up to (limit × workers) RPM.
+# This is safe ONLY in development or when Redis is always available.
+# In production: ensure Redis is reachable so the distributed limiter is used.
+# ──────────────────────────────────────────────────────────────────────────────
+
 # Standard rate limiters
 standard_rate_limiter = RateLimiter(requests_per_minute=60, prefix="std")
 auth_rate_limiter = RateLimiter(requests_per_minute=12, prefix="auth")
 upload_rate_limiter = RateLimiter(requests_per_minute=25, prefix="upload")
 social_rate_limiter = RateLimiter(requests_per_minute=15, prefix="social")
+ai_rate_limiter = RateLimiter(requests_per_minute=30, prefix="ai")
+jobs_rate_limiter = RateLimiter(requests_per_minute=60, prefix="jobs")
+
 

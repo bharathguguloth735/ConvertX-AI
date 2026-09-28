@@ -57,7 +57,6 @@ export const uploadWithProgress = (
   const token = useAuthStore.getState().accessToken;
   return axios.post(`${API_BASE}${url}`, formData, {
     headers: {
-      'Content-Type': 'multipart/form-data',
       ...(token && { Authorization: `Bearer ${token}` }),
     },
     onUploadProgress: (e) => {

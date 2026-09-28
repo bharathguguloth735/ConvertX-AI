@@ -75,6 +75,7 @@ export default {
         },
       },
       boxShadow: {
+        'xs': '0 1px 2px 0 rgba(0, 0, 0, 0.05)',
         'glow': '0 0 40px rgba(59, 91, 252, 0.15)',
         'glow-lg': '0 0 80px rgba(59, 91, 252, 0.2)',
         'card': '0 4px 20px rgba(0, 0, 0, 0.08)',

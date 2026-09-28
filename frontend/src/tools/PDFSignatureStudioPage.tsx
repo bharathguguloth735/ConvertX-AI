@@ -21,6 +21,8 @@ import {
 } from 'lucide-react';
 import apiClient from '@/api/client';
 import toast from 'react-hot-toast';
+import { getDownloadUrlWithToken, downloadFile } from '@/utils/downloadHelper';
+import { BackToToolsButton } from '@/components/BackToToolsButton';
 
 interface PlacedElement {
   id: string;
@@ -92,7 +94,7 @@ export const PDFSignatureStudioPage: React.FC = () => {
 
       ctx.font = '12px system-ui, sans-serif';
       ctx.fillStyle = '#475569';
-      ctx.fillText('DocuFlow AI Security Verified Template • Reference: NDA-2026-09-V1', 40, 105);
+      ctx.fillText('ConvertX AI Security Verified Template • Reference: NDA-2026-09-V1', 40, 105);
 
       ctx.strokeStyle = '#e2e8f0';
       ctx.lineWidth = 1;
@@ -130,7 +132,7 @@ export const PDFSignatureStudioPage: React.FC = () => {
 
       ctx.font = '10px system-ui, sans-serif';
       ctx.fillStyle = '#64748b';
-      ctx.fillText('Entity: DocuFlow Technologies Inc.', 55, 570);
+      ctx.fillText('Entity: ConvertX Technologies Inc.', 55, 570);
       ctx.fillText('Signer: Elena Vance (CTO)', 55, 590);
       ctx.fillText('Date: 2026-09-11', 55, 610);
 
@@ -192,28 +194,72 @@ export const PDFSignatureStudioPage: React.FC = () => {
     }
   }, [showSigModal, sigMode, inkColor]);
 
+  // ── Normalized pointer helper (works for both Mouse and Touch events) ───────
+  const getCanvasPoint = (cvs: HTMLCanvasElement, clientX: number, clientY: number) => {
+    const rect = cvs.getBoundingClientRect();
+    const scaleX = cvs.width / rect.width;
+    const scaleY = cvs.height / rect.height;
+    return {
+      x: (clientX - rect.left) * scaleX,
+      y: (clientY - rect.top) * scaleY,
+    };
+  };
+
+  // ── Mouse handlers ──────────────────────────────────────────────────────────
   const startDrawing = (e: React.MouseEvent<HTMLCanvasElement>) => {
     isDrawingRef.current = true;
     const cvs = canvasRef.current;
     if (!cvs) return;
-    const rect = cvs.getBoundingClientRect();
     const ctx = cvs.getContext('2d');
     if (!ctx) return;
+    const { x, y } = getCanvasPoint(cvs, e.clientX, e.clientY);
     ctx.beginPath();
-    ctx.moveTo(e.clientX - rect.left, e.clientY - rect.top);
+    ctx.moveTo(x, y);
   };
 
   const draw = (e: React.MouseEvent<HTMLCanvasElement>) => {
     if (!isDrawingRef.current || !canvasRef.current) return;
     const cvs = canvasRef.current;
-    const rect = cvs.getBoundingClientRect();
     const ctx = cvs.getContext('2d');
     if (!ctx) return;
-    ctx.lineTo(e.clientX - rect.left, e.clientY - rect.top);
+    const { x, y } = getCanvasPoint(cvs, e.clientX, e.clientY);
+    ctx.lineTo(x, y);
     ctx.stroke();
   };
 
   const stopDrawing = () => {
+    isDrawingRef.current = false;
+  };
+
+  // ── Touch handlers (prevents page scroll on mobile while signing) ──────────
+  const startDrawingTouch = (e: React.TouchEvent<HTMLCanvasElement>) => {
+    e.preventDefault(); // Stop page scroll
+    const touch = e.touches[0];
+    if (!touch || !canvasRef.current) return;
+    isDrawingRef.current = true;
+    const cvs = canvasRef.current;
+    const ctx = cvs.getContext('2d');
+    if (!ctx) return;
+    const { x, y } = getCanvasPoint(cvs, touch.clientX, touch.clientY);
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+  };
+
+  const drawTouch = (e: React.TouchEvent<HTMLCanvasElement>) => {
+    e.preventDefault(); // Stop page scroll
+    if (!isDrawingRef.current || !canvasRef.current) return;
+    const touch = e.touches[0];
+    if (!touch) return;
+    const cvs = canvasRef.current;
+    const ctx = cvs.getContext('2d');
+    if (!ctx) return;
+    const { x, y } = getCanvasPoint(cvs, touch.clientX, touch.clientY);
+    ctx.lineTo(x, y);
+    ctx.stroke();
+  };
+
+  const stopDrawingTouch = (e: React.TouchEvent<HTMLCanvasElement>) => {
+    e.preventDefault();
     isDrawingRef.current = false;
   };
 
@@ -355,7 +401,6 @@ export const PDFSignatureStudioPage: React.FC = () => {
       const { data } = await apiClient.post('/pdf/sign-and-fill', fd);
       setIsSigned(true);
       setSignedDownloadUrl(data.download_url);
-      toast.success('Document successfully signed, cryptographically verified, and flattened!');
     } catch (err: any) {
       toast.error(err?.response?.data?.detail || 'Failed to sign document. Please try again.');
     } finally {
@@ -371,6 +416,11 @@ export const PDFSignatureStudioPage: React.FC = () => {
       <div className="border-b border-slate-800 bg-slate-900/90 backdrop-blur sticky top-16 z-30 px-4 py-3">
         <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center space-x-3">
+            <BackToToolsButton
+              defaultCategory="pdf"
+              label="Back"
+              className="text-xs text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-750 px-2.5 py-1.5 rounded-lg border border-slate-700 shadow-xs mr-1"
+            />
             <div className="w-9 h-9 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold">
               <PenTool className="w-5 h-5" />
             </div>
@@ -686,9 +736,13 @@ export const PDFSignatureStudioPage: React.FC = () => {
                 </div>
               </div>
               <a
-                href={signedDownloadUrl}
-                download
-                className="px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 transition"
+                href={getDownloadUrlWithToken(signedDownloadUrl, 'signed_document.pdf')}
+                download="signed_document.pdf"
+                onClick={(e) => {
+                  e.preventDefault();
+                  downloadFile(signedDownloadUrl, 'signed_document.pdf');
+                }}
+                className="px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 transition cursor-pointer"
               >
                 <Download className="w-4 h-4" />
                 Download PDF
@@ -752,6 +806,10 @@ export const PDFSignatureStudioPage: React.FC = () => {
                       onMouseMove={draw}
                       onMouseUp={stopDrawing}
                       onMouseLeave={stopDrawing}
+                      onTouchStart={startDrawingTouch}
+                      onTouchMove={drawTouch}
+                      onTouchEnd={stopDrawingTouch}
+                      style={{ touchAction: 'none' }}
                       className="cursor-crosshair w-full h-[140px]"
                     />
                   </div>

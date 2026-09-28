@@ -1,9 +1,9 @@
 // DocuFlow AI — Auth Pages (Login & Register)
 // Matches the reference design with modern split-card layout and vector workspace illustration.
-import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import React, { useState, useEffect } from 'react';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Eye, EyeOff, Loader2, ArrowLeft, Zap } from 'lucide-react';
+import { Eye, EyeOff, Loader2, ArrowLeft, Zap, CheckCircle2, XCircle, KeyRound, X } from 'lucide-react';
 import { useMutation } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import apiClient from '@/api/client';
@@ -49,6 +49,26 @@ export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
   const setAuth = useAuthStore((s) => s.setAuth);
 
+  const [showForgotPassword, setShowForgotPassword] = useState(false);
+  const [forgotEmail, setForgotEmail] = useState('');
+  const [forgotSubmitted, setForgotSubmitted] = useState(false);
+  const [forgotLoading, setForgotLoading] = useState(false);
+
+  const handleForgotPasswordSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!forgotEmail) return;
+    setForgotLoading(true);
+    try {
+      await apiClient.post('/auth/forgot-password', { email: forgotEmail });
+      setForgotSubmitted(true);
+      toast.success('Password reset instructions dispatched.');
+    } catch (err: any) {
+      toast.error(err.response?.data?.detail || 'Failed to dispatch reset link. Please try again.');
+    } finally {
+      setForgotLoading(false);
+    }
+  };
+
   const loginMutation = useMutation({
     mutationFn: async () => {
       const form = new FormData();
@@ -75,15 +95,22 @@ export const LoginPage: React.FC = () => {
   };
 
   const handleSocialAuth = (provider: string) => {
-    toast.success(`Connecting to ${provider}...`);
+    const baseUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000/api';
+    if (provider === 'Google') {
+      window.location.href = `${baseUrl}/auth/oauth/google/login`;
+    } else if (provider === 'Facebook') {
+      window.location.href = `${baseUrl}/auth/oauth/facebook/login`;
+    } else {
+      toast.success(`Connecting to ${provider}...`);
+    }
   };
 
   return (
     <div className="min-h-screen flex flex-col items-center justify-center py-6 px-4 sm:px-6 relative overflow-hidden bg-gradient-to-br from-[#8b5cf6] via-[#a855f7] to-[#7c3aed]">
       {/* Decorative Organic Purple Waves / Soft Blobs */}
-      <div className="absolute -top-32 -left-32 w-[550px] h-[550px] bg-white/15 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute -bottom-32 -right-32 w-[600px] h-[600px] bg-purple-900/30 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute top-1/3 -right-20 w-96 h-96 bg-fuchsia-400/20 rounded-full blur-2xl pointer-events-none" />
+      <div className="absolute -top-32 -left-32 w-[300px] sm:w-[550px] h-[300px] sm:h-[550px] bg-white/15 rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute -bottom-32 -right-32 w-[300px] sm:w-[600px] h-[300px] sm:h-[600px] bg-purple-900/30 rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute top-1/3 -right-20 w-64 sm:w-96 h-64 sm:h-96 bg-fuchsia-400/20 rounded-full blur-2xl pointer-events-none" />
 
       {/* Top Bar: Return to Home & Logo */}
       <div className="w-full max-w-5xl flex items-center justify-between mb-3 px-2 z-10">
@@ -149,9 +176,11 @@ export const LoginPage: React.FC = () => {
                 </label>
                 <button
                   type="button"
-                  onClick={() =>
-                    toast('Password reset link sent to your email address.', { icon: '📧' })
-                  }
+                  onClick={() => {
+                    setForgotEmail(username || '');
+                    setForgotSubmitted(false);
+                    setShowForgotPassword(true);
+                  }}
                   className="text-xs text-[#7c3aed] font-bold hover:underline"
                 >
                   Forgot Password?
@@ -244,6 +273,91 @@ export const LoginPage: React.FC = () => {
         {/* Right Side: All File Converter Showcase */}
         <AuthSideShowcase />
       </motion.div>
+
+      {/* Forgot Password Modal */}
+      {showForgotPassword && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 sm:p-8 shadow-2xl border border-slate-100 relative">
+            <button
+              onClick={() => setShowForgotPassword(false)}
+              className="absolute top-5 right-5 text-slate-400 hover:text-slate-600 p-1 rounded-xl hover:bg-slate-100 transition-colors"
+              aria-label="Close dialog"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            {!forgotSubmitted ? (
+              <>
+                <div className="w-12 h-12 rounded-2xl bg-purple-50 text-[#7c3aed] flex items-center justify-center mb-4 shadow-xs">
+                  <KeyRound className="w-6 h-6" />
+                </div>
+                <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight mb-1.5">
+                  Reset Password
+                </h2>
+                <p className="text-xs sm:text-sm text-slate-500 mb-6 leading-relaxed">
+                  Enter your registered account email. We'll send you a secure 30-minute password reset link.
+                </p>
+                <form onSubmit={handleForgotPasswordSubmit} className="space-y-4">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                      Account Email
+                    </label>
+                    <input
+                      type="email"
+                      required
+                      value={forgotEmail}
+                      onChange={(e) => setForgotEmail(e.target.value)}
+                      placeholder="you@example.com"
+                      className="w-full px-4 py-3 rounded-xl border border-slate-200 text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#7c3aed] focus:ring-4 focus:ring-[#7c3aed]/10 transition-all text-sm font-medium"
+                      autoFocus
+                    />
+                  </div>
+                  <div className="flex items-center gap-3 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowForgotPassword(false)}
+                      className="flex-1 py-3 px-4 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 font-bold text-xs transition-colors"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={forgotLoading}
+                      className="flex-1 py-3 px-4 bg-gradient-to-r from-[#7c3aed] to-[#6d28d9] hover:from-[#6d28d9] hover:to-[#5b21b6] text-white font-bold text-xs rounded-xl shadow-lg shadow-purple-500/25 disabled:opacity-50 flex items-center justify-center gap-2 transition-all"
+                    >
+                      {forgotLoading ? (
+                        <>
+                          <Loader2 className="w-4 h-4 animate-spin" /> Sending...
+                        </>
+                      ) : (
+                        'Send Reset Link'
+                      )}
+                    </button>
+                  </div>
+                </form>
+              </>
+            ) : (
+              <div className="text-center py-2">
+                <div className="w-14 h-14 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto mb-4 shadow-xs">
+                  <CheckCircle2 className="w-8 h-8" />
+                </div>
+                <h3 className="text-xl font-black text-slate-900 tracking-tight mb-2">
+                  Check Your Inbox
+                </h3>
+                <p className="text-xs sm:text-sm text-slate-600 leading-relaxed mb-6">
+                  If an account exists for <span className="font-bold text-slate-800">{forgotEmail}</span>, you will receive an email with instructions to reset your password.
+                </p>
+                <button
+                  onClick={() => setShowForgotPassword(false)}
+                  className="w-full py-3 px-4 bg-[#7c3aed] hover:bg-[#6d28d9] text-white font-bold text-xs rounded-xl shadow-lg shadow-purple-500/20 transition-all"
+                >
+                  Return to Login
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 };
@@ -489,3 +603,122 @@ export const RegisterPage: React.FC = () => {
 };
 
 export default LoginPage;
+
+export const OAuthCallbackPage: React.FC = () => {
+  const navigate = useNavigate();
+  const setAuth = useAuthStore((s) => s.setAuth);
+
+  React.useEffect(() => {
+    const hash = window.location.hash.substring(1);
+    const params = new URLSearchParams(hash);
+    const accessToken = params.get('access_token');
+    const refreshToken = params.get('refresh_token');
+
+    if (accessToken && refreshToken) {
+      // Temporarily set tokens so apiClient can use them for the /me request
+      useAuthStore.getState().setTokens(accessToken, refreshToken);
+      
+      // Fetch actual user profile before navigating
+      apiClient.get('/auth/me')
+        .then(res => {
+          setAuth(res.data, accessToken, refreshToken);
+          toast.success('Successfully logged in!');
+          navigate('/dashboard');
+        })
+        .catch(err => {
+          console.error('Failed to fetch user profile:', err);
+          toast.error('Failed to load user profile.');
+          navigate('/login');
+        });
+    } else {
+      toast.error('Authentication failed.');
+      navigate('/login');
+    }
+  }, [navigate, setAuth]);
+
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-slate-50">
+      <div className="text-center">
+        <Loader2 className="w-8 h-8 animate-spin text-brand-500 mx-auto mb-4" />
+        <p className="text-slate-600 font-medium">Completing authentication...</p>
+      </div>
+    </div>
+  );
+};
+
+// ─── Email Verification Page ────────────────────────────────────────────────
+export const VerifyEmailPage: React.FC = () => {
+  const [status, setStatus] = useState<'loading' | 'success' | 'error'>('loading');
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const token = params.get('token');
+
+    if (!token) {
+      setStatus('error');
+      toast.error('Invalid verification link.');
+      return;
+    }
+
+    const verifyToken = async () => {
+      try {
+        await apiClient.get(`/auth/verify-email?token=${token}`);
+        setStatus('success');
+        toast.success('Email successfully verified! You can now log in.');
+      } catch (err: any) {
+        setStatus('error');
+        toast.error(err.response?.data?.detail || 'Verification failed or link expired.');
+      }
+    };
+
+    verifyToken();
+  }, [location]);
+
+  return (
+    <div className="min-h-screen flex items-center justify-center relative overflow-hidden bg-gradient-to-br from-[#8b5cf6] via-[#a855f7] to-[#7c3aed] px-4">
+      {/* Ambient Glow Orbs */}
+      <div className="absolute -top-32 -left-32 w-[550px] h-[550px] bg-white/15 rounded-full blur-3xl pointer-events-none" />
+      
+      <div className="w-full max-w-md bg-white rounded-2xl shadow-[0_25px_70px_-15px_rgba(124,58,237,0.2)] border border-purple-100/90 p-8 text-center relative z-10">
+        {status === 'loading' && (
+          <>
+            <Loader2 className="w-12 h-12 text-[#7c3aed] animate-spin mx-auto mb-4" />
+            <h2 className="text-2xl font-bold text-slate-800 mb-2">Verifying Email...</h2>
+            <p className="text-slate-500">Please wait while we verify your email address.</p>
+          </>
+        )}
+        
+        {status === 'success' && (
+          <>
+            <CheckCircle2 className="w-16 h-16 text-emerald-500 mx-auto mb-4" />
+            <h2 className="text-2xl font-bold text-slate-800 mb-2">Email Verified!</h2>
+            <p className="text-slate-500 mb-6">Your account is now fully active.</p>
+            <button
+              onClick={() => navigate('/login')}
+              className="w-full px-4 py-3 bg-gradient-to-r from-[#8b5cf6] to-[#7c3aed] hover:from-[#7c3aed] hover:to-[#6d28d9] text-white font-medium rounded-xl transition-all shadow-md shadow-purple-500/25"
+            >
+              Go to Login
+            </button>
+          </>
+        )}
+
+        {status === 'error' && (
+          <>
+            <XCircle className="w-16 h-16 text-rose-500 mx-auto mb-4" />
+            <h2 className="text-2xl font-bold text-slate-800 mb-2">Verification Failed</h2>
+            <p className="text-slate-500 mb-6">The link is invalid or has expired.</p>
+            <button
+              onClick={() => navigate('/login')}
+              className="w-full px-4 py-3 bg-slate-100 hover:bg-slate-200 text-slate-800 font-medium rounded-xl transition-all"
+            >
+              Back to Login
+            </button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+};
+

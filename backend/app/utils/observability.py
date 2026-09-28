@@ -12,13 +12,54 @@ from starlette.responses import Response
 
 from app.config import settings
 
+from collections import defaultdict
+
 logger = logging.getLogger("docuflow.telemetry")
+
+_request_counts = defaultdict(int)
+_request_duration_sum = defaultdict(float)
+
+
+def record_http_metric(method: str, status_code: int, duration_sec: float):
+    key = (method, str(status_code))
+    _request_counts[key] += 1
+    _request_duration_sum[key] += duration_sec
+
+
+def generate_prometheus_metrics() -> str:
+    """Generate Prometheus-compatible text representation of application metrics."""
+    lines = [
+        "# HELP docuflow_http_requests_total Total number of HTTP requests processed",
+        "# TYPE docuflow_http_requests_total counter",
+    ]
+    if _request_counts:
+        for (method, status_code), count in sorted(_request_counts.items()):
+            lines.append(f'docuflow_http_requests_total{{method="{method}",status="{status_code}"}} {count}')
+    else:
+        lines.append('docuflow_http_requests_total{method="GET",status="200"} 0')
+
+    lines.extend([
+        "# HELP docuflow_http_request_duration_seconds_sum Total request duration in seconds",
+        "# TYPE docuflow_http_request_duration_seconds_sum counter",
+    ])
+    if _request_duration_sum:
+        for (method, status_code), duration in sorted(_request_duration_sum.items()):
+            lines.append(f'docuflow_http_request_duration_seconds_sum{{method="{method}",status="{status_code}"}} {duration:.4f}')
+    else:
+        lines.append('docuflow_http_request_duration_seconds_sum{method="GET",status="200"} 0.0')
+
+    lines.extend([
+        "# HELP docuflow_app_info Application metadata",
+        "# TYPE docuflow_app_info gauge",
+        f'docuflow_app_info{{app="{settings.app_name}",version="{settings.app_version}",env="{settings.app_env}"}} 1',
+    ])
+    return "\n".join(lines) + "\n"
 
 
 class ObservabilityMiddleware(BaseHTTPMiddleware):
     """
     Middleware measuring request duration, attaching X-Process-Time-Ms header,
-    and recording structured telemetry.
+    and recording structured telemetry and Prometheus metrics.
     """
     async def dispatch(self, request: Request, call_next) -> Response:
         start_time = time.perf_counter()
@@ -26,11 +67,15 @@ class ObservabilityMiddleware(BaseHTTPMiddleware):
 
         try:
             response: Response = await call_next(request)
-            duration_ms = round((time.perf_counter() - start_time) * 1000, 2)
+            duration_sec = time.perf_counter() - start_time
+            duration_ms = round(duration_sec * 1000, 2)
             response.headers["X-Process-Time-Ms"] = str(duration_ms)
 
+            # Record Prometheus metric
+            record_http_metric(request.method, response.status_code, duration_sec)
+
             # Structured access logging for non-health endpoints
-            if not request.url.path.startswith("/health"):
+            if not request.url.path.startswith("/health") and not request.url.path.startswith("/metrics"):
                 logger.info(
                     f"HTTP {request.method} {request.url.path} | "
                     f"status={response.status_code} | "
@@ -38,13 +83,16 @@ class ObservabilityMiddleware(BaseHTTPMiddleware):
                 )
             return response
         except Exception as exc:
-            duration_ms = round((time.perf_counter() - start_time) * 1000, 2)
+            duration_sec = time.perf_counter() - start_time
+            duration_ms = round(duration_sec * 1000, 2)
+            record_http_metric(request.method, 500, duration_sec)
             logger.error(
                 f"HTTP {request.method} {request.url.path} FAILED | "
                 f"duration={duration_ms}ms | ip={client_ip} | error={exc}",
                 exc_info=True
             )
             raise exc
+
 
 
 async def check_system_readiness() -> Dict[str, Any]:
@@ -108,6 +156,15 @@ async def check_system_readiness() -> Dict[str, Any]:
             }
     except Exception as e:
         status["services"]["storage"] = {"status": "unknown", "error": str(e)}
+
+    # 4. MongoDB Atlas (Option A: Hybrid Architecture)
+    if settings.mongodb_url:
+        try:
+            from app.database_mongo import check_mongo_health
+            mongo_health = await check_mongo_health()
+            status["services"]["mongodb"] = mongo_health
+        except Exception as e:
+            status["services"]["mongodb"] = {"status": "unreachable", "connected": False, "error": str(e)}
 
     return status
 

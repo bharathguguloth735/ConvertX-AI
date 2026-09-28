@@ -5,7 +5,7 @@ Centralized settings management using Pydantic Settings.
 from functools import lru_cache
 from typing import List, Optional
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from pydantic import Field
+from pydantic import Field, model_validator
 
 
 class Settings(BaseSettings):
@@ -23,9 +23,13 @@ class Settings(BaseSettings):
     app_version: str = "1.0.0"
     frontend_url: str = "http://localhost:5175"
 
-    # Database
+    # Database (Relational - SQLite / PostgreSQL)
     database_url: str = "sqlite+aiosqlite:///./docuflow.db"
     sync_database_url: str = "sqlite:///./docuflow.db"
+
+    # Database (NoSQL - MongoDB Atlas for AI Chat, Invoices, OCR, RAG Chunks)
+    mongodb_url: str = ""
+    mongodb_db_name: str = "docuflow"
 
     # Redis
     redis_url: str = "redis://localhost:6379/0"
@@ -37,6 +41,7 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     jwt_access_token_expire_minutes: int = 30
     jwt_refresh_token_expire_days: int = 30
+    email_verification_token_expire_hours: int = 24
 
     # Storage
     storage_provider: str = "local"
@@ -53,7 +58,9 @@ class Settings(BaseSettings):
     # AI Provider
     ai_provider: str = "mock"
     ai_api_key: str = ""
-    ai_model: str = "gpt-4o-mini"
+    groq_api_key: str = ""
+    cohere_api_key: str = ""
+    ai_model: str = "qwen/qwen3.8-27b"
     ai_base_url: str = ""
 
     # OCR
@@ -97,11 +104,48 @@ class Settings(BaseSettings):
     # Rate Limiting
     rate_limit_per_minute: int = 60
 
+    # OAuth2 (Google)
+    google_client_id: str = ""
+    google_client_secret: str = ""
+    
+    # OAuth2 (Facebook)
+    facebook_client_id: str = ""
+    facebook_client_secret: str = ""
+
     # Observability & APM
     sentry_dsn: str = ""
     sentry_traces_sample_rate: float = 0.1
     sentry_profiles_sample_rate: float = 0.1
     enable_metrics: bool = True
+
+    @model_validator(mode="after")
+    def validate_secrets(self) -> "Settings":
+        """Fail fast in production if default dev secrets are still in use."""
+        _insecure_keys = {"dev-secret-key-change-in-prod", "jwt-secret-change-in-prod", ""}
+        _insecure_passwords = {"Admin@123456", "admin", "password", "changeme", "admin123", ""}
+        if self.app_env == "production":
+            if self.app_secret_key in _insecure_keys:
+                raise ValueError(
+                    "SECURITY ERROR: 'APP_SECRET_KEY' must be a strong random value in production. "
+                    "Generate: python -c \"import secrets; print(secrets.token_hex(32))\""
+                )
+            if self.jwt_secret in _insecure_keys:
+                raise ValueError(
+                    "SECURITY ERROR: 'JWT_SECRET' must be a strong random value in production."
+                )
+            if self.first_admin_password in _insecure_passwords:
+                raise ValueError(
+                    "SECURITY ERROR: 'FIRST_ADMIN_PASSWORD' must not use a common/default password in production."
+                )
+            if not self.ai_api_key:
+                raise ValueError(
+                    "SECURITY ERROR: 'AI_API_KEY' must be configured in production."
+                )
+            if not self.mongodb_url:
+                raise ValueError(
+                    "SECURITY ERROR: 'MONGODB_URL' must be configured in production."
+                )
+        return self
 
     @property
     def is_development(self) -> bool:
@@ -118,3 +162,20 @@ def get_settings() -> Settings:
 
 
 settings = get_settings()
+
+
+def is_celery_broker_active() -> bool:
+    """Check if the Celery/Redis broker is actively reachable without blocking."""
+    import socket
+    broker = getattr(settings, "celery_broker_url", "")
+    if not broker or broker.startswith("memory://"):
+        return False
+    try:
+        if "localhost" in broker or "127.0.0.1" in broker:
+            s = socket.create_connection(("127.0.0.1", 6379), timeout=0.05)
+            s.close()
+            return True
+        return False
+    except Exception:
+        return False
+

@@ -85,7 +85,7 @@ def pdf_convert_task(self, job_id: str, input_path: str, user_id: str, options: 
         output_ext = "docx"
         output_mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
-        if operation == "to_docx":
+        if operation in ("to_docx", "pdf_to_word"):
             output_bytes = PDFService.pdf_to_docx(file_bytes)
             output_ext = "docx"
             output_mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -94,11 +94,83 @@ def pdf_convert_task(self, job_id: str, input_path: str, user_id: str, options: 
             output_bytes = text.encode("utf-8")
             output_ext = "txt"
             output_mime = "text/plain"
-        elif operation == "to_jpg":
+        elif operation in ("to_jpg", "pdf_to_jpg"):
             images = PDFService.pdf_to_images(file_bytes, fmt="JPEG")
             output_bytes = images[0] if images else b""
             output_ext = "jpg"
             output_mime = "image/jpeg"
+        elif operation in ("docx_to_pdf", "word_to_pdf"):
+            output_bytes = PDFService.docx_to_pdf(file_bytes)
+            output_ext = "pdf"
+            output_mime = "application/pdf"
+        elif operation in ("word_to_txt", "docx_to_txt"):
+            output_bytes = PDFService.docx_to_text(file_bytes).encode("utf-8")
+            output_ext = "txt"
+            output_mime = "text/plain"
+        elif operation in ("word_to_md", "docx_to_md"):
+            output_bytes = PDFService.docx_to_markdown(file_bytes).encode("utf-8")
+            output_ext = "md"
+            output_mime = "text/markdown"
+        elif operation in ("word_to_html", "docx_to_html"):
+            output_bytes = PDFService.docx_to_html(file_bytes).encode("utf-8")
+            output_ext = "html"
+            output_mime = "text/html"
+        elif operation in ("word_to_xml", "docx_to_xml"):
+            output_bytes = PDFService.docx_to_xml(file_bytes).encode("utf-8")
+            output_ext = "xml"
+            output_mime = "application/xml"
+        elif operation in ("word_to_rtf", "docx_to_rtf"):
+            output_bytes = PDFService.docx_to_rtf(file_bytes).encode("utf-8")
+            output_ext = "rtf"
+            output_mime = "application/rtf"
+        elif operation in ("word_to_odt", "docx_to_odt"):
+            output_bytes = PDFService.docx_to_odt(file_bytes)
+            output_ext = "odt"
+            output_mime = "application/vnd.oasis.opendocument.text"
+        elif operation in ("word_to_jpg", "docx_to_jpg"):
+            output_bytes = PDFService.docx_to_images(file_bytes, fmt="JPEG")
+            output_ext = "jpg"
+            output_mime = "image/jpeg"
+        elif operation in ("word_to_png", "docx_to_png"):
+            output_bytes = PDFService.docx_to_images(file_bytes, fmt="PNG")
+            output_ext = "png"
+            output_mime = "image/png"
+        elif operation in ("word_to_tiff", "docx_to_tiff"):
+            output_bytes = PDFService.docx_to_images(file_bytes, fmt="TIFF")
+            output_ext = "tiff"
+            output_mime = "image/tiff"
+        elif operation in ("word_to_svg", "docx_to_svg"):
+            output_bytes = PDFService.docx_to_svg(file_bytes).encode("utf-8")
+            output_ext = "svg"
+            output_mime = "image/svg+xml"
+        elif operation in ("pptx_to_pdf", "powerpoint_to_pdf"):
+            output_bytes = PDFService.pptx_to_pdf(file_bytes)
+            output_ext = "pdf"
+            output_mime = "application/pdf"
+        elif operation in ("xlsx_to_pdf", "excel_to_pdf"):
+            output_bytes = PDFService.xlsx_to_pdf(file_bytes)
+            output_ext = "pdf"
+            output_mime = "application/pdf"
+        elif operation == "html_to_pdf":
+            output_bytes = PDFService.html_to_pdf(file_bytes)
+            output_ext = "pdf"
+            output_mime = "application/pdf"
+        elif operation == "jpg_to_pdf":
+            output_bytes = PDFService.jpg_to_pdf(file_bytes)
+            output_ext = "pdf"
+            output_mime = "application/pdf"
+        elif operation in ("to_pptx", "pdf_to_powerpoint"):
+            output_bytes = PDFService.pdf_to_pptx(file_bytes)
+            output_ext = "pptx"
+            output_mime = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+        elif operation in ("to_xlsx", "pdf_to_excel"):
+            output_bytes = PDFService.pdf_to_xlsx(file_bytes)
+            output_ext = "xlsx"
+            output_mime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        elif operation in ("to_pdfa", "pdf_to_pdfa"):
+            output_bytes = PDFService.pdf_to_pdfa(file_bytes)
+            output_ext = "pdf"
+            output_mime = "application/pdf"
         elif operation == "merge":
             extra_paths = options.get("extra_file_paths", [])
             pdf_list = [file_bytes]

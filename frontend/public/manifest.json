@@ -1,0 +1,51 @@
+{
+  "name": "DocuFlow AI",
+  "short_name": "DocuFlow",
+  "description": "Convert, edit and understand any file with AI. PDFs, images, audio, video — all in one powerful workspace.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0f0f1a",
+  "theme_color": "#3b5bfc",
+  "orientation": "any",
+  "categories": ["productivity", "utilities", "business"],
+  "lang": "en",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Merge PDFs",
+      "short_name": "Merge PDF",
+      "description": "Combine multiple PDF files into one",
+      "url": "/tools/pdf/merge",
+      "icons": [{ "src": "/favicon.svg", "sizes": "any" }]
+    },
+    {
+      "name": "AI Document Analyzer",
+      "short_name": "AI Analyzer",
+      "description": "Summarize, ask questions, and classify documents with AI",
+      "url": "/tools/ai/analyzer",
+      "icons": [{ "src": "/favicon.svg", "sizes": "any" }]
+    },
+    {
+      "name": "Scan to PDF",
+      "short_name": "Scan PDF",
+      "description": "Use your camera to scan documents to PDF",
+      "url": "/tools/pdf/scan",
+      "icons": [{ "src": "/favicon.svg", "sizes": "any" }]
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "/all_file_converter.png",
+      "sizes": "1280x800",
+      "type": "image/png",
+      "label": "DocuFlow AI — All File Converter"
+    }
+  ]
+}

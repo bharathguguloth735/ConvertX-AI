@@ -17,17 +17,25 @@ optional_oauth2 = OAuth2PasswordBearer(tokenUrl="/api/auth/login", auto_error=Fa
 
 
 async def get_current_user(
-    token: str = Depends(oauth2_scheme),
+    token: Optional[str] = Depends(optional_oauth2),
+    token_query: Optional[str] = Query(None, alias="token"),
     db: AsyncSession = Depends(get_db),
 ) -> User:
     """Dependency: returns the current authenticated user."""
+    effective_token = token or token_query
+    if not effective_token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Not authenticated",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Invalid authentication credentials",
         headers={"WWW-Authenticate": "Bearer"},
     )
     try:
-        payload = decode_token(token)
+        payload = decode_token(effective_token)
         user_id: str = payload.get("sub")
         token_type: str = payload.get("type")
         if not user_id or token_type != "access":
@@ -60,10 +68,11 @@ async def get_optional_user(
 async def get_current_user_or_guest(
     token: Optional[str] = Depends(optional_oauth2),
     token_query: Optional[str] = Query(None, alias="token"),
+    auth_token_query: Optional[str] = Query(None, alias="auth_token"),
     db: AsyncSession = Depends(get_db),
 ) -> User:
     """Dependency: returns current authenticated user, or a persistent guest user if unauthenticated."""
-    effective_token = token or token_query
+    effective_token = token or auth_token_query or token_query
     if effective_token:
         try:
             return await get_current_user(token=effective_token, db=db)

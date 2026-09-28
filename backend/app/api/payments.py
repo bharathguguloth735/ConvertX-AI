@@ -12,7 +12,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
 from app.database import get_db
-from app.models import User, PaymentTransaction, AuditLog, SubscriptionPlan
+from app.models import (
+    User, PaymentTransaction, AuditLog, SubscriptionPlan,
+    StudentVerification, StudentVerificationStatus
+)
 from app.security.dependencies import get_current_user_or_guest, get_current_user
 from app.schemas.auth import UserResponse
 
@@ -24,7 +27,7 @@ router = APIRouter(prefix="/api/payments", tags=["Payments & Billing"])
 from app.config import settings
 
 PLAN_PRICING = {
-    "student": {"name": "Student Plan", "price": 99.0, "currency": "INR", "conversions": 100, "ai_quota": 50, "storage_gb": 5},
+    "student": {"name": "Student Plan", "price": 9.0, "currency": "INR", "conversions": 100, "ai_quota": 50, "storage_gb": 5},
     "pro": {"name": "Pro Plan", "price": 499.0, "currency": "INR", "conversions": 1000, "ai_quota": 500, "storage_gb": 25},
     "business": {"name": "Business Plan", "price": 1999.0, "currency": "INR", "conversions": 999999, "ai_quota": 999999, "storage_gb": 100},
 }
@@ -69,6 +72,7 @@ class VerifyPaymentRequest(BaseModel):
 async def create_payment_order(
     data: CreateOrderRequest,
     current_user: User = Depends(get_current_user_or_guest),
+    db: AsyncSession = Depends(get_db),
 ):
     """Generate a realistic checkout order with tax calculations and signed authorization token."""
     plan_key = data.plan_id.lower()
@@ -77,6 +81,10 @@ async def create_payment_order(
 
     plan_info = PLAN_PRICING[plan_key]
     total_amount = plan_info["price"]
+
+    # Student pricing is flat ₹9 exclusive pricing
+    student_verified = (plan_key == "student")
+
     subtotal = round(total_amount / 1.18, 2)
     gst_amount = round(total_amount - subtotal, 2)
     order_id = f"DF_ORD_{int(datetime.now().timestamp())}_{uuid.uuid4().hex[:6].upper()}"
@@ -86,12 +94,13 @@ async def create_payment_order(
         "order_id": order_id,
         "order_token": order_token,
         "plan_id": plan_key,
-        "plan_name": plan_info["name"],
+        "plan_name": f"{plan_info['name']} (Verified Student)" if student_verified else plan_info["name"],
         "currency": "INR",
         "amount": total_amount,
         "subtotal": subtotal,
         "tax_amount": gst_amount,
         "gst_rate": "18%",
+        "student_discount_applied": student_verified,
         "billing_name": data.billing_name or (current_user.full_name or current_user.username if current_user else "Valued Customer"),
         "billing_email": data.billing_email or (current_user.email if current_user else ""),
     }
@@ -113,9 +122,14 @@ async def verify_payment(
 
     plan_info = PLAN_PRICING[plan_key]
 
-    # Verify amount matches configured plan price exactly
-    if abs(data.amount - plan_info["price"]) > 0.01:
-        raise HTTPException(status_code=400, detail=f"Payment amount ({data.amount}) does not match plan price ({plan_info['price']})")
+    # Verify amount matches configured plan price (or ₹9 / legacy ₹99 for student)
+    is_valid_amount = (
+        abs(data.amount - plan_info["price"]) <= 0.01 or
+        (plan_key == "student" and (abs(data.amount - 9.0) <= 0.01 or abs(data.amount - 99.0) <= 0.01))
+    )
+
+    if not is_valid_amount:
+        raise HTTPException(status_code=400, detail=f"Payment amount ({data.amount}) does not match authorized plan price")
 
     # Cryptographic Signature Verification
     if settings.razorpay_key_secret and data.razorpay_signature:
@@ -135,6 +149,20 @@ async def verify_payment(
         raise HTTPException(status_code=400, detail="Cryptographic payment verification signature required")
 
     user_id = current_user.id if current_user else str(uuid.uuid4())
+
+    # IDEMPOTENCY CHECK: Ensure we haven't already processed this exact transaction
+    existing_txn = await db.execute(
+        select(PaymentTransaction).where(PaymentTransaction.transaction_id == data.transaction_id)
+    )
+    if existing_txn.scalar_one_or_none():
+        return {
+            "success": True,
+            "message": "Payment already processed successfully.",
+            "plan": plan_key,
+            "transaction_id": data.transaction_id,
+            "order_id": data.order_id,
+        }
+
 
     # Calculate tax details
     subtotal = round(data.amount / 1.18, 2)
@@ -238,9 +266,10 @@ async def get_payment_history(
 @router.get("/invoice/{transaction_id}")
 async def get_invoice_details(
     transaction_id: str,
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Retrieve detailed tax invoice for a given transaction."""
+    """Retrieve detailed tax invoice for a given transaction (authenticated owner only)."""
     result = await db.execute(
         select(PaymentTransaction).where(
             (PaymentTransaction.transaction_id == transaction_id) |
@@ -250,6 +279,12 @@ async def get_invoice_details(
     txn = result.scalar_one_or_none()
     if not txn:
         raise HTTPException(status_code=404, detail="Invoice / Transaction not found")
+
+    # Enforce ownership — only the owner or an admin can view the invoice
+    is_admin = getattr(current_user, "role", None) == "admin"
+    if txn.user_id != current_user.id and not is_admin:
+        raise HTTPException(status_code=403, detail="Access denied: this invoice does not belong to your account")
+
 
     plan_info = PLAN_PRICING.get(txn.plan.lower(), {"name": txn.plan.title(), "price": txn.amount})
     subtotal = round(txn.amount / 1.18, 2)

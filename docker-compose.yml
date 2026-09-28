@@ -1,18 +1,28 @@
 version: '3.8'
 
+# Development compose file.
+# Usage: docker compose up -d
+# Production: docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+
 services:
   db:
     image: pgvector/pgvector:pg16
     container_name: docuflow_db
     restart: always
     environment:
-      POSTGRES_USER: docuflow
-      POSTGRES_PASSWORD: docuflow_pass
-      POSTGRES_DB: docuflow_db
+      POSTGRES_USER: ${POSTGRES_USER:-docuflow}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-docuflow_pass}
+      POSTGRES_DB: ${POSTGRES_DB:-docuflow_db}
     ports:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-docuflow} -d ${POSTGRES_DB:-docuflow_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
 
   redis:
     image: redis:7-alpine
@@ -22,6 +32,12 @@ services:
       - "6379:6379"
     volumes:
       - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
 
   api:
     build:
@@ -30,18 +46,33 @@ services:
     container_name: docuflow_api
     restart: always
     environment:
-      - DATABASE_URL=postgresql+asyncpg://docuflow:docuflow_pass@db:5432/docuflow_db
-      - SYNC_DATABASE_URL=postgresql://docuflow:docuflow_pass@db:5432/docuflow_db
+      - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-docuflow}:${POSTGRES_PASSWORD:-docuflow_pass}@db:5432/${POSTGRES_DB:-docuflow_db}
+      - SYNC_DATABASE_URL=postgresql://${POSTGRES_USER:-docuflow}:${POSTGRES_PASSWORD:-docuflow_pass}@db:5432/${POSTGRES_DB:-docuflow_db}
       - REDIS_URL=redis://redis:6379/0
+      - CELERY_BROKER_URL=redis://redis:6379/1
+      - CELERY_RESULT_BACKEND=redis://redis:6379/2
       - APP_ENV=development
+      - STORAGE_LOCAL_PATH=/app/storage
+      - FIRST_ADMIN_EMAIL=${FIRST_ADMIN_EMAIL:-admin@docuflowai.com}
+      - FIRST_ADMIN_PASSWORD=${FIRST_ADMIN_PASSWORD:-Admin@123456}
+    # Development: enable hot-reload. Production CMD (no reload) lives in the Dockerfile.
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
     ports:
       - "8000:8000"
     volumes:
       - ./backend:/app
       - ./storage:/app/storage
     depends_on:
-      - db
-      - redis
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8000/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
 
   worker:
     build:
@@ -49,19 +80,47 @@ services:
       dockerfile: Dockerfile
     container_name: docuflow_worker
     restart: always
-    command: celery -A app.workers.celery_app worker --loglevel=info
+    command: celery -A app.worker.celery_app worker --loglevel=info
     environment:
-      - DATABASE_URL=postgresql+asyncpg://docuflow:docuflow_pass@db:5432/docuflow_db
-      - SYNC_DATABASE_URL=postgresql://docuflow:docuflow_pass@db:5432/docuflow_db
+      - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-docuflow}:${POSTGRES_PASSWORD:-docuflow_pass}@db:5432/${POSTGRES_DB:-docuflow_db}
+      - SYNC_DATABASE_URL=postgresql://${POSTGRES_USER:-docuflow}:${POSTGRES_PASSWORD:-docuflow_pass}@db:5432/${POSTGRES_DB:-docuflow_db}
       - REDIS_URL=redis://redis:6379/0
+      - CELERY_BROKER_URL=redis://redis:6379/1
+      - CELERY_RESULT_BACKEND=redis://redis:6379/2
       - APP_ENV=development
+      - STORAGE_LOCAL_PATH=/app/storage
     volumes:
       - ./backend:/app
       - ./storage:/app/storage
     depends_on:
-      - db
-      - redis
-      - api
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+
+  beat:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: docuflow_beat
+    restart: always
+    command: celery -A app.worker.celery_app beat --loglevel=info
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-docuflow}:${POSTGRES_PASSWORD:-docuflow_pass}@db:5432/${POSTGRES_DB:-docuflow_db}
+      - SYNC_DATABASE_URL=postgresql://${POSTGRES_USER:-docuflow}:${POSTGRES_PASSWORD:-docuflow_pass}@db:5432/${POSTGRES_DB:-docuflow_db}
+      - REDIS_URL=redis://redis:6379/0
+      - CELERY_BROKER_URL=redis://redis:6379/1
+      - CELERY_RESULT_BACKEND=redis://redis:6379/2
+      - APP_ENV=development
+      - STORAGE_LOCAL_PATH=/app/storage
+    volumes:
+      - ./backend:/app
+      - ./storage:/app/storage
+    depends_on:
+      redis:
+        condition: service_healthy
 
   frontend:
     build:
@@ -72,12 +131,35 @@ services:
     environment:
       - VITE_API_URL=http://localhost:8000/api
     ports:
-      - "5175:5175"
-    volumes:
-      - ./frontend:/app
-      - /app/node_modules
+      - "5175:80"
     depends_on:
-      - api
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:80/ || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: docuflow_nginx
+    restart: always
+    ports:
+      - "80:80"
+    volumes:
+      - ./docker/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      api:
+        condition: service_healthy
+      frontend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:80/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
 
 volumes:
   postgres_data:

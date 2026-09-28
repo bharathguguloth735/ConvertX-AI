@@ -358,7 +358,6 @@ export const LandingUploader: React.FC = () => {
       const { data } = await uploadWithProgress(tool.endpoint, formData, setUploadProgress);
 
       setResult(data);
-      toast.success('File processed successfully!');
     } catch (err: unknown) {
       const friendlyMsg = getUserFriendlyErrorMessage(err);
       setError(friendlyMsg);
@@ -424,8 +423,8 @@ export const LandingUploader: React.FC = () => {
               id="landing-file-dropzone"
               className={`p-8 sm:p-10 rounded-2xl border-2 border-dashed cursor-pointer transition-all duration-200 text-center ${
                 isDragActive
-                  ? 'border-brand-400 bg-brand-500/10 shadow-glow'
-                  : 'border-white/15 bg-surface-900/85 hover:border-brand-500/40 hover:bg-surface-800/90 shadow-xl'
+                  ? 'border-brand-500 bg-brand-50/70 shadow-lg shadow-brand-500/10'
+                  : 'border-slate-300/90 bg-white hover:border-brand-500 hover:bg-slate-50/80 shadow-lg shadow-slate-200/50'
               }`}
             >
               <input {...getInputProps()} />
@@ -433,17 +432,17 @@ export const LandingUploader: React.FC = () => {
                 <div
                   className={`w-14 h-14 rounded-2xl flex items-center justify-center transition-all duration-200 ${
                     isDragActive
-                      ? 'bg-brand-500 text-white shadow-glow scale-105'
-                      : 'bg-surface-800 text-brand-400 border border-white/5'
+                      ? 'bg-brand-500 text-white shadow-md scale-105'
+                      : 'bg-brand-50 text-brand-600 border border-brand-100'
                   }`}
                 >
                   <Upload className="w-7 h-7" />
                 </div>
                 <div>
-                  <p className="text-white font-bold text-base sm:text-lg">
+                  <p className="text-slate-900 font-bold text-base sm:text-lg">
                     {isDragActive ? 'Drop your file here!' : 'Click to Upload or Drag & Drop'}
                   </p>
-                  <p className="text-slate-400 text-xs sm:text-sm mt-1">
+                  <p className="text-slate-500 text-xs sm:text-sm mt-1 font-medium">
                     PDF, JPG, PNG, WebP, DOCX, MP3, MP4 (Up to 100MB)
                   </p>
                 </div>
@@ -451,7 +450,7 @@ export const LandingUploader: React.FC = () => {
             </div>
 
             {error && (
-              <div className="mt-3 p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 text-xs flex items-center gap-2">
+              <div className="mt-3 p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-red-500 text-xs flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 flex-shrink-0" />
                 <span>{error}</span>
               </div>
@@ -464,17 +463,17 @@ export const LandingUploader: React.FC = () => {
             initial={{ opacity: 0, scale: 0.97 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.95 }}
-            className="p-6 rounded-2xl bg-surface-900/95 border border-white/15 shadow-2xl backdrop-blur-xl"
+            className="p-6 rounded-2xl bg-white border border-slate-200 shadow-xl"
           >
             {/* File Info Header */}
-            <div className="flex items-center justify-between p-3.5 rounded-xl bg-surface-800/90 border border-white/5 mb-5">
+            <div className="flex items-center justify-between p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 mb-5">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-10 h-10 rounded-xl bg-surface-700/80 flex items-center justify-center flex-shrink-0">
+                <div className="w-10 h-10 rounded-xl bg-slate-200/60 flex items-center justify-center flex-shrink-0">
                   {getFileCategoryIcon(file.name)}
                 </div>
                 <div className="min-w-0">
-                  <p className="text-white font-semibold text-sm truncate max-w-xs">{file.name}</p>
-                  <p className="text-slate-400 text-xs">{formatFileSize(file.size)}</p>
+                  <p className="text-slate-900 font-semibold text-sm truncate max-w-xs">{file.name}</p>
+                  <p className="text-slate-500 text-xs">{formatFileSize(file.size)}</p>
                 </div>
               </div>
               <button
@@ -482,7 +481,7 @@ export const LandingUploader: React.FC = () => {
                 onClick={handleReset}
                 disabled={uploading}
                 title="Remove file"
-                className="p-1.5 text-slate-400 hover:text-white hover:bg-white/10 rounded-lg transition-colors"
+                className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 rounded-lg transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -502,14 +501,14 @@ export const LandingUploader: React.FC = () => {
             {/* Success State */}
             {result ? (
               <div className="text-center py-4">
-                <div className="w-12 h-12 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 flex items-center justify-center mx-auto mb-3">
+                <div className="w-12 h-12 rounded-full bg-emerald-50 text-emerald-600 border border-emerald-200 flex items-center justify-center mx-auto mb-3">
                   <CheckCircle className="w-6 h-6" />
                 </div>
-                <h4 className="text-lg font-bold text-white mb-1">File Processed Successfully!</h4>
-                <p className="text-slate-400 text-xs mb-5">
+                <h4 className="text-lg font-bold text-slate-900 mb-1">File Processed Successfully!</h4>
+                <p className="text-slate-500 text-xs mb-5 font-medium">
                   {result.filename || 'Converted File'} • {formatFileSize(result.size)}
                   {result.reduction_percent !== undefined && (
-                    <span className="text-emerald-400 ml-1.5 font-semibold">
+                    <span className="text-emerald-600 ml-1.5 font-bold">
                       (Reduced by {result.reduction_percent}%)
                     </span>
                   )}
@@ -518,7 +517,7 @@ export const LandingUploader: React.FC = () => {
                 <div className="flex flex-col sm:flex-row gap-3 justify-center">
                   <button
                     onClick={handleDownload}
-                    className="btn-primary flex items-center justify-center gap-2 text-sm py-2.5 px-6 shadow-glow"
+                    className="btn-primary flex items-center justify-center gap-2 text-sm py-2.5 px-6 shadow-md shadow-brand-500/20"
                   >
                     <Download className="w-4 h-4" />
                     <span>Download Processed File</span>
@@ -536,7 +535,7 @@ export const LandingUploader: React.FC = () => {
               /* Tool Setup & Execution Controls */
               <div className="space-y-4">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">
+                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
                     Select Operation:
                   </label>
                   <select
@@ -557,11 +556,11 @@ export const LandingUploader: React.FC = () => {
                 {/* Progress Bar during Upload */}
                 {uploading && (
                   <div className="space-y-2 py-2">
-                    <div className="flex justify-between text-xs text-slate-300 font-medium">
+                    <div className="flex justify-between text-xs text-slate-600 font-medium">
                       <span>Processing file...</span>
-                      <span className="font-mono text-brand-400">{uploadProgress}%</span>
+                      <span className="font-mono text-brand-600 font-bold">{uploadProgress}%</span>
                     </div>
-                    <div className="w-full h-2 rounded-full bg-surface-700 overflow-hidden">
+                    <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden border border-slate-200">
                       <div
                         className="h-full bg-gradient-to-r from-brand-500 to-indigo-500 transition-all duration-300 rounded-full"
                         style={{ width: `${Math.max(5, uploadProgress)}%` }}
@@ -572,7 +571,7 @@ export const LandingUploader: React.FC = () => {
 
                 {/* Error Banner */}
                 {error && (
-                  <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 text-xs flex items-center gap-2">
+                  <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-600 text-xs flex items-center gap-2">
                     <AlertCircle className="w-4 h-4 flex-shrink-0" />
                     <span>{error}</span>
                   </div>
@@ -584,7 +583,7 @@ export const LandingUploader: React.FC = () => {
                     onClick={handleProcess}
                     disabled={uploading}
                     id="landing-process-btn"
-                    className="flex-1 btn-primary flex items-center justify-center gap-2 text-sm py-3 font-semibold shadow-glow disabled:opacity-50"
+                    className="flex-1 btn-primary flex items-center justify-center gap-2 text-sm py-3 font-semibold shadow-md shadow-brand-500/20 disabled:opacity-50"
                   >
                     {uploading ? (
                       <>
@@ -604,7 +603,7 @@ export const LandingUploader: React.FC = () => {
                       to={currentTool.dedicatedRoute}
                       state={{ initialFile: file }}
                       title="Open in dedicated page with extra settings"
-                      className="p-3 rounded-xl bg-surface-800 text-slate-300 hover:text-white hover:bg-surface-700 border border-white/5 transition-colors flex items-center gap-1.5 text-xs font-semibold"
+                      className="p-3 rounded-xl bg-slate-100 text-slate-700 hover:text-slate-900 hover:bg-slate-200 border border-slate-200 transition-colors flex items-center gap-1.5 text-xs font-semibold"
                     >
                       <Settings className="w-4 h-4" />
                       <span className="hidden sm:inline">Advanced</span>

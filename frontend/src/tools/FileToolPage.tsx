@@ -1,17 +1,24 @@
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { useDropzone } from 'react-dropzone';
-import { motion, AnimatePresence } from 'framer-motion';
+import { AnimatePresence } from 'framer-motion';
 import {
-  Upload, X, FileText, CheckCircle, AlertCircle, Download, RefreshCw,
-  Loader2, Info, Scissors, ArrowLeft, Sparkles
+  X, Info, Sparkles, Lock, ShieldCheck, Sliders
 } from 'lucide-react';
 import { uploadWithProgress, getUserFriendlyErrorMessage } from '@/api/client';
+import apiClient from '@/api/client';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuthStore } from '@/store/authStore';
 import toast from 'react-hot-toast';
 import { getDownloadUrlWithToken } from '@/utils/downloadHelper';
+import { useModelTier } from '@/utils/modelTier';
+import RatingModal from '@/components/RatingModal';
+import BackToToolsButton from '@/components/BackToToolsButton';
+import { ToolDropZone } from './common/ToolDropZone';
+import { ToolPreviewStage } from './common/ToolPreviewStage';
+import { ToolExecutionControls } from './common/ToolExecutionControls';
+import { ToolResultCard } from './common/ToolResultCard';
 
-interface FileToolPageProps {
+export interface FileToolPageProps {
   title: string;
   description: string;
   icon: string;
@@ -19,10 +26,26 @@ interface FileToolPageProps {
   maxSizeMB?: number;
   endpoint: string;
   method?: 'POST';
-  extraFields?: React.ReactNode;
+  extraFields?: React.ReactNode | ((context: {
+    file: File | null;
+    preview: string | null;
+    extraValues: Record<string, string>;
+    onChange: (key: string, val: string) => void;
+  }) => React.ReactNode);
+  canvasContent?: React.ReactNode | ((context: {
+    file: File | null;
+    preview: string | null;
+    result: Record<string, unknown> | null;
+    uploading: boolean;
+    uploadPercent: number;
+    reset: () => void;
+  }) => React.ReactNode);
   buildFormData?: (file: File, extra: Record<string, string>) => FormData;
   resultRenderer?: (result: unknown) => React.ReactNode;
   previewType?: 'image' | 'audio' | 'video' | 'text' | 'pdf' | 'none';
+  processButtonText?: string;
+  topContent?: React.ReactNode;
+  engineName?: string;
 }
 
 const FileToolPage: React.FC<FileToolPageProps> = ({
@@ -34,17 +57,101 @@ const FileToolPage: React.FC<FileToolPageProps> = ({
   endpoint,
   buildFormData,
   extraFields,
+  canvasContent,
   resultRenderer,
-  previewType = 'none',
+  previewType,
+  processButtonText,
+  topContent,
+  engineName: _engineName,
 }) => {
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
+  const [pdfThumb, setPdfThumb] = useState<string | null>(null);
+  const [pdfPageCount, setPdfPageCount] = useState<number | null>(null);
+  const [isLoadingThumb, setIsLoadingThumb] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadPercent, setUploadPercent] = useState(0);
   const [result, setResult] = useState<Record<string, unknown> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [extraValues, setExtraValues] = useState<Record<string, string>>({});
+  const [activeJobId, setActiveJobId] = useState<string | null>(null);
+  const [isCopied, setIsCopied] = useState(false);
+  const [hideGuestBanner, setHideGuestBanner] = useState(false);
+
+  const replaceInputRef = useRef<HTMLInputElement>(null);
   const { isAuthenticated } = useAuthStore();
+  const modelTier = useModelTier();
+
+  // ── Rating state ────────────────────────────────────────────────────────────
+  const [showRating, setShowRating] = useState(false);
+
+  // Stable guest session ID stored in sessionStorage
+  const sessionId = React.useMemo(() => {
+    const key = 'docuflow_session_id';
+    let sid = sessionStorage.getItem(key);
+    if (!sid) {
+      sid = `sess_${Math.random().toString(36).slice(2)}_${Date.now()}`;
+      sessionStorage.setItem(key, sid);
+    }
+    return sid;
+  }, []);
+
+  // Derive a stable tool key from the endpoint for sessionStorage dedup
+  const ratingToolKey = `docuflow_rated_${endpoint.replace(/\//g, '_')}`;
+
+  // ── SSE real-time job progress streaming ───────────────────────────
+  useEffect(() => {
+    if (!activeJobId) return;
+    let sse: EventSource | null = null;
+    const token = localStorage.getItem('access_token') || sessionStorage.getItem('access_token');
+    const url = `/api/jobs/${activeJobId}/stream-progress${token ? `?token=${encodeURIComponent(token)}` : ''}`;
+
+    try {
+      sse = new EventSource(url);
+
+      sse.onmessage = (evt) => {
+        try {
+          const payload = JSON.parse(evt.data);
+          if (typeof payload.progress === 'number') {
+            setUploadPercent(Math.round(payload.progress));
+          }
+          if (payload.done || payload.status === 'completed' || payload.status === 'failed') {
+            sse?.close();
+            setActiveJobId(null);
+            if (payload.status === 'failed') {
+              setError(payload.error_message || 'Processing failed on server');
+              setUploading(false);
+            }
+          }
+        } catch {
+          /* ignore parse errors */
+        }
+      };
+
+      sse.onerror = () => {
+        sse?.close();
+        setActiveJobId(null);
+      };
+    } catch {
+      /* EventSource fallback */
+    }
+
+    return () => {
+      sse?.close();
+    };
+  }, [activeJobId]);
+
+  // Determine auto-detected media type
+  const getFileType = useCallback((f: File | null) => {
+    if (!f) return 'none';
+    if (f.type === 'application/pdf' || /\.pdf$/i.test(f.name)) return 'pdf';
+    if (f.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp|tiff?)$/i.test(f.name)) return 'image';
+    if (f.type.startsWith('audio/') || /\.(mp3|wav|aac|ogg|flac|m4a|wma|opus)$/i.test(f.name)) return 'audio';
+    if (f.type.startsWith('video/') || /\.(mp4|mov|avi|mkv|webm)$/i.test(f.name)) return 'video';
+    return 'document';
+  }, []);
+
+  const activeFileType = previewType && previewType !== 'none' ? previewType : getFileType(file);
 
   const onDrop = useCallback((accepted: File[]) => {
     const f = accepted[0];
@@ -59,21 +166,49 @@ const FileToolPage: React.FC<FileToolPageProps> = ({
     setResult(null);
     setError(null);
     setUploadPercent(0);
+    setPdfThumb(null);
+    setPdfPageCount(null);
 
-    // Create preview
-    if (previewType === 'image' && f.type.startsWith('image/')) {
-      const url = URL.createObjectURL(f);
-      setPreview(url);
-    } else if (previewType === 'audio' && f.type.startsWith('audio/')) {
-      const url = URL.createObjectURL(f);
-      setPreview(url);
-    } else if (previewType === 'video' && f.type.startsWith('video/')) {
-      const url = URL.createObjectURL(f);
-      setPreview(url);
-    } else {
-      setPreview(null);
+    const detectedType = getFileType(f);
+    const objectUrl = URL.createObjectURL(f);
+    setPreview(objectUrl);
+
+    // If PDF, fetch a crisp page 1 preview for the document stage
+    if (detectedType === 'pdf') {
+      setIsLoadingThumb(true);
+      const fd = new FormData();
+      fd.append('file', f);
+      fd.append('dpi', '110');
+      fd.append('max_pages', '1');
+
+      apiClient
+        .post('/pdf/render-preview', fd, {
+          headers: { 'Content-Type': 'multipart/form-data' },
+        })
+        .then((res) => {
+          if (res.data?.pages?.[0]?.image_data) {
+            setPdfThumb(res.data.pages[0].image_data);
+          }
+          if (res.data?.page_count) {
+            setPdfPageCount(res.data.page_count);
+          }
+        })
+        .catch(() => {
+          // Keep objectUrl fallback
+        })
+        .finally(() => {
+          setIsLoadingThumb(false);
+        });
     }
-  }, [maxSizeMB, previewType]);
+  }, [maxSizeMB, getFileType]);
+
+  const onDropRejected = useCallback((rejections: any[]) => {
+    if (rejections && rejections.length > 0) {
+      const first = rejections[0];
+      const errors = first.errors?.map((e: any) => e.message).join(', ') || 'Invalid file type or size';
+      toast.error(`File cannot be accepted: ${errors}`);
+    }
+  }, []);
 
   const location = useLocation();
   useEffect(() => {
@@ -83,27 +218,113 @@ const FileToolPage: React.FC<FileToolPageProps> = ({
     }
   }, [location.state, onDrop, file]);
 
-  const mimeMap: Record<string, string> = {
-    pdf: 'application/pdf',
-    png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg',
-    webp: 'image/webp', gif: 'image/gif', bmp: 'image/bmp', tiff: 'image/tiff',
-    mp3: 'audio/mpeg', wav: 'audio/wav', aac: 'audio/aac', ogg: 'audio/ogg',
-    mp4: 'video/mp4', mov: 'video/quicktime', avi: 'video/x-msvideo',
-    mkv: 'video/x-matroska', webm: 'video/webm',
-    docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-    doc: 'application/msword',
-    txt: 'text/plain', csv: 'text/csv',
+  // Faster Access 1: Global Clipboard Paste (Ctrl+V anywhere on page)
+  useEffect(() => {
+    const handlePaste = (e: ClipboardEvent) => {
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      for (let i = 0; i < items.length; i++) {
+        if (items[i].kind === 'file') {
+          const pastedFile = items[i].getAsFile();
+          if (pastedFile) {
+            onDrop([pastedFile]);
+            toast.success(`Loaded ${pastedFile.name} from clipboard!`);
+            break;
+          }
+        }
+      }
+    };
+    window.addEventListener('paste', handlePaste);
+    return () => window.removeEventListener('paste', handlePaste);
+  }, [onDrop]);
+
+  // Faster Access 2: Global Keyboard Shortcuts (Enter to process, Esc to reset)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement;
+      const isInput = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
+
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey || !isInput)) {
+        if (file && !uploading && !result) {
+          e.preventDefault();
+          handleProcess();
+        }
+      } else if (e.key === 'Escape') {
+        if (file && !uploading) {
+          reset();
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  });
+
+  const mimeMap: Record<string, string[]> = {
+    pdf: ['application/pdf'],
+    png: ['image/png'],
+    jpg: ['image/jpeg', 'image/pjpeg', 'image/jpg'],
+    jpeg: ['image/jpeg', 'image/pjpeg', 'image/jpg'],
+    webp: ['image/webp'],
+    gif: ['image/gif'],
+    bmp: ['image/bmp', 'image/x-bmp'],
+    tiff: ['image/tiff'],
+    mp3: ['audio/mpeg', 'audio/mp3', 'audio/x-mp3'],
+    wav: ['audio/wav', 'audio/x-wav', 'audio/wave'],
+    aac: ['audio/aac', 'audio/x-aac', 'audio/m4a', 'audio/x-m4a'],
+    ogg: ['audio/ogg', 'audio/vorbis', 'application/ogg'],
+    flac: ['audio/flac', 'audio/x-flac'],
+    m4a: ['audio/m4a', 'audio/x-m4a', 'audio/mp4'],
+    wma: ['audio/x-ms-wma'],
+    opus: ['audio/opus', 'audio/ogg'],
+    mp4: ['video/mp4'],
+    mov: ['video/quicktime'],
+    avi: ['video/x-msvideo'],
+    mkv: ['video/x-matroska'],
+    webm: ['video/webm'],
+    docx: [
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      'application/msword',
+      'application/octet-stream',
+      'application/x-zip-compressed',
+    ],
+    doc: ['application/msword', 'application/octet-stream'],
+    pptx: [
+      'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+      'application/vnd.ms-powerpoint',
+      'application/octet-stream',
+      'application/x-zip-compressed',
+    ],
+    ppt: ['application/vnd.ms-powerpoint', 'application/octet-stream'],
+    xlsx: [
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'application/vnd.ms-excel',
+      'application/octet-stream',
+      'application/x-zip-compressed',
+    ],
+    xls: ['application/vnd.ms-excel', 'application/octet-stream'],
+    html: ['text/html', 'text/plain'],
+    htm: ['text/html', 'text/plain'],
+    txt: ['text/plain'],
+    csv: ['text/csv', 'text/plain', 'application/vnd.ms-excel'],
+    md: ['text/markdown', 'text/plain'],
   };
 
   const accept = acceptedFormats.reduce<Record<string, string[]>>((acc, fmt) => {
-    const mime = mimeMap[fmt] || 'application/octet-stream';
-    if (!acc[mime]) acc[mime] = [];
-    acc[mime].push(`.${fmt}`);
+    const key = fmt.toLowerCase().replace(/^\./, '');
+    const mimes = mimeMap[key] || ['application/octet-stream'];
+    mimes.forEach((m) => {
+      if (!acc[m]) acc[m] = [];
+      const ext = `.${key}`;
+      if (!acc[m].includes(ext)) {
+        acc[m].push(ext);
+      }
+    });
     return acc;
   }, {});
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     onDrop,
+    onDropRejected,
     accept,
     maxFiles: 1,
     multiple: false,
@@ -120,15 +341,24 @@ const FileToolPage: React.FC<FileToolPageProps> = ({
       const formData = buildFormData
         ? buildFormData(file, extraValues)
         : (() => {
-            const fd = new FormData();
-            fd.append('file', file);
-            Object.entries(extraValues).forEach(([k, v]) => fd.append(k, v));
-            return fd;
-          })();
+          const fd = new FormData();
+          fd.append('file', file);
+          Object.entries(extraValues).forEach(([k, v]) => fd.append(k, v));
+          return fd;
+        })();
 
       const { data } = await uploadWithProgress(endpoint, formData, setUploadPercent);
+
+      if (data?.job_id) {
+        setActiveJobId(data.job_id);
+      }
+
       setResult(data);
-      toast.success('Processing complete!');
+
+      const alreadyRated = sessionStorage.getItem(ratingToolKey);
+      if (!alreadyRated) {
+        setTimeout(() => setShowRating(true), 1500);
+      }
     } catch (err: unknown) {
       const msg = getUserFriendlyErrorMessage(err);
       setError(msg);
@@ -141,1303 +371,287 @@ const FileToolPage: React.FC<FileToolPageProps> = ({
   const reset = () => {
     setFile(null);
     setPreview(null);
+    setPdfThumb(null);
+    setPdfPageCount(null);
     setResult(null);
     setError(null);
     setUploadPercent(0);
+    setShowRating(false);
     if (preview) URL.revokeObjectURL(preview);
   };
 
+  const handleRatingDismiss = () => {
+    sessionStorage.setItem(ratingToolKey, '1');
+    setShowRating(false);
+  };
+
+  const handleCopyLink = () => {
+    if (!result?.download_url) return;
+    const url = getDownloadUrlWithToken(String(result.download_url), String(result.filename || 'download'));
+    navigator.clipboard.writeText(url);
+    setIsCopied(true);
+    toast.success('Download link copied to clipboard!');
+    setTimeout(() => setIsCopied(false), 2000);
+  };
+
+  const renderExtraFields = () => {
+    if (!extraFields) return null;
+    return (
+      <div className="space-y-4">
+        <div className="flex items-center justify-between text-xs font-bold text-slate-700 uppercase tracking-wider">
+          <span className="flex items-center gap-1.5">
+            <Sliders className="w-3.5 h-3.5 text-brand-600" />
+            <span>Parameters & Options</span>
+          </span>
+        </div>
+
+        <div className="rounded-2xl p-4 bg-slate-50/70 border border-slate-200/80 space-y-4">
+          {typeof extraFields === 'function'
+            ? (extraFields as any)({
+              file,
+              preview,
+              extraValues,
+              onChange: (k: string, v: string) => setExtraValues((prev) => ({ ...prev, [k]: v })),
+            })
+            : React.Children.map(extraFields as React.ReactNode, (child) => {
+              if (React.isValidElement(child)) {
+                if (typeof child.type === 'string') {
+                  return child;
+                }
+                const p = child.props as any;
+                return React.cloneElement(child as React.ReactElement<any>, {
+                  extraValues,
+                  onChange: p.onChange || ((k: string, v: string) =>
+                    setExtraValues((prev) => ({ ...prev, [k]: v }))),
+                  file: p.file !== undefined ? p.file : file,
+                  preview: p.preview !== undefined ? p.preview : preview,
+                });
+              }
+              return child;
+            })}
+        </div>
+      </div>
+    );
+  };
+
   return (
-    <div className="min-h-screen pt-24 pb-16 px-4 sm:px-6 relative z-10">
-      <div className="max-w-2xl mx-auto">
-        {/* Navigation & Header Status */}
-        <div className="flex items-center justify-between mb-8">
-          <Link
-            to="/tools"
-            className="inline-flex items-center gap-2 text-slate-400 hover:text-white transition-colors text-sm font-medium"
-          >
-            <ArrowLeft className="w-4 h-4" /> Back to Tools
-          </Link>
-          <div className="flex items-center gap-2 text-xs font-semibold px-3 py-1.5 rounded-full bg-brand-500/10 text-brand-400 border border-brand-500/20">
-            <Sparkles className="w-3.5 h-3.5 text-brand-400" />
-            <span>DocuFlow Engine • Lossless</span>
+    <div className="min-h-screen pt-24 sm:pt-28 lg:pt-32 pb-16 sm:pb-20 px-3 sm:px-4 lg:px-8 relative z-10 text-slate-900 overflow-x-hidden">
+      <div className="max-w-7xl mx-auto space-y-6">
+        {/* ── 1. FAST-ACCESS TOP COMMAND BAR ────────────────────────────────────── */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200/80">
+          <div className="flex items-center gap-3">
+            <BackToToolsButton />
+            <div className="h-5 w-px bg-slate-200 hidden sm:block" />
+            <div className="flex items-center gap-2 text-xs font-mono text-slate-500">
+              <span className="font-semibold text-slate-700">{title}</span>
+              <span>•</span>
+              <span className="text-slate-400">Workbench Studio</span>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2.5 flex-wrap">
+            {/* Keyboard shortcut hint */}
+            <div className="hidden md:flex items-center gap-1.5 text-[11px] font-mono text-slate-500 bg-slate-100 border border-slate-200 px-2.5 py-1 rounded-lg">
+              <span>Shortcuts:</span>
+              <kbd className="bg-white px-1.5 py-0.5 rounded border border-slate-300 shadow-2xs font-semibold text-slate-700">Enter ↵</kbd>
+              <span>Run</span>
+              <kbd className="bg-white px-1.5 py-0.5 rounded border border-slate-300 shadow-2xs font-semibold text-slate-700">Esc</kbd>
+              <span>Reset</span>
+            </div>
+
+            {/* Model Tier Badge */}
+            <div
+              className={`flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full border shadow-2xs ${modelTier.isAdmin
+                ? 'bg-amber-50 text-amber-700 border-amber-200'
+                : 'bg-brand-50 text-brand-700 border-brand-200'
+                }`}
+              id="tool-model-badge"
+            >
+              {modelTier.isAdmin ? (
+                <ShieldCheck className="w-3.5 h-3.5 text-amber-600" />
+              ) : (
+                <Sparkles className="w-3.5 h-3.5 text-brand-600" />
+              )}
+              <span>{modelTier.isAdmin ? `Advanced • ${modelTier.ocrDpi} DPI` : 'ConvertX Engine • Smart'}</span>
+            </div>
           </div>
         </div>
 
-        {/* Header */}
-        <div className="text-center mb-8">
-          <div className="text-5xl mb-4">{icon}</div>
-          <h1 className="text-3xl sm:text-4xl font-black text-white mb-2 tracking-tight">{title}</h1>
-          <p className="text-slate-400">{description}</p>
-          <div className="flex flex-wrap gap-1.5 justify-center mt-3">
-            {acceptedFormats.map(f => (
-              <span key={f} className="text-xs px-2.5 py-1 bg-surface-800/80 border border-surface-700/50 rounded font-mono text-slate-300 uppercase">
-                {f}
-              </span>
-            ))}
-          </div>
-        </div>
-
-        {/* Guest Banner */}
-        {!isAuthenticated && (
-          <div className="glass-card rounded-xl p-4 mb-6 border border-brand-500/20 bg-brand-500/5 flex items-center gap-3">
-            <Info className="w-5 h-5 text-brand-400 flex-shrink-0" />
-            <p className="text-slate-300 text-sm">
-              Operating in Guest Mode.{' '}
-              <Link to="/login" className="font-semibold text-brand-400 underline">Login</Link> or{' '}
-              <Link to="/register" className="font-semibold text-brand-400 underline">Create Account</Link> to save conversions to your dashboard history.
-            </p>
+        {/* ── 2. NON-INTRUSIVE SLIM GUEST BANNER ─────────────────────────────────── */}
+        {!isAuthenticated && !hideGuestBanner && (
+          <div className="rounded-xl px-4 py-2.5 bg-gradient-to-r from-blue-50/90 via-indigo-50/70 to-slate-50 border border-blue-200/80 flex items-center justify-between gap-3 text-xs sm:text-sm text-slate-700 shadow-2xs">
+            <div className="flex items-center gap-2 min-w-0">
+              <Info className="w-4 h-4 text-blue-600 flex-shrink-0" />
+              <p className="truncate">
+                <span className="font-semibold text-slate-900">Guest Mode:</span> Files are processed privately. {' '}
+                <Link to="/login" className="font-bold text-blue-600 hover:underline">Login</Link> or{' '}
+                <Link to="/register" className="font-bold text-blue-600 hover:underline">Create Account</Link> to save to dashboard history.
+              </p>
+            </div>
+            <button
+              onClick={() => setHideGuestBanner(true)}
+              className="text-slate-400 hover:text-slate-600 p-1 rounded-md hover:bg-slate-200/60 transition-colors cursor-pointer"
+              title="Dismiss banner"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
           </div>
         )}
 
-        {/* Upload Zone */}
-        <AnimatePresence mode="wait">
-          {!file ? (
-            <motion.div
-              key="upload"
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -20 }}
-            >
-              <div
-                {...getRootProps()}
-                className={`upload-zone p-12 text-center cursor-pointer ${isDragActive ? 'active' : ''}`}
-                id="file-drop-zone"
-              >
-                <input {...getInputProps()} />
-                <div className={`w-16 h-16 rounded-2xl mx-auto mb-4 flex items-center justify-center transition-all duration-300 ${isDragActive ? 'bg-brand-500 shadow-glow scale-110' : 'bg-surface-800'}`}>
-                  <Upload className={`w-8 h-8 ${isDragActive ? 'text-white' : 'text-brand-400'}`} />
-                </div>
-                <p className="text-lg font-semibold text-white mb-1">
-                  {isDragActive ? 'Drop your file here!' : 'Drag & Drop your file'}
-                </p>
-                <p className="text-slate-500 text-sm">or click to browse from your device</p>
-                <p className="text-slate-600 text-xs mt-3">Maximum file size: {maxSizeMB}MB</p>
-              </div>
-            </motion.div>
-          ) : (
-            <motion.div
-              key="process"
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -20 }}
-              className="space-y-4"
-            >
-              {/* File info */}
-              <div className="glass-card rounded-xl p-4 flex items-center gap-4">
-                <div className="w-10 h-10 rounded-xl bg-brand-500/15 flex items-center justify-center text-brand-400">
-                  <FileText className="w-5 h-5" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-white font-medium truncate">{file.name}</p>
-                  <p className="text-slate-500 text-xs">{(file.size / 1024 / 1024).toFixed(2)} MB</p>
-                </div>
-                <button onClick={reset} className="text-slate-500 hover:text-red-400 transition-colors" id="remove-file-btn">
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
+        {/* Optional Top Content (e.g. Conversion Mode Switcher) */}
+        {topContent && <div>{topContent}</div>}
 
-              {/* Preview */}
-              {preview && (
-                <div className="glass-card rounded-xl overflow-hidden">
-                  {previewType === 'image' && (
-                    <img src={preview} alt="Preview" className="w-full max-h-64 object-contain p-4" />
-                  )}
-                  {previewType === 'audio' && (
-                    <div className="p-4">
-                      <audio controls className="w-full" id="audio-preview">
-                        <source src={preview} />
-                      </audio>
+        {/* ── 3. DYNAMIC WORKBENCH (CENTERED INITIAL DROPZONE OR HORIZONTAL STUDIO) ── */}
+        {!file ? (
+          <ToolDropZone
+            title={title}
+            description={description}
+            icon={icon}
+            acceptedFormats={acceptedFormats}
+            maxSizeMB={maxSizeMB}
+            getRootProps={getRootProps}
+            getInputProps={getInputProps}
+            isDragActive={isDragActive}
+            extraFieldsNode={extraFields ? renderExtraFields() : undefined}
+          />
+        ) : (
+          /* ── 3B. HORIZONTAL 2-COLUMN STUDIO WORKBENCH (FILE LOADED) ── */
+          <div className="workbench-grid">
+
+            {/* LEFT COLUMN (CANVAS & DOCUMENT STAGE) */}
+            <ToolPreviewStage
+              file={file}
+              preview={preview}
+              activeFileType={activeFileType}
+              pdfThumb={pdfThumb}
+              pdfPageCount={pdfPageCount}
+              isLoadingThumb={isLoadingThumb}
+              replaceInputRef={replaceInputRef}
+              acceptedMimeTypes={Object.keys(accept).join(',')}
+              onReplaceFile={(e) => {
+                if (e.target.files && e.target.files[0]) {
+                  onDrop([e.target.files[0]]);
+                }
+              }}
+              onClear={reset}
+              canvasContent={canvasContent}
+              canvasContext={{
+                file,
+                preview,
+                result,
+                uploading,
+                uploadPercent,
+                reset,
+              }}
+            />
+
+            {/* ══════════════════════════════════════════════════════════════════════
+                RIGHT COLUMN (CONTROL DECK & ACTION CONSOLE) — Equal 50% Width on Desktop
+            ══════════════════════════════════════════════════════════════════════ */}
+            <div className="lg:col-span-6 xl:col-span-6">
+              <div className="sticky top-24 space-y-5">
+
+                {/* Tool Parameters & Action Card */}
+                <div className="rounded-3xl bg-white border border-slate-200/90 shadow-xl p-6 sm:p-7 space-y-6">
+
+                  {/* 1. Tool Identity Header */}
+                  <div className="flex items-start gap-3.5 pb-4 border-b border-slate-100">
+                    <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-brand-50 to-indigo-50 border border-brand-100 flex items-center justify-center text-2xl flex-shrink-0 shadow-2xs">
+                      {icon}
                     </div>
-                  )}
-                  {previewType === 'video' && (
-                    <video controls className="w-full max-h-64" id="video-preview">
-                      <source src={preview} />
-                    </video>
-                  )}
-                </div>
-              )}
+                    <div className="min-w-0">
+                      <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight leading-tight">{title}</h1>
+                      <p className="text-slate-500 text-xs mt-0.5 line-clamp-2">{description}</p>
+                    </div>
+                  </div>
 
-              {/* Extra fields */}
-              {extraFields && (
-                <div className="glass-card rounded-xl p-4 space-y-3">
-                  {React.Children.map(extraFields as React.ReactNode, child => {
-                    if (React.isValidElement(child)) {
-                      return React.cloneElement(child as React.ReactElement<{
-                        extraValues: Record<string, string>;
-                        onChange: (key: string, val: string) => void;
-                      }>, {
-                        extraValues,
-                        onChange: (k: string, v: string) => setExtraValues(prev => ({ ...prev, [k]: v })),
-                      });
-                    }
-                    return child;
-                  })}
-                </div>
-              )}
+                  {/* 2. Tool Options & Settings (extraFields) */}
+                  {!result && renderExtraFields()}
 
-              {/* Process button */}
-              {!result && (
-                <button
-                  id="process-btn"
-                  onClick={handleProcess}
-                  disabled={uploading}
-                  className="btn-primary w-full py-3.5 flex items-center justify-center gap-2 text-base shadow-lg shadow-brand-500/25"
-                >
-                  {uploading ? (
-                    <><Loader2 className="w-5 h-5 animate-spin" />
-                      {uploadPercent < 30 ? 'Uploading file...' :
-                       uploadPercent < 65 ? 'Analyzing pages & layout...' :
-                       uploadPercent < 90 ? 'Converting format...' :
-                       'Finalizing output...'} ({uploadPercent}%)
-                    </>
-                  ) : (
-                    <><Scissors className="w-5 h-5" /> Process File</>
-                  )}
-                </button>
-              )}
-
-              {/* Upload progress & stage */}
-              {uploading && (
-                <div className="space-y-2">
-                  <div className="w-full bg-surface-800 rounded-full h-2 overflow-hidden p-0.5">
-                    <motion.div
-                      className="progress-bar h-full rounded-full bg-gradient-to-r from-brand-500 via-accent-500 to-emerald-400"
-                      initial={{ width: 0 }}
-                      animate={{ width: `${Math.max(uploadPercent, 12)}%` }}
-                      transition={{ duration: 0.3 }}
+                  {/* 3. Primary Execution Controls & State */}
+                  {!result && (
+                    <ToolExecutionControls
+                      file={file}
+                      uploading={uploading}
+                      uploadPercent={uploadPercent}
+                      processButtonText={processButtonText}
+                      defaultButtonText={title.replace(/Studio|Tool|Engine/gi, '').trim() || 'Execute'}
+                      onProcess={handleProcess}
+                      error={error}
                     />
-                  </div>
-                  <div className="flex justify-between items-center text-xs text-slate-400 font-mono">
-                    <span>
-                      {uploadPercent < 30 ? '⚡ Phase 1/3: Ingestion' :
-                       uploadPercent < 70 ? '🧠 Phase 2/3: Format Transformation' :
-                       '✨ Phase 3/3: Optimization'}
+                  )}
+
+                  {/* 4. Complete Result & Download Deck */}
+                  {result && (
+                    <ToolResultCard
+                      result={result}
+                      resultRenderer={resultRenderer}
+                      onCopyLink={handleCopyLink}
+                      isCopied={isCopied}
+                      onReset={reset}
+                    />
+                  )}
+
+                  {/* Footer Security Guarantee */}
+                  <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400 font-mono">
+                    <span className="flex items-center gap-1">
+                      <Lock className="w-3 h-3 text-slate-400" />
+                      <span>256-bit SSL Encrypted</span>
                     </span>
-                    <span className="text-brand-400 font-semibold">{uploadPercent}%</span>
+                    <span>Zero-Retention Policy</span>
                   </div>
                 </div>
-              )}
 
-              {/* Error */}
-              {error && (
-                <div className="glass-card rounded-xl p-4 border border-red-500/20 bg-red-500/5 flex items-start gap-3">
-                  <AlertCircle className="w-5 h-5 text-red-400 flex-shrink-0 mt-0.5" />
-                  <div>
-                    <p className="text-red-300 font-medium text-sm">Processing Failed</p>
-                    <p className="text-red-400/80 text-xs mt-1">{error}</p>
-                  </div>
-                </div>
-              )}
-
-              {/* Result */}
-              {result && (
-                <motion.div
-                  initial={{ opacity: 0, scale: 0.95 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  className="space-y-4"
-                >
-                  <div className="glass-card rounded-xl p-5 border border-emerald-500/20 bg-emerald-500/5">
-                    <div className="flex items-center gap-3 mb-4">
-                      <div className="w-10 h-10 rounded-xl bg-emerald-500/20 flex items-center justify-center text-emerald-400 flex-shrink-0">
-                        <CheckCircle className="w-6 h-6" />
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-white font-semibold">Processing Complete!</p>
-                        {result.filename ? <p className="text-slate-300 text-xs font-mono truncate">{String(result.filename)}</p> : null}
-                        {result.size ? (
-                          <p className="text-slate-400 text-xs">
-                            Size: {((result.size as number) > 1024 * 1024
-                              ? `${((result.size as number) / 1024 / 1024).toFixed(2)} MB`
-                              : `${Math.round((result.size as number) / 1024)} KB`)}
-                          </p>
-                        ) : null}
-                      </div>
+                {/* ── Rating Modal ── */}
+                <AnimatePresence>
+                  {showRating && result && (
+                    <div className="pt-2">
+                      <RatingModal
+                        toolType={endpoint.replace(/\//g, '_').replace(/^_api_/, '')}
+                        category={
+                          endpoint.includes('pdf')
+                            ? 'pdf'
+                            : endpoint.includes('audio')
+                              ? 'audio'
+                              : endpoint.includes('video')
+                                ? 'video'
+                                : endpoint.includes('image')
+                                  ? 'image'
+                                  : undefined
+                        }
+                        sessionId={sessionId}
+                        onDismiss={handleRatingDismiss}
+                      />
                     </div>
-
-                    {/* Performance metrics banner */}
-                    <div className="grid grid-cols-3 gap-2 p-3 bg-surface-900/60 rounded-lg border border-surface-800/50 mb-4 text-center">
-                      <div>
-                        <div className="text-slate-500 text-[10px] uppercase font-mono">Speed</div>
-                        <div className="text-emerald-400 font-semibold text-xs mt-0.5">
-                          ⚡ {String(result.processing_time_sec || '0.8')}s
-                        </div>
-                      </div>
-                      <div>
-                        <div className="text-slate-500 text-[10px] uppercase font-mono">Engine</div>
-                        <div className="text-brand-400 font-semibold text-xs mt-0.5">
-                          DocuFlow Turbo
-                        </div>
-                      </div>
-                      <div>
-                        <div className="text-slate-500 text-[10px] uppercase font-mono">Security</div>
-                        <div className="text-slate-300 font-semibold text-xs mt-0.5">
-                          🔒 256-bit SSL
-                        </div>
-                      </div>
-                    </div>
-
-                    {resultRenderer ? resultRenderer(result) : null}
-
-                    <div className="flex gap-3">
-                      {result.download_url ? (
-                        <a
-                          id="download-result-btn"
-                          href={getDownloadUrlWithToken(
-                            String(result.download_url),
-                            result.filename ? String(result.filename) : undefined
-                          )}
-                          download={result.filename ? String(result.filename) : 'download'}
-                          className="btn-primary flex-1 flex items-center justify-center gap-2 py-2.5 shadow-lg shadow-brand-500/20 cursor-pointer"
-                        >
-                          <Download className="w-4 h-4" /> Download {result.filename ? String(result.filename) : 'File'}
-                        </a>
-                      ) : null}
-                      <button
-                        onClick={reset}
-                        id="process-again-btn"
-                        className="btn-secondary flex items-center gap-2 px-4 py-2.5 text-xs"
-                      >
-                        <RefreshCw className="w-3.5 h-3.5" /> Convert Another
-                      </button>
-                    </div>
-                  </div>
-                </motion.div>
-              )}
-            </motion.div>
-          )}
-        </AnimatePresence>
+                  )}
+                </AnimatePresence>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
 };
 
-// ─── Tool Pages ──────────────────────────────────────────────────────────────────
+// ------------------------------ Re-export barrel ------------------------------
+// Tool components have been split into focused domain files for maintainability.
+// These re-exports keep all existing imports in App.tsx working unchanged.
 
-// PDF Compress Tool
-export const PDFCompressTool: React.FC = () => {
-  const [quality, setQuality] = useState(75);
-  return (
-    <FileToolPage
-      title="PDF Compressor"
-      description="Reduce PDF file size without losing quality"
-      icon="🗜️"
-      acceptedFormats={['pdf']}
-      endpoint="/pdf/compress"
-      maxSizeMB={50}
-      buildFormData={(file) => {
-        const fd = new FormData();
-        fd.append('file', file);
-        fd.append('quality', String(quality));
-        return fd;
-      }}
-      extraFields={
-        <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <label className="text-sm text-slate-300 font-medium">Compression Quality</label>
-            <span className="text-brand-400 font-mono text-sm">{quality}%</span>
-          </div>
-          <input
-            id="quality-slider"
-            type="range"
-            min={30}
-            max={95}
-            value={quality}
-            onChange={e => setQuality(Number(e.target.value))}
-            className="w-full accent-brand-500"
-          />
-          <div className="flex justify-between text-xs text-slate-500">
-            <span>More compressed</span>
-            <span>Better quality</span>
-          </div>
-        </div>
-      }
-      resultRenderer={(result: unknown) => {
-        const r = result as { original_size?: number; compressed_size?: number; reduction_percent?: number };
-        return r.original_size ? (
-          <div className="bg-surface-800/50 rounded-lg p-3 mb-4 text-sm">
-            <div className="flex justify-between text-slate-400">
-              <span>Original: {(r.original_size / 1024 / 1024).toFixed(2)} MB</span>
-              <span>Compressed: {((r.compressed_size ?? 0) / 1024 / 1024).toFixed(2)} MB</span>
-            </div>
-            <div className="text-emerald-400 font-semibold mt-1">
-              ✓ Reduced by {r.reduction_percent}%
-            </div>
-          </div>
-        ) : null;
-      }}
-    />
-  );
-};
+export {
+  PDFCompressTool, PDFConvertTool, PDFProtectTool, PDFUnlockTool,
+  PDFExtractPagesTool, PDFRemovePagesTool, PDFAddPagesTool, PDFAddPageNumbersTool,
+  PDFSplitTool, PDFRotateTool, PDFWatermarkTool, PDFRepairTool,
+  PDFCropTool, OCRTool
+} from './pdf/PdfTools';
 
-// Image Crop Tool  
-export const ImageCropTool: React.FC = () => {
-  const [crop, setCrop] = useState({ x: 0, y: 0, width: 800, height: 600 });
-  return (
-    <FileToolPage
-      title="Image Cropper"
-      description="Crop images to any size or aspect ratio"
-      icon="✂️"
-      acceptedFormats={['jpg', 'jpeg', 'png', 'webp']}
-      endpoint="/image/crop"
-      previewType="image"
-      maxSizeMB={20}
-      buildFormData={(file) => {
-        const fd = new FormData();
-        fd.append('file', file);
-        fd.append('x', String(crop.x));
-        fd.append('y', String(crop.y));
-        fd.append('width', String(crop.width));
-        fd.append('height', String(crop.height));
-        return fd;
-      }}
-      extraFields={
-        <div className="grid grid-cols-2 gap-3">
-          {[
-            { label: 'X (Left)', key: 'x' },
-            { label: 'Y (Top)', key: 'y' },
-            { label: 'Width', key: 'width' },
-            { label: 'Height', key: 'height' },
-          ].map(({ label, key }) => (
-            <div key={key}>
-              <label className="block text-xs text-slate-400 mb-1">{label}</label>
-              <input
-                id={`crop-${key}`}
-                type="number"
-                className="input py-1.5 text-sm"
-                value={crop[key as keyof typeof crop]}
-                onChange={e => setCrop(c => ({ ...c, [key]: Number(e.target.value) }))}
-                min={0}
-              />
-            </div>
-          ))}
-        </div>
-      }
-    />
-  );
-};
+export { MP3CutterTool, AudioConverterTool, AudioCompressTool } from './audio/AudioTools';
 
-// MP3 Cutter Tool
-export const MP3CutterTool: React.FC = () => {
-  const [start, setStart] = useState(0);
-  const [end, setEnd] = useState(30);
-  const [outputFormat, setOutputFormat] = useState('mp3');
+export {
+  ImageCropTool, ImageCompressorTool, ImageConverterTool,
+  ImageResizeTool, ImageRotateTool
+} from './image/ImageTools';
 
-  return (
-    <FileToolPage
-      title="MP3 Cutter"
-      description="Cut and trim audio files with precision"
-      icon="🎵"
-      acceptedFormats={['mp3', 'wav', 'aac', 'ogg']}
-      endpoint="/audio/cut"
-      previewType="audio"
-      maxSizeMB={100}
-      buildFormData={(file) => {
-        const fd = new FormData();
-        fd.append('file', file);
-        fd.append('start_seconds', String(start));
-        fd.append('end_seconds', String(end));
-        fd.append('output_format', outputFormat);
-        return fd;
-      }}
-      extraFields={
-        <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm text-slate-300 font-medium mb-1.5">Start Time (seconds)</label>
-              <input id="audio-start" type="number" className="input" value={start}
-                onChange={e => setStart(Number(e.target.value))} min={0} step={0.5} />
-            </div>
-            <div>
-              <label className="block text-sm text-slate-300 font-medium mb-1.5">End Time (seconds)</label>
-              <input id="audio-end" type="number" className="input" value={end}
-                onChange={e => setEnd(Number(e.target.value))} min={1} step={0.5} />
-            </div>
-          </div>
-          <div>
-            <label className="block text-sm text-slate-300 font-medium mb-1.5">Output Format</label>
-            <select id="audio-format" className="select" value={outputFormat} onChange={e => setOutputFormat(e.target.value)}>
-              <option value="mp3">MP3</option>
-              <option value="wav">WAV</option>
-              <option value="aac">AAC</option>
-              <option value="ogg">OGG</option>
-            </select>
-          </div>
-          <p className="text-slate-500 text-xs">
-            Duration: {Math.max(0, end - start).toFixed(1)}s
-          </p>
-        </div>
-      }
-    />
-  );
-};
-
-// Video Cutter Tool
-export const VideoCutterTool: React.FC = () => {
-  const [start, setStart] = useState(0);
-  const [end, setEnd] = useState(30);
-  return (
-    <FileToolPage
-      title="Video Cutter"
-      description="Cut and trim video clips with ease"
-      icon="🎬"
-      acceptedFormats={['mp4', 'mov', 'avi', 'mkv', 'webm']}
-      endpoint="/video/cut"
-      previewType="video"
-      maxSizeMB={500}
-      buildFormData={(file) => {
-        const fd = new FormData();
-        fd.append('file', file);
-        fd.append('start_seconds', String(start));
-        fd.append('end_seconds', String(end));
-        return fd;
-      }}
-      extraFields={
-        <div className="grid grid-cols-2 gap-4">
-          <div>
-            <label className="block text-sm text-slate-300 font-medium mb-1.5">Start (seconds)</label>
-            <input id="video-start" type="number" className="input" value={start}
-              onChange={e => setStart(Number(e.target.value))} min={0} step={1} />
-          </div>
-          <div>
-            <label className="block text-sm text-slate-300 font-medium mb-1.5">End (seconds)</label>
-            <input id="video-end" type="number" className="input" value={end}
-              onChange={e => setEnd(Number(e.target.value))} min={1} step={1} />
-          </div>
-        </div>
-      }
-    />
-  );
-};
-
-// OCR Tool
-export const OCRTool: React.FC = () => {
-  const [language, setLanguage] = useState('en');
-  return (
-    <FileToolPage
-      title="OCR Text Extractor"
-      description="Extract text from scanned PDFs and images using Tesseract OCR"
-      icon="👁️"
-      acceptedFormats={['pdf', 'jpg', 'jpeg', 'png', 'tiff']}
-      endpoint="/ocr"
-      maxSizeMB={50}
-      buildFormData={(file) => {
-        const fd = new FormData();
-        fd.append('file', file);
-        fd.append('language', language);
-        return fd;
-      }}
-      extraFields={
-        <div>
-          <label className="block text-sm text-slate-300 font-medium mb-1.5">Document Language</label>
-          <select id="ocr-language" className="select" value={language} onChange={e => setLanguage(e.target.value)}>
-            <option value="en">English</option>
-            <option value="hi">Hindi</option>
-            <option value="kn">Kannada</option>
-            <option value="ta">Tamil</option>
-            <option value="te">Telugu</option>
-            <option value="ml">Malayalam</option>
-            <option value="mr">Marathi</option>
-            <option value="bn">Bengali</option>
-          </select>
-        </div>
-      }
-      resultRenderer={(result: unknown) => {
-        const r = result as { text?: string; text_preview?: string; word_count?: number; confidence?: number };
-        const fullText = r.text || r.text_preview || '';
-
-        const handleCopy = () => {
-          if (fullText) {
-            navigator.clipboard.writeText(fullText);
-            toast.success('Extracted text copied to clipboard!');
-          }
-        };
-
-        const handleDownloadTxt = () => {
-          if (fullText) {
-            const blob = new Blob([fullText], { type: 'text/plain;charset=utf-8' });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = 'extracted_ocr_text.txt';
-            a.click();
-            URL.revokeObjectURL(url);
-            toast.success('Text file downloaded!');
-          }
-        };
-
-        return (
-          <div className="bg-surface-800/80 rounded-xl p-4 mb-4 text-sm space-y-3 border border-brand-500/20 shadow-lg">
-            <div className="flex items-center justify-between border-b border-surface-700/60 pb-2">
-              <div className="flex items-center gap-2">
-                <span className="text-xs px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 font-semibold border border-emerald-500/30">
-                  ✨ High-Clarity OCR
-                </span>
-                {r.confidence && (
-                  <span className="text-xs text-slate-400">
-                    Accuracy: <strong className="text-white">{r.confidence?.toFixed(1)}%</strong>
-                  </span>
-                )}
-              </div>
-              <span className="text-xs text-slate-400">Words: {r.word_count || 0}</span>
-            </div>
-
-            <div className="relative group">
-              <pre className="text-slate-200 text-xs font-mono leading-relaxed max-h-48 overflow-y-auto bg-surface-900/90 p-3 rounded-lg border border-surface-700/50 whitespace-pre-wrap select-all">
-                {fullText}
-              </pre>
-            </div>
-
-            <div className="flex items-center justify-end gap-2 pt-1">
-              <button
-                type="button"
-                onClick={handleCopy}
-                className="px-3 py-1.5 rounded-lg bg-surface-700 hover:bg-surface-600 text-xs text-white font-medium transition-all flex items-center gap-1.5"
-              >
-                📋 Copy Text
-              </button>
-              <button
-                type="button"
-                onClick={handleDownloadTxt}
-                className="px-3 py-1.5 rounded-lg bg-brand-500 hover:bg-brand-600 text-xs text-white font-medium transition-all flex items-center gap-1.5 shadow"
-              >
-                📥 Download .TXT
-              </button>
-            </div>
-          </div>
-        );
-      }}
-    />
-  );
-};
-
-// PDF Convert Tool
-export const PDFConvertTool: React.FC<{ operation: string }> = ({ operation }) => {
-  const opLabels: Record<string, { title: string; desc: string; icon: string }> = {
-    to_docx: { title: 'PDF to DOCX', desc: 'Convert PDF to editable Word document', icon: '📄' },
-    to_txt: { title: 'PDF to Text', desc: 'Extract plain text from PDF', icon: '📝' },
-    to_jpg: { title: 'PDF to JPG', desc: 'Convert PDF pages to JPG images', icon: '🖼️' },
-    docx_to_pdf: { title: 'DOCX to PDF', desc: 'Convert Word documents to PDF', icon: '📑' },
-  };
-  const info = opLabels[operation] || { title: 'Convert PDF', desc: 'Convert your PDF file', icon: '📄' };
-
-  return (
-    <FileToolPage
-      title={info.title}
-      description={info.desc}
-      icon={info.icon}
-      acceptedFormats={operation === 'docx_to_pdf' ? ['docx', 'doc'] : ['pdf']}
-      endpoint="/pdf/convert"
-      maxSizeMB={50}
-      buildFormData={(file) => {
-        const fd = new FormData();
-        fd.append('file', file);
-        fd.append('operation', operation);
-        return fd;
-      }}
-    />
-  );
-};
-
-// Image Compressor Tool
-export const ImageCompressorTool: React.FC = () => {
-  const [quality, setQuality] = useState(70);
-  return (
-    <FileToolPage
-      title="Image Compressor"
-      description="Reduce image file size while maintaining quality"
-      icon="🖼️"
-      acceptedFormats={['jpg', 'jpeg', 'png', 'webp']}
-      endpoint="/image/compress"
-      previewType="image"
-      maxSizeMB={20}
-      buildFormData={(file) => {
-        const fd = new FormData();
-        fd.append('file', file);
-        fd.append('quality', String(quality));
-        return fd;
-      }}
-      extraFields={
-        <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <label className="text-sm text-slate-300 font-medium">Compression Quality</label>
-            <span className="text-brand-400 font-mono text-sm">{quality}%</span>
-          </div>
-          <input
-            id="image-quality-slider"
-            type="range"
-            min={10}
-            max={100}
-            value={quality}
-            onChange={e => setQuality(Number(e.target.value))}
-            className="w-full accent-brand-500"
-          />
-          <div className="flex justify-between text-xs text-slate-500">
-            <span>Smaller file</span>
-            <span>Better quality</span>
-          </div>
-        </div>
-      }
-      resultRenderer={(result: unknown) => {
-        const r = result as { original_size?: number; compressed_size?: number; reduction_percent?: number };
-        return r.original_size ? (
-          <div className="bg-surface-800/50 rounded-lg p-3 mb-4 text-sm">
-            <div className="flex justify-between text-slate-400">
-              <span>Original: {(r.original_size / 1024 / 1024).toFixed(2)} MB</span>
-              <span>Compressed: {((r.compressed_size ?? 0) / 1024 / 1024).toFixed(2)} MB</span>
-            </div>
-            <div className="text-emerald-400 font-semibold mt-1">
-              ✓ Reduced by {r.reduction_percent}%
-            </div>
-          </div>
-        ) : null;
-      }}
-    />
-  );
-};
-
-// Audio Converter Tool
-export const AudioConverterTool: React.FC = () => {
-  const [outputFormat, setOutputFormat] = useState('wav');
-  return (
-    <FileToolPage
-      title="Audio Converter"
-      description="Convert audio between different formats"
-      icon="🎧"
-      acceptedFormats={['mp3', 'wav', 'aac', 'ogg']}
-      endpoint="/audio/convert"
-      previewType="audio"
-      maxSizeMB={100}
-      buildFormData={(file) => {
-        const fd = new FormData();
-        fd.append('file', file);
-        fd.append('output_format', outputFormat);
-        return fd;
-      }}
-      extraFields={
-        <div>
-          <label className="block text-sm text-slate-300 font-medium mb-1.5">Convert To</label>
-          <select id="audio-convert-format" className="select w-full" value={outputFormat} onChange={e => setOutputFormat(e.target.value)}>
-            <option value="mp3">MP3</option>
-            <option value="wav">WAV</option>
-            <option value="aac">AAC</option>
-            <option value="ogg">OGG</option>
-          </select>
-        </div>
-      }
-    />
-  );
-};
-
-// Video to MP3 Tool
-export const VideoToMP3Tool: React.FC = () => {
-  const [audioFormat, setAudioFormat] = useState('mp3');
-  return (
-    <FileToolPage
-      title="Video to Audio"
-      description="Extract audio tracks from video files"
-      icon="🎞️"
-      acceptedFormats={['mp4', 'mov', 'avi', 'mkv', 'webm']}
-      endpoint="/video/extract-audio"
-      previewType="video"
-      maxSizeMB={500}
-      buildFormData={(file) => {
-        const fd = new FormData();
-        fd.append('file', file);
-        fd.append('audio_format', audioFormat);
-        return fd;
-      }}
-      extraFields={
-        <div>
-          <label className="block text-sm text-slate-300 font-medium mb-1.5">Audio Format</label>
-          <select id="video-extract-format" className="select w-full" value={audioFormat} onChange={e => setAudioFormat(e.target.value)}>
-            <option value="mp3">MP3</option>
-            <option value="wav">WAV</option>
-            <option value="aac">AAC</option>
-          </select>
-        </div>
-      }
-    />
-  );
-};
-
-// PDF Protect Tool
-export const PDFProtectTool: React.FC = () => {
-  const [password, setPassword] = useState('');
-  return (
-    <FileToolPage
-      title="Protect PDF"
-      description="Add a password to encrypt and secure your PDF"
-      icon="🔒"
-      acceptedFormats={['pdf']}
-      endpoint="/pdf/protect"
-      maxSizeMB={50}
-      buildFormData={(file) => {
-        const fd = new FormData();
-        fd.append('file', file);
-        fd.append('password', password);
-        return fd;
-      }}
-      extraFields={
-        <div>
-          <label className="block text-sm text-slate-300 font-medium mb-1.5">Password</label>
-          <input
-            id="pdf-protect-password"
-            type="password"
-            className="input"
-            placeholder="Enter password..."
-            value={password}
-            onChange={e => setPassword(e.target.value)}
-            required
-          />
-        </div>
-      }
-    />
-  );
-};
-
-// PDF Unlock Tool
-export const PDFUnlockTool: React.FC = () => {
-  const [password, setPassword] = useState('');
-  return (
-    <FileToolPage
-      title="Unlock PDF"
-      description="Remove password encryption from a PDF"
-      icon="🔓"
-      acceptedFormats={['pdf']}
-      endpoint="/pdf/unlock"
-      maxSizeMB={50}
-      buildFormData={(file) => {
-        const fd = new FormData();
-        fd.append('file', file);
-        fd.append('password', password);
-        return fd;
-      }}
-      extraFields={
-        <div>
-          <label className="block text-sm text-slate-300 font-medium mb-1.5">Original Password</label>
-          <input
-            id="pdf-unlock-password"
-            type="password"
-            className="input"
-            placeholder="Enter original password..."
-            value={password}
-            onChange={e => setPassword(e.target.value)}
-            required
-          />
-        </div>
-      }
-    />
-  );
-};
-
-// PDF Extract Pages Tool
-export const PDFExtractPagesTool: React.FC = () => {
-  const [pages, setPages] = useState('');
-  return (
-    <FileToolPage
-      title="Extract PDF Pages"
-      description="Extract specific pages from your PDF into a new document"
-      icon="📄"
-      acceptedFormats={['pdf']}
-      endpoint="/pdf/extract-pages"
-      maxSizeMB={50}
-      buildFormData={(file) => {
-        const fd = new FormData();
-        fd.append('file', file);
-        fd.append('pages', pages);
-        return fd;
-      }}
-      extraFields={
-        <div>
-          <label className="block text-sm text-slate-300 font-medium mb-1.5">Pages to Extract</label>
-          <input
-            id="pdf-extract-pages"
-            type="text"
-            className="input"
-            placeholder="e.g. 1, 3, 5-10"
-            value={pages}
-            onChange={e => setPages(e.target.value)}
-            required
-          />
-        </div>
-      }
-    />
-  );
-};
-
-// PDF Remove Pages Tool
-export const PDFRemovePagesTool: React.FC = () => {
-  const [pages, setPages] = useState('');
-  return (
-    <FileToolPage
-      title="Remove PDF Pages"
-      description="Delete unwanted pages from your PDF document"
-      icon="🗑️"
-      acceptedFormats={['pdf']}
-      endpoint="/pdf/remove-pages"
-      maxSizeMB={50}
-      buildFormData={(file) => {
-        const fd = new FormData();
-        fd.append('file', file);
-        fd.append('pages', pages);
-        return fd;
-      }}
-      extraFields={
-        <div>
-          <label className="block text-sm text-slate-300 font-medium mb-1.5">Pages to Remove</label>
-          <input
-            id="pdf-remove-pages"
-            type="text"
-            className="input"
-            placeholder="e.g. 2, 4-6"
-            value={pages}
-            onChange={e => setPages(e.target.value)}
-            required
-          />
-        </div>
-      }
-    />
-  );
-};// PDF Add Page Numbers Tool
-export const PDFAddPageNumbersTool: React.FC = () => {
-  const [position, setPosition] = useState('bottom-center');
-  const [start, setStart] = useState(1);
-  return (
-    <FileToolPage
-      title="Add Page Numbers"
-      description="Add page numbers to your PDF document"
-      icon="🔢"
-      acceptedFormats={['pdf']}
-      endpoint="/pdf/add-page-numbers"
-      maxSizeMB={50}
-      buildFormData={(file) => {
-        const fd = new FormData();
-        fd.append('file', file);
-        fd.append('position', position);
-        fd.append('start', String(start));
-        return fd;
-      }}
-      extraFields={
-        <div className="grid grid-cols-2 gap-4">
-          <div>
-            <label className="block text-sm text-slate-300 font-medium mb-1.5">Position</label>
-            <select
-              id="pdf-page-num-pos"
-              className="select w-full"
-              value={position}
-              onChange={e => setPosition(e.target.value)}
-            >
-              <option value="bottom-center">Bottom Center</option>
-              <option value="top-center">Top Center</option>
-            </select>
-          </div>
-          <div>
-            <label className="block text-sm text-slate-300 font-medium mb-1.5">Start Number</label>
-            <input
-              id="pdf-page-num-start"
-              type="number"
-              className="input w-full"
-              value={start}
-              onChange={e => setStart(Number(e.target.value))}
-              min={1}
-            />
-          </div>
-        </div>
-      }
-    />
-  );
-};
-
-// Image Converter Tool
-export const ImageConverterTool: React.FC = () => {
-  const [targetFormat, setTargetFormat] = useState('png');
-  const [quality, setQuality] = useState(90);
-
-  return (
-    <FileToolPage
-      title="Image Converter"
-      description="Convert images between JPG, PNG, WEBP, GIF, BMP, and TIFF formats"
-      icon="🔄"
-      acceptedFormats={['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'tiff']}
-      endpoint="/image/convert"
-      previewType="image"
-      maxSizeMB={25}
-      buildFormData={(file) => {
-        const fd = new FormData();
-        fd.append('file', file);
-        fd.append('target_format', targetFormat);
-        fd.append('quality', String(quality));
-        return fd;
-      }}
-      extraFields={
-        <div className="space-y-4">
-          <div>
-            <label className="block text-sm text-slate-300 font-medium mb-1.5">Target Format</label>
-            <select
-              id="image-convert-target-format"
-              className="select w-full"
-              value={targetFormat}
-              onChange={(e) => setTargetFormat(e.target.value)}
-            >
-              <option value="png">PNG (Lossless, Transparency)</option>
-              <option value="jpg">JPG / JPEG (Standard Photos)</option>
-              <option value="webp">WEBP (Modern Compressed Web Image)</option>
-              <option value="bmp">BMP (Bitmap)</option>
-              <option value="gif">GIF (Graphic)</option>
-            </select>
-          </div>
-          {(targetFormat === 'jpg' || targetFormat === 'webp') && (
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <label className="text-sm text-slate-300 font-medium">Output Quality</label>
-                <span className="text-brand-400 font-mono text-sm">{quality}%</span>
-              </div>
-              <input
-                id="image-convert-quality-slider"
-                type="range"
-                min={20}
-                max={100}
-                value={quality}
-                onChange={(e) => setQuality(Number(e.target.value))}
-                className="w-full accent-brand-500"
-              />
-            </div>
-          )}
-        </div>
-      }
-    />
-  );
-};
-
-// Image Resize Tool
-export const ImageResizeTool: React.FC = () => {
-  const [width, setWidth] = useState(800);
-  const [height, setHeight] = useState(600);
-  const [keepAspect, setKeepAspect] = useState(true);
-
-  return (
-    <FileToolPage
-      title="Image Resizer"
-      description="Resize images to any custom dimensions"
-      icon="📐"
-      acceptedFormats={['jpg', 'jpeg', 'png', 'webp', 'bmp']}
-      endpoint="/image/resize"
-      previewType="image"
-      maxSizeMB={25}
-      buildFormData={(file) => {
-        const fd = new FormData();
-        fd.append('file', file);
-        fd.append('width', String(width));
-        fd.append('height', String(height));
-        fd.append('keep_aspect', String(keepAspect));
-        return fd;
-      }}
-      extraFields={
-        <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm text-slate-300 font-medium mb-1.5">Width (px)</label>
-              <input
-                id="resize-width"
-                type="number"
-                className="input w-full"
-                value={width}
-                onChange={(e) => setWidth(Math.max(10, Number(e.target.value)))}
-                min={10}
-              />
-            </div>
-            <div>
-              <label className="block text-sm text-slate-300 font-medium mb-1.5">Height (px)</label>
-              <input
-                id="resize-height"
-                type="number"
-                className="input w-full"
-                value={height}
-                onChange={(e) => setHeight(Math.max(10, Number(e.target.value)))}
-                min={10}
-              />
-            </div>
-          </div>
-          <label className="flex items-center gap-2 cursor-pointer text-sm text-slate-300">
-            <input
-              type="checkbox"
-              checked={keepAspect}
-              onChange={(e) => setKeepAspect(e.target.checked)}
-              className="checkbox"
-            />
-            <span>Maintain original aspect ratio</span>
-          </label>
-        </div>
-      }
-    />
-  );
-};
-
-// Image Rotate Tool
-export const ImageRotateTool: React.FC = () => {
-  const [angle, setAngle] = useState(90);
-
-  return (
-    <FileToolPage
-      title="Image Rotator"
-      description="Rotate images by 90°, 180°, or 270°"
-      icon="↩️"
-      acceptedFormats={['jpg', 'jpeg', 'png', 'webp', 'bmp']}
-      endpoint="/image/rotate"
-      previewType="image"
-      maxSizeMB={25}
-      buildFormData={(file) => {
-        const fd = new FormData();
-        fd.append('file', file);
-        fd.append('angle', String(angle));
-        return fd;
-      }}
-      extraFields={
-        <div>
-          <label className="block text-sm text-slate-300 font-medium mb-2">Rotation Angle</label>
-          <div className="grid grid-cols-3 gap-2">
-            {[90, 180, 270].map((deg) => (
-              <button
-                key={deg}
-                type="button"
-                onClick={() => setAngle(deg)}
-                className={`py-2 px-3 rounded-xl text-sm font-semibold border transition-all ${
-                  angle === deg
-                    ? 'bg-brand-500 border-brand-400 text-white shadow-glow'
-                    : 'bg-surface-800 border-surface-700 text-slate-400 hover:text-white'
-                }`}
-              >
-                {deg}° CW
-              </button>
-            ))}
-          </div>
-        </div>
-      }
-    />
-  );
-};
-
-// PDF Splitter Tool
-export const PDFSplitTool: React.FC = () => {
-  const [pagesPerSplit, setPagesPerSplit] = useState(1);
-
-  return (
-    <FileToolPage
-      title="PDF Splitter"
-      description="Split a PDF document into smaller page chunks"
-      icon="✂️"
-      acceptedFormats={['pdf']}
-      endpoint="/pdf/split"
-      maxSizeMB={50}
-      buildFormData={(file) => {
-        const fd = new FormData();
-        fd.append('file', file);
-        fd.append('pages_per_split', String(pagesPerSplit));
-        return fd;
-      }}
-      extraFields={
-        <div>
-          <label className="block text-sm text-slate-300 font-medium mb-1.5">Pages Per Split File</label>
-          <input
-            id="pdf-split-pages"
-            type="number"
-            className="input w-full"
-            value={pagesPerSplit}
-            onChange={(e) => setPagesPerSplit(Math.max(1, Number(e.target.value)))}
-            min={1}
-          />
-          <p className="text-xs text-slate-500 mt-1">E.g., 1 splits every single page into an individual PDF</p>
-        </div>
-      }
-      resultRenderer={(result: unknown) => {
-        const r = result as { parts?: Array<{ part: number; filename: string; download_url: string }> };
-        if (!r.parts || r.parts.length === 0) return null;
-        return (
-          <div className="space-y-2 mb-4">
-            <p className="text-sm font-semibold text-slate-200">Split Parts Created ({r.parts.length}):</p>
-            <div className="max-h-48 overflow-y-auto space-y-1.5 pr-1">
-              {r.parts.map((p) => (
-                <div key={p.part} className="flex items-center justify-between p-2.5 rounded-lg bg-surface-800/80 text-xs border border-white/5">
-                  <span className="truncate text-slate-300 font-mono">{p.filename}</span>
-                  <a
-                    href={getDownloadUrlWithToken(p.download_url, p.filename)}
-                    download={p.filename}
-                    className="text-brand-400 font-semibold hover:underline flex-shrink-0 ml-2"
-                  >
-                    Download
-                  </a>
-                </div>
-              ))}
-            </div>
-          </div>
-        );
-      }}
-    />
-  );
-};
-
-// PDF Rotate Tool
-export const PDFRotateTool: React.FC = () => {
-  const [angle, setAngle] = useState(90);
-
-  return (
-    <FileToolPage
-      title="Rotate PDF"
-      description="Rotate all pages in your PDF document"
-      icon="🔄"
-      acceptedFormats={['pdf']}
-      endpoint="/pdf/rotate"
-      maxSizeMB={50}
-      buildFormData={(file) => {
-        const fd = new FormData();
-        fd.append('file', file);
-        fd.append('angle', String(angle));
-        return fd;
-      }}
-      extraFields={
-        <div>
-          <label className="block text-sm text-slate-300 font-medium mb-2">Rotation Angle</label>
-          <div className="grid grid-cols-3 gap-2">
-            {[90, 180, 270].map((deg) => (
-              <button
-                key={deg}
-                type="button"
-                onClick={() => setAngle(deg)}
-                className={`py-2 px-3 rounded-xl text-sm font-semibold border transition-all ${
-                  angle === deg
-                    ? 'bg-brand-500 border-brand-400 text-white shadow-glow'
-                    : 'bg-surface-800 border-surface-700 text-slate-400 hover:text-white'
-                }`}
-              >
-                {deg}° CW
-              </button>
-            ))}
-          </div>
-        </div>
-      }
-    />
-  );
-};
-
-// PDF Watermark Tool
-export const PDFWatermarkTool: React.FC = () => {
-  const [text, setText] = useState('CONFIDENTIAL');
-
-  return (
-    <FileToolPage
-      title="PDF Watermark"
-      description="Add a diagonal text watermark across every PDF page"
-      icon="💧"
-      acceptedFormats={['pdf']}
-      endpoint="/pdf/watermark"
-      maxSizeMB={50}
-      buildFormData={(file) => {
-        const fd = new FormData();
-        fd.append('file', file);
-        fd.append('text', text);
-        return fd;
-      }}
-      extraFields={
-        <div>
-          <label className="block text-sm text-slate-300 font-medium mb-1.5">Watermark Text</label>
-          <input
-            id="pdf-watermark-text"
-            type="text"
-            className="input w-full"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            placeholder="e.g. CONFIDENTIAL or DRAFT"
-            required
-          />
-        </div>
-      }
-    />
-  );
-};
-
-// Audio Compress Tool
-export const AudioCompressTool: React.FC = () => {
-  const [bitrate, setBitrate] = useState('128k');
-
-  return (
-    <FileToolPage
-      title="Audio Compressor"
-      description="Reduce audio file size by optimizing audio bitrate"
-      icon="🗜️"
-      acceptedFormats={['mp3', 'wav', 'aac', 'ogg']}
-      endpoint="/audio/compress"
-      previewType="audio"
-      maxSizeMB={100}
-      buildFormData={(file) => {
-        const fd = new FormData();
-        fd.append('file', file);
-        fd.append('bitrate', bitrate);
-        return fd;
-      }}
-      extraFields={
-        <div>
-          <label className="block text-sm text-slate-300 font-medium mb-1.5">Target Bitrate</label>
-          <select
-            id="audio-compress-bitrate"
-            className="select w-full"
-            value={bitrate}
-            onChange={(e) => setBitrate(e.target.value)}
-          >
-            <option value="64k">64 kbps (Smallest size, speech/podcast)</option>
-            <option value="128k">128 kbps (Standard balance)</option>
-            <option value="192k">192 kbps (High quality music)</option>
-            <option value="256k">256 kbps (Very high quality)</option>
-            <option value="320k">320 kbps (Maximum fidelity)</option>
-          </select>
-        </div>
-      }
-    />
-  );
-};
-
-// Video Compress Tool
-export const VideoCompressTool: React.FC = () => {
-  const [crf, setCrf] = useState(28);
-
-  return (
-    <FileToolPage
-      title="Video Compressor"
-      description="Compress videos to smaller file sizes"
-      icon="🗜️"
-      acceptedFormats={['mp4', 'mov', 'avi', 'mkv', 'webm']}
-      endpoint="/video/compress"
-      previewType="video"
-      maxSizeMB={500}
-      buildFormData={(file) => {
-        const fd = new FormData();
-        fd.append('file', file);
-        fd.append('crf', String(crf));
-        return fd;
-      }}
-      extraFields={
-        <div>
-          <div className="flex items-center justify-between mb-1.5">
-            <label className="text-sm text-slate-300 font-medium">Compression Level (CRF)</label>
-            <span className="text-brand-400 font-mono text-sm">{crf}</span>
-          </div>
-          <input
-            id="video-crf-slider"
-            type="range"
-            min={18}
-            max={36}
-            value={crf}
-            onChange={(e) => setCrf(Number(e.target.value))}
-            className="w-full accent-brand-500"
-          />
-          <div className="flex justify-between text-xs text-slate-500 mt-1">
-            <span>Higher Quality</span>
-            <span>Smaller Size</span>
-          </div>
-        </div>
-      }
-    />
-  );
-};
+export { VideoCutterTool, VideoToMP3Tool, VideoCompressTool } from './video/VideoTools';
 
 export default FileToolPage;

@@ -329,7 +329,7 @@ async def download_social_media(
         )
 
 
-@router.get("/file/{filename}")
+@router.get("/file/{filename:path}")
 async def serve_social_media_file(filename: str):
     """
     Serve temporary social media download file directly with proper Content-Disposition.
@@ -355,13 +355,24 @@ async def serve_social_media_file(filename: str):
     }
     media_type = mime_map.get(ext, "application/octet-stream")
 
+    import re
+    from urllib.parse import quote
+    safe_ascii_name = re.sub(r'[\r\n",;/\\]', '_', safe_name).encode('ascii', 'ignore').decode('ascii').strip()
+    if not safe_ascii_name:
+        safe_ascii_name = f"media.{ext}" if ext else "download"
+    encoded_name = quote(safe_name, safe='')
+
     return FileResponse(
         path=file_path,
-        filename=safe_name,
+        filename=safe_ascii_name,
         media_type=media_type,
         headers={
-            "Content-Disposition": f'attachment; filename="{safe_name}"',
+            "Content-Disposition": f'attachment; filename="{safe_ascii_name}"; filename*=UTF-8\'\'{encoded_name}',
+            "Access-Control-Expose-Headers": "Content-Disposition, Content-Length",
             "Accept-Ranges": "bytes",
+            "Cache-Control": "no-cache, no-store, must-revalidate",
+            "Pragma": "no-cache",
+            "Expires": "0",
         },
     )
 

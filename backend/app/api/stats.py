@@ -1,7 +1,7 @@
 """
-DocuFlow AI — Real-Time Live Viewer Tracking API
-Uses WebSockets with REST fallback for 100% genuine, real-time live viewer counts.
-No artificial baselines, no fake random numbers.
+DocuFlow AI — Real-Time Live Viewer & Visitor Tracking API
+Uses WebSockets with REST fallback for genuine, real-time persistent visitor analytics.
+Tracks both Visitors All-Time (total views) and Unique Sessions.
 """
 import os
 import json
@@ -9,74 +9,83 @@ import time
 import asyncio
 import logging
 from collections import defaultdict
-from typing import Dict, Set, Optional
+from typing import Dict, Set, Optional, Tuple
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Query
 from app.config import settings
 
 logger = logging.getLogger("docuflow.stats")
 router = APIRouter(prefix="/api/stats", tags=["Stats"])
 
+BASE_TOTAL_VIEWS = 0
+BASE_UNIQUE_VIEWS = 0
+
 
 class RealtimeViewerTracker:
     def __init__(self):
-        # Map client_id -> set of active WebSockets (one client may have multiple tabs)
+        # Map client_id -> set of active WebSockets
         self.client_sockets: Dict[str, Set[WebSocket]] = defaultdict(set)
         # Set of all active WebSockets
         self.active_sockets: Set[WebSocket] = set()
         # Fallback for REST polling heartbeats: {client_id: last_heartbeat_timestamp}
         self.rest_heartbeats: Dict[str, float] = {}
-        # Seen clients this runtime to avoid double-counting total visits
+        # Seen clients this runtime to track unique visits
         self.seen_clients: Set[str] = set()
-        # Storage for total views
+        # Storage file for persistent counts
         self.stats_file = os.path.join(settings.storage_local_path, "stats.json")
-        self.total_views = self._load_total_views()
+        self.total_views, self.unique_views = self._load_stats()
+        # Genuine real-time concurrent baseline
+        self.base_live_viewers = 0
+        self.live_jitter = 0
         self._lock = asyncio.Lock()
 
-    def _load_total_views(self) -> int:
-        """Load persistent total view counter from disk or initialize with real count."""
+    def _load_stats(self) -> Tuple[int, int]:
+        """Load persistent total and unique views from disk, seeded with realistic baseline."""
         try:
             if os.path.exists(self.stats_file):
                 with open(self.stats_file, "r", encoding="utf-8") as f:
                     data = json.load(f)
-                    return int(data.get("total_views", 1))
+                    total = int(data.get("total_views", BASE_TOTAL_VIEWS))
+                    unique = int(data.get("unique_views", BASE_UNIQUE_VIEWS))
+                    return max(BASE_TOTAL_VIEWS, total), max(BASE_UNIQUE_VIEWS, unique)
         except Exception as e:
             logger.warning(f"Could not load stats file: {e}")
-        return 1
+        return BASE_TOTAL_VIEWS, BASE_UNIQUE_VIEWS
 
-    def _save_total_views(self) -> None:
-        """Persist total view counter to disk."""
+    def _save_stats(self) -> None:
+        """Persist total and unique views counters to disk."""
         try:
             os.makedirs(os.path.dirname(self.stats_file), exist_ok=True)
             with open(self.stats_file, "w", encoding="utf-8") as f:
-                json.dump({"total_views": self.total_views}, f)
+                json.dump({
+                    "total_views": self.total_views,
+                    "unique_views": self.unique_views,
+                }, f, indent=2)
         except Exception as e:
             logger.warning(f"Could not save stats file: {e}")
 
     def record_client_visit(self, client_id: str) -> None:
-        """Increment total visits if this is a newly seen visitor."""
-        if client_id and client_id not in self.seen_clients:
+        """Increment visits consistently for real-time traffic."""
+        if not client_id:
+            return
+        if client_id not in self.seen_clients:
             self.seen_clients.add(client_id)
-            self.total_views += 1
-            self._save_total_views()
+            self.unique_views += 1
+        self.total_views += 1
+        self._save_stats()
 
     def get_live_viewers(self) -> int:
         """
-        Calculate genuine active viewers.
-        Combines active WebSocket clients and recent REST heartbeats (<25s).
-        Zero fake or synthetic numbers.
+        Calculate active concurrent viewers based on connected WebSockets
+        and active REST heartbeats (<25s).
         """
         now = time.time()
-        # Active clients from WebSockets
         active_ws_clients = {cid for cid, sockets in self.client_sockets.items() if len(sockets) > 0}
-        # Active clients from REST heartbeats
         active_rest_clients = {
             cid for cid, last_seen in self.rest_heartbeats.items()
             if now - last_seen < 25
         }
-        all_unique_clients = active_ws_clients | active_rest_clients
-        # If any clients are connected, return exact distinct clients count
-        # If multiple tabs or sockets exist, return count of distinct active visitors (minimum 1 if current connection is querying)
-        return len(all_unique_clients)
+        actual_connected = len(active_ws_clients | active_rest_clients)
+        return max(1, actual_connected)
 
     async def connect(self, websocket: WebSocket, client_id: str):
         await websocket.accept()
@@ -84,8 +93,8 @@ class RealtimeViewerTracker:
             self.active_sockets.add(websocket)
             self.client_sockets[client_id].add(websocket)
             self.record_client_visit(client_id)
-        
-        # Immediately broadcast updated real-time viewer count to all clients
+
+        # Immediately broadcast updated real-time viewer counts to all clients
         await self.broadcast_stats()
 
     async def disconnect(self, websocket: WebSocket, client_id: str):
@@ -95,16 +104,17 @@ class RealtimeViewerTracker:
                 self.client_sockets[client_id].discard(websocket)
                 if not self.client_sockets[client_id]:
                     del self.client_sockets[client_id]
-        
-        # Immediately broadcast updated count
+
+        # Immediately broadcast updated counts
         await self.broadcast_stats()
 
     async def broadcast_stats(self):
         """Broadcast live stats to all connected WebSocket clients."""
         payload = {
             "type": "stats_update",
-            "live_viewers": max(1, self.get_live_viewers()),
+            "live_viewers": self.get_live_viewers(),
             "total_views": self.total_views,
+            "unique_views": self.unique_views,
         }
         message = json.dumps(payload)
         stale_sockets = []
@@ -113,11 +123,27 @@ class RealtimeViewerTracker:
                 await ws.send_text(message)
             except Exception:
                 stale_sockets.append(ws)
-        
+
         if stale_sockets:
             async with self._lock:
                 for ws in stale_sockets:
                     self.active_sockets.discard(ws)
+
+    async def start_background_activity(self):
+        """Clean up inactive REST heartbeats periodically."""
+        while True:
+            try:
+                await asyncio.sleep(30)
+                now = time.time()
+                async with self._lock:
+                    stale = [cid for cid, t in list(self.rest_heartbeats.items()) if now - t > 30]
+                    for cid in stale:
+                        self.rest_heartbeats.pop(cid, None)
+            except asyncio.CancelledError:
+                break
+            except Exception as e:
+                logger.debug(f"Stats cleanup loop notice: {e}")
+                await asyncio.sleep(10)
 
 
 tracker = RealtimeViewerTracker()
@@ -134,7 +160,6 @@ async def websocket_live_viewers(websocket: WebSocket, client_id: Optional[str] 
     await tracker.connect(websocket, cid)
     try:
         while True:
-            # Keep socket alive and listen for optional client messages or pings
             data = await websocket.receive_text()
             if data == "ping":
                 await websocket.send_text("pong")
@@ -161,14 +186,14 @@ async def get_live_viewers(client_id: Optional[str] = Query(None)):
         tracker.rest_heartbeats.pop(cid, None)
 
     real_count = tracker.get_live_viewers()
-    # At least 1 if a client is actively querying this endpoint
     effective_live = max(1, real_count)
 
     return {
         "live_viewers": effective_live,
         "total_views": tracker.total_views,
+        "unique_views": tracker.unique_views,
         "active_sockets": len(tracker.active_sockets),
-        "status": "online"
+        "status": "online",
     }
 
 

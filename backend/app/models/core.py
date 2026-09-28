@@ -3,7 +3,7 @@ DocuFlow AI — Core Database Models
 """
 from datetime import datetime, timezone
 from enum import Enum
-from sqlalchemy import Column, String, Integer, Float, Boolean, DateTime, Text, ForeignKey
+from sqlalchemy import Column, String, Integer, Float, Boolean, DateTime, Text, ForeignKey, Index
 from app.database import Base
 
 
@@ -69,6 +69,9 @@ class User(Base):
 
 class Session(Base):
     __tablename__ = "sessions"
+    __table_args__ = (
+        Index("ix_sessions_user_expires", "user_id", "expires_at"),
+    )
 
     id = Column(String(36), primary_key=True, index=True)
     user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
@@ -81,6 +84,9 @@ class Session(Base):
 
 class File(Base):
     __tablename__ = "files"
+    __table_args__ = (
+        Index("ix_files_user_created", "user_id", "created_at"),
+    )
 
     id = Column(String(36), primary_key=True, index=True)
     user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
@@ -100,6 +106,9 @@ class File(Base):
 
 class Job(Base):
     __tablename__ = "jobs"
+    __table_args__ = (
+        Index("ix_jobs_user_status", "user_id", "status"),
+    )
 
     id = Column(String(36), primary_key=True, index=True)
     user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
@@ -159,6 +168,9 @@ class InvoiceResult(Base):
 
 class ToolUsage(Base):
     __tablename__ = "tool_usages"
+    __table_args__ = (
+        Index("ix_tool_usages_type_created", "tool_type", "created_at"),
+    )
 
     id = Column(String(36), primary_key=True, index=True)
     user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
@@ -169,6 +181,9 @@ class ToolUsage(Base):
 
 class AuditLog(Base):
     __tablename__ = "audit_logs"
+    __table_args__ = (
+        Index("ix_audit_logs_created", "created_at"),
+    )
 
     id = Column(String(36), primary_key=True, index=True)
     user_id = Column(String(36), nullable=True, index=True)
@@ -239,5 +254,46 @@ class WebhookEndpoint(Base):
     secret = Column(String(64), nullable=False)  # Secret for HMAC-SHA256 signature
     events = Column(String(255), default="job.completed,job.failed")
     is_active = Column(Boolean, default=True)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
+
+
+class ToolRating(Base):
+    __tablename__ = "tool_ratings"
+
+    id = Column(String(36), primary_key=True, index=True)
+    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True)  # nullable for guests
+    tool_type = Column(String(100), nullable=False, index=True)   # e.g. "pdf_compress"
+    category = Column(String(50), nullable=True)                  # e.g. "pdf"
+    stars = Column(Integer, nullable=False)                       # 1-5
+    comment = Column(Text, nullable=True)
+    session_id = Column(String(36), nullable=True, index=True)    # guest session tracking
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
+
+
+class SupportTicket(Base):
+    __tablename__ = "support_tickets"
+    __table_args__ = (
+        Index("ix_support_tickets_status_created", "status", "created_at"),
+    )
+
+    id = Column(String(36), primary_key=True, index=True)
+    user_id = Column(String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+    user_email = Column(String(255), nullable=False)
+    user_name = Column(String(255), nullable=True)
+    subject = Column(String(255), nullable=False)
+    message = Column(Text, nullable=False)
+    status = Column(String(50), default="open", nullable=False, index=True)  # open, in_progress, resolved, closed
+    priority = Column(String(50), default="medium", nullable=False)          # low, medium, high, urgent
+    admin_notes = Column(Text, nullable=True)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
+    updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
+
+
+class IPBan(Base):
+    __tablename__ = "ip_bans"
+
+    ip_address = Column(String(50), primary_key=True, index=True)
+    reason = Column(String(255), nullable=True)
+    banned_by = Column(String(100), nullable=True)
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
 

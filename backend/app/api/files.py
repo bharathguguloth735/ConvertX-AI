@@ -16,10 +16,85 @@ from app.database import get_db
 from app.models import File as FileModel, FileStatus, ToolCategory, User
 from app.security.dependencies import get_current_user, get_current_user_or_guest
 from app.security.file_validation import detect_mime_type, sanitize_filename, get_file_hash
+from pydantic import BaseModel
 from app.services.storage.storage_service import storage, generate_storage_path
 from app.config import settings
 
 router = APIRouter(prefix="/api/files", tags=["Files"])
+
+
+class PresignUploadRequest(BaseModel):
+    filename: str
+    category: Optional[str] = "document"
+    mime_type: Optional[str] = "application/octet-stream"
+    file_size: Optional[int] = 0
+
+
+@router.post("/presign-upload")
+async def presign_upload_endpoint(
+    data: PresignUploadRequest,
+    current_user: User = Depends(get_current_user_or_guest),
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Generate a direct presigned upload URL for large files (>50MB).
+    Bypasses API server proxy memory overhead.
+    """
+    safe_name = sanitize_filename(data.filename or "upload.bin")
+    storage_path = generate_storage_path(current_user.id, safe_name, data.category or "uploads")
+    mime = data.mime_type or "application/octet-stream"
+
+    presign_info = storage.generate_presigned_upload_url(storage_path, content_type=mime, expires_in=3600)
+
+    file_id = str(uuid.uuid4())
+    db_file = FileModel(
+        id=file_id,
+        user_id=current_user.id,
+        original_filename=safe_name,
+        stored_filename=os.path.basename(storage_path),
+        storage_path=storage_path,
+        mime_type=mime,
+        file_size=data.file_size or 0,
+        file_extension=Path(safe_name).suffix.lower(),
+        status=FileStatus.PENDING,
+        category=ToolCategory(data.category) if data.category in [c.value for c in ToolCategory] else ToolCategory.DOCUMENT,
+    )
+    db.add(db_file)
+    await db.flush()
+
+    return {
+        "file_id": file_id,
+        "upload_url": presign_info["upload_url"],
+        "storage_path": storage_path,
+        "method": presign_info.get("method", "PUT"),
+        "headers": presign_info.get("headers", {}),
+        "expires_in": presign_info.get("expires_in", 3600),
+    }
+
+
+@router.post("/upload/direct")
+async def upload_direct_local(
+    path: str = Query(...),
+    token: str = Query(...),
+    file: UploadFile = File(...),
+    db: AsyncSession = Depends(get_db),
+):
+    """Direct upload receiver for local storage provider fallback."""
+    from app.services.storage.storage_service import verify_signed_download_token
+    if not verify_signed_download_token(path, token):
+        raise HTTPException(403, "Invalid or expired upload token")
+
+    content = await file.read()
+    await storage.upload(content, path, file.content_type or "application/octet-stream")
+
+    result = await db.execute(select(FileModel).where(FileModel.storage_path == path))
+    f = result.scalar_one_or_none()
+    if f:
+        f.status = FileStatus.COMPLETED
+        f.file_size = len(content)
+        await db.commit()
+
+    return {"status": "uploaded", "storage_path": path, "size": len(content)}
 
 
 @router.post("/upload")
@@ -170,6 +245,7 @@ async def get_file(
 async def download_file(
     file_id: str,
     filename: Optional[str] = None,
+    token: Optional[str] = Query(None),
     current_user: User = Depends(get_current_user_or_guest),
     db: AsyncSession = Depends(get_db),
 ):
@@ -193,7 +269,18 @@ async def download_file(
 
     if not f:
         raise HTTPException(status_code=404, detail="File not found")
-    if f.user_id != current_user.id and f.user_id != "guest_user_id" and current_user.id != "guest_user_id":
+
+    has_access = (
+        f.user_id == current_user.id
+        or f.user_id == "guest_user_id"
+        or current_user.id == "guest_user_id"
+    )
+    if not has_access and token:
+        from app.services.storage.storage_service import verify_signed_download_token
+        if verify_signed_download_token(file_id, token) or verify_signed_download_token(f.storage_path, token):
+            has_access = True
+
+    if not has_access:
         raise HTTPException(status_code=403, detail="Access denied")
 
     file_bytes = await storage.download(f.storage_path)
@@ -201,20 +288,55 @@ async def download_file(
     # Determine accurate download filename
     import re
     from urllib.parse import unquote
+
+    # Map MIME types to canonical extensions
+    MIME_EXT_MAP = {
+        "application/zip": ".zip",
+        "application/x-zip-compressed": ".zip",
+        "application/pdf": ".pdf",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ".docx",
+        "image/jpeg": ".jpg",
+        "image/png": ".png",
+        "image/webp": ".webp",
+        "image/gif": ".gif",
+        "text/plain": ".txt",
+        "audio/mpeg": ".mp3",
+        "audio/wav": ".wav",
+        "video/mp4": ".mp4",
+        "video/webm": ".webm",
+    }
+
     raw_name = unquote(filename) if filename else (f.original_filename or f.stored_filename or "download")
-    dl_name = raw_name
-    if f.file_extension and not dl_name.lower().endswith(f.file_extension.lower()):
-        dl_name = f"{dl_name}{f.file_extension}"
+    dl_name = raw_name.strip()
+
+    # Determine canonical extension
+    canonical_ext = None
+    if f.file_extension:
+        ext = f.file_extension.strip()
+        canonical_ext = ext if ext.startswith('.') else f'.{ext}'
+    elif f.mime_type and f.mime_type.lower() in MIME_EXT_MAP:
+        canonical_ext = MIME_EXT_MAP[f.mime_type.lower()]
+    elif f.stored_filename and '.' in f.stored_filename:
+        canonical_ext = Path(f.stored_filename).suffix.lower()
+
+    # Ensure dl_name ends with canonical extension if present
+    if canonical_ext and not dl_name.lower().endswith(canonical_ext.lower()):
+        # Strip trailing partial or incorrect extension if it exists
+        dl_name = f"{dl_name}{canonical_ext}"
 
     # RFC 6266 & RFC 5987 standard compliance:
-    # safe_ascii_name is ASCII fallback without quotes, commas, semicolons or slashes
     safe_ascii_name = re.sub(r'[\r\n",;/\\]', '_', dl_name).encode('ascii', 'ignore').decode('ascii').strip()
     if not safe_ascii_name:
-        safe_ascii_name = f"download{f.file_extension or ''}"
+        safe_ascii_name = f"download{canonical_ext or ''}"
     encoded_name = quote(dl_name, safe='')
 
+    if dl_name.isascii():
+        content_disp = f'attachment; filename="{safe_ascii_name}"'
+    else:
+        content_disp = f'attachment; filename="{safe_ascii_name}"; filename*=utf-8\'\'{encoded_name}'
+
     headers = {
-        "Content-Disposition": f'attachment; filename="{safe_ascii_name}"; filename*=UTF-8\'\'{encoded_name}',
+        "Content-Disposition": content_disp,
         "Content-Length": str(len(file_bytes)),
         "Access-Control-Expose-Headers": "Content-Disposition, Content-Length",
         "Cache-Control": "no-cache, no-store, must-revalidate",

@@ -5,17 +5,27 @@ Central service to manage providers, temporary media caching, and cleanup.
 import os
 import glob
 import logging
+import hashlib
+import json
+import uuid
+import time
+import asyncio
 from datetime import datetime, timezone, timedelta
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple, Any
 from app.config import settings
 from app.services.social.provider_base import SocialMediaProvider, SocialMediaMetadata, MediaOption
 from app.services.social.instagram_provider import InstagramProvider
 from app.services.social.generic_video_provider import GenericVideoProvider
+from app.security.rate_limiter import _get_redis_client
 
 logger = logging.getLogger("docuflow.social.service")
 
 # Directory for storing temporary social downloads before cleanup
 TEMP_SOCIAL_DIR = os.path.join(settings.storage_local_path, "social_temp")
+
+# In-memory synchronization & caching fallbacks when Redis is not available
+_LOCAL_MEDIA_LOCKS: Dict[str, asyncio.Lock] = {}
+_LOCAL_MEDIA_CACHE: Dict[str, Tuple[float, bytes, str, str]] = {}
 
 
 class SocialMediaService:
@@ -78,13 +88,107 @@ class SocialMediaService:
     async def download_media(self, url: str, option_id: str, platform_hint: Optional[str] = None) -> Tuple[bytes, str, str]:
         """
         Download user-selected option of permitted public media.
+        Uses distributed Redis locking to prevent duplicate parallel downloads
+        of viral media content, with deduplication caching and local fallback.
         Returns (content_bytes, filename, mime_type).
         """
         provider = self.get_provider_for_url(url, platform_hint)
         if not provider:
             raise ValueError("This URL is not supported.")
 
-        return await provider.download_permitted_media(url, option_id)
+        url_hash = hashlib.sha256(f"{url.strip().lower()}:{option_id}".encode()).hexdigest()
+        lock_key = f"lock:media_download:{url_hash}"
+        cache_meta_key = f"cache:media_meta:{url_hash}"
+
+        client = _get_redis_client()
+
+        # 1. Check Redis cache first
+        if client:
+            try:
+                cached_json = await client.get(cache_meta_key)
+                if cached_json:
+                    meta = json.loads(cached_json)
+                    file_path = meta.get("file_path")
+                    if file_path and os.path.isfile(file_path):
+                        with open(file_path, "rb") as f:
+                            return f.read(), meta["filename"], meta["mime_type"]
+            except Exception as e:
+                logger.warning(f"Redis cache check encountered error: {e}")
+
+        # Check in-memory cache
+        now = time.time()
+        if url_hash in _LOCAL_MEDIA_CACHE:
+            exp, c_bytes, c_filename, c_mime = _LOCAL_MEDIA_CACHE[url_hash]
+            if exp > now:
+                return c_bytes, c_filename, c_mime
+            else:
+                _LOCAL_MEDIA_CACHE.pop(url_hash, None)
+
+        # 2. Redis Distributed Locking
+        if client:
+            lock_token = str(uuid.uuid4())
+            acquired = False
+            try:
+                acquired = await client.set(lock_key, lock_token, nx=True, ex=60)
+            except Exception as e:
+                logger.warning(f"Redis lock acquisition error: {e}")
+                client = None
+
+            if client and not acquired:
+                # Another concurrent request is actively downloading this media; poll cache
+                for _ in range(30):
+                    await asyncio.sleep(0.5)
+                    try:
+                        cached_json = await client.get(cache_meta_key)
+                        if cached_json:
+                            meta = json.loads(cached_json)
+                            file_path = meta.get("file_path")
+                            if file_path and os.path.isfile(file_path):
+                                with open(file_path, "rb") as f:
+                                    return f.read(), meta["filename"], meta["mime_type"]
+                        # If lock has been released without populating cache, break to retry
+                        is_locked = await client.get(lock_key)
+                        if not is_locked:
+                            break
+                    except Exception:
+                        break
+
+            if client:
+                try:
+                    content, filename, mime_type = await provider.download_permitted_media(url, option_id)
+                    file_path = self.save_temp_file(content, filename)
+                    # Cache metadata for 10 minutes
+                    try:
+                        meta_dict = {"file_path": file_path, "filename": filename, "mime_type": mime_type}
+                        await client.set(cache_meta_key, json.dumps(meta_dict), ex=600)
+                    except Exception as ce:
+                        logger.warning(f"Failed setting media cache in Redis: {ce}")
+                    _LOCAL_MEDIA_CACHE[url_hash] = (time.time() + 600, content, filename, mime_type)
+                    return content, filename, mime_type
+                finally:
+                    try:
+                        val = await client.get(lock_key)
+                        if val == lock_token:
+                            await client.delete(lock_key)
+                    except Exception as re:
+                        logger.warning(f"Error releasing Redis media lock: {re}")
+
+        # 3. In-memory locking fallback
+        if url_hash not in _LOCAL_MEDIA_LOCKS:
+            _LOCAL_MEDIA_LOCKS[url_hash] = asyncio.Lock()
+
+        async with _LOCAL_MEDIA_LOCKS[url_hash]:
+            # Double-check local cache inside lock
+            now = time.time()
+            if url_hash in _LOCAL_MEDIA_CACHE:
+                exp, c_bytes, c_filename, c_mime = _LOCAL_MEDIA_CACHE[url_hash]
+                if exp > now:
+                    return c_bytes, c_filename, c_mime
+
+            content, filename, mime_type = await provider.download_permitted_media(url, option_id)
+            self.save_temp_file(content, filename)
+            _LOCAL_MEDIA_CACHE[url_hash] = (time.time() + 600, content, filename, mime_type)
+            return content, filename, mime_type
 
     @staticmethod
     def save_temp_file(content: bytes, filename: str) -> str:

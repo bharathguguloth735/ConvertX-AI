@@ -1,0 +1,45 @@
+# Python bytecode
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.pyc
+
+# Virtual environments
+venv/
+.venv/
+env/
+.env/
+
+# SQLite dev databases (use PostgreSQL in containers)
+*.db
+*.sqlite
+*.sqlite3
+
+# Test artifacts
+.pytest_cache/
+.coverage
+htmlcov/
+*.log
+
+# IDE / Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS artifacts
+.DS_Store
+Thumbs.db
+
+# Temporary upload/storage directories (mounted as volumes)
+uploads/
+storage/
+
+# Scratch / debug files
+scratch_*
+inspect_doc.py
+verify_databases.py
+test.db
+test.pdf
+test_ci.db

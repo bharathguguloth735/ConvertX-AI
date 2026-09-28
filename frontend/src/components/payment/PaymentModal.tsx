@@ -1,10 +1,11 @@
 // DocuFlow AI — Real-Time Payment Gateway Modal
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   ShieldCheck, X, QrCode, CreditCard, Building2, Wallet,
   Loader2, ArrowRight, Lock, Sparkles,
-  Copy, Check, ExternalLink
+  Copy, Check, ExternalLink, GraduationCap
 } from 'lucide-react';
 import apiClient from '@/api/client';
 import { useAuthStore } from '@/store/authStore';
@@ -24,6 +25,7 @@ interface PaymentModalProps {
   onClose: () => void;
   plan: PaymentPlan;
   onPaymentSuccess: (transactionData: any) => void;
+  onOpenStudentModal?: () => void;
 }
 
 export const PaymentModal: React.FC<PaymentModalProps> = ({
@@ -31,6 +33,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
   onClose,
   plan,
   onPaymentSuccess,
+  onOpenStudentModal,
 }) => {
   const { user, setUser } = useAuthStore();
   const [activeTab, setActiveTab] = useState<'upi' | 'card' | 'netbanking' | 'wallet'>('upi');
@@ -60,7 +63,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
   const [processingStep, setProcessingStep] = useState<string>('');
 
   // Tax calculations
-  const totalAmount = plan.price;
+  const totalAmount = plan.id === 'student' ? 9 : plan.price;
   const subtotal = Number((totalAmount / 1.18).toFixed(2));
   const gstAmount = Number((totalAmount - subtotal).toFixed(2));
 
@@ -198,8 +201,13 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
     setTimeout(() => setCopiedUpi(false), 2000);
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-md">
+  return createPortal(
+    <div
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-[999] flex items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-md"
+    >
       <motion.div
         initial={{ opacity: 0, scale: 0.95, y: 15 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -274,6 +282,39 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                   <span className="font-black text-base text-white">₹{plan.price}</span>
                 </div>
                 <p className="text-[11px] text-slate-400">All {plan.name} features unlocked for 30 days</p>
+
+                {plan.id === 'student' && plan.price > 9 && (
+                  <div className="mt-2.5 pt-2.5 border-t border-amber-500/20 bg-amber-500/10 -mx-3 -mb-3 p-2.5 rounded-b-xl">
+                    <div className="flex items-start gap-2">
+                      <GraduationCap className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                      <div>
+                        <p className="text-[11px] font-bold text-amber-300">Special Student Condition</p>
+                        <p className="text-[10px] text-slate-300 leading-snug mt-0.5">
+                          Verified students pay just <strong className="text-emerald-400 font-bold">₹9 / month</strong> instead of ₹99!
+                        </p>
+                        {onOpenStudentModal && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onClose();
+                              onOpenStudentModal();
+                            }}
+                            className="mt-1 text-[11px] font-bold text-amber-300 hover:text-amber-200 underline inline-flex items-center gap-1"
+                          >
+                            Verify Student ID (Get for ₹9) →
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {plan.id === 'student' && plan.price <= 9 && (
+                  <div className="mt-2.5 pt-2 border-t border-emerald-500/20 text-[11px] text-emerald-300 flex items-center gap-1.5 font-medium">
+                    <Sparkles className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                    <span>✓ Verified Student Discount Applied: ₹9/mo (₹90 Saved)</span>
+                  </div>
+                )}
               </div>
 
               {/* Price Breakdown */}
@@ -591,6 +632,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
           </div>
         </div>
       </motion.div>
-    </div>
+    </div>,
+    document.body
   );
 };

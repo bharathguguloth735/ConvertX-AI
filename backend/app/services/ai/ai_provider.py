@@ -8,11 +8,16 @@ import json
 import math
 import re
 import time
+import logging
 from abc import ABC, abstractmethod
 from typing import Optional, List, Dict, Any, AsyncGenerator
+from pydantic import BaseModel, Field
 import httpx
+import html
 
 from app.config import settings
+
+logger = logging.getLogger("docuflow.ai.provider")
 
 
 def compute_dense_embedding(text: str, dim: int = 256) -> List[float]:
@@ -67,11 +72,11 @@ class AIProvider(ABC):
         """Generate text from a prompt."""
 
     @abstractmethod
-    async def summarize(self, text: str, style: str = "detailed") -> str:
+    async def summarize(self, text: str, style: str = "detailed", model: Optional[str] = None) -> str:
         """Summarize text in given style: short | detailed | bullets | key_points."""
 
     @abstractmethod
-    async def summarize_stream(self, text: str, style: str = "detailed") -> AsyncGenerator[str, None]:
+    async def summarize_stream(self, text: str, style: str = "detailed", model: Optional[str] = None) -> AsyncGenerator[str, None]:
         """Stream summary tokens."""
 
     @abstractmethod
@@ -87,16 +92,101 @@ class AIProvider(ABC):
         """Generate embedding vector for text."""
 
     @abstractmethod
-    async def answer_question(self, question: str, context_chunks: List[str]) -> str:
+    async def answer_question(self, question: str, context_chunks: List[str], model: Optional[str] = None) -> str:
         """Answer a question given context chunks (RAG)."""
 
     @abstractmethod
-    async def answer_question_stream(self, question: str, context_chunks: List[str]) -> AsyncGenerator[str, None]:
+    async def answer_question_stream(self, question: str, context_chunks: List[str], model: Optional[str] = None) -> AsyncGenerator[str, None]:
         """Stream answer tokens given context chunks (RAG)."""
 
     @abstractmethod
     async def translate(self, text: str, target_language: str, source_language: str = "auto") -> str:
         """Translate text to target language."""
+
+
+LANGUAGE_CODES = {
+    "hindi": "hi",
+    "spanish": "es",
+    "french": "fr",
+    "german": "de",
+    "japanese": "ja",
+    "chinese": "zh",
+    "arabic": "ar",
+    "telugu": "te",
+    "tamil": "ta",
+    "kannada": "kn",
+    "malayalam": "ml",
+    "portuguese": "pt",
+    "russian": "ru",
+    "italian": "it",
+    "english": "en",
+}
+
+
+async def fallback_translate(text: str, target_language: str, source_language: str = "auto") -> Optional[str]:
+    """Free reliable translation fallback using MyMemory API with matches & unescaping."""
+    if not text or not text.strip():
+        return ""
+    try:
+        tl = LANGUAGE_CODES.get(target_language.lower(), target_language.lower()[:2])
+        sl = LANGUAGE_CODES.get(source_language.lower(), "auto" if source_language.lower() == "auto" else source_language.lower()[:2])
+
+        if sl == "auto":
+            # Heuristic detection for common romance / European words
+            low = text.lower()
+            if any(w in low for w in ["bonjour", "merci", "salut", "comment", "oui", "vous", "je suis", "s'il vous plaît"]):
+                sl = "fr"
+            elif any(w in low for w in ["hola", "gracias", "buenos", "cómo", "como", "amigo", "por favor"]):
+                sl = "es"
+            elif any(w in low for w in ["hallo", "danke", "guten", "bitte", "wie"]):
+                sl = "de"
+            elif any(w in low for w in ["ciao", "grazie", "buongiorno"]):
+                sl = "it"
+            else:
+                sl = "en" if tl != "en" else "es"
+
+        langpair = f"{sl}|{tl}"
+
+        max_chunk = 450
+        chunks = [text[i:i + max_chunk] for i in range(0, min(len(text), 4000), max_chunk)]
+        translated_parts = []
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            for chunk in chunks:
+                try:
+                    resp = await client.get(
+                        "https://api.mymemory.translated.net/get",
+                        params={"q": chunk, "langpair": langpair}
+                    )
+                    if resp.status_code == 200:
+                        data = resp.json()
+                        chunk_res = (data.get("responseData", {}) or {}).get("translatedText")
+                        valid_candidate = None
+                        if chunk_res and not chunk_res.startswith("MYMEMORY WARNING") and chunk_res.strip().lower() != chunk.strip().lower():
+                            valid_candidate = chunk_res
+                        
+                        # Inspect matches array if responseData text was empty, warning, or unchanged
+                        if not valid_candidate:
+                            for m in data.get("matches", []):
+                                t = (m.get("translation") or "").strip()
+                                if t and not t.startswith("MYMEMORY WARNING") and t.lower() != chunk.strip().lower():
+                                    valid_candidate = t
+                                    break
+
+                        if valid_candidate:
+                            translated_parts.append(html.unescape(valid_candidate))
+                        else:
+                            fallback_part = chunk_res if chunk_res and not chunk_res.startswith("MYMEMORY WARNING") else chunk
+                            translated_parts.append(html.unescape(fallback_part))
+                    else:
+                        translated_parts.append(chunk)
+                except Exception:
+                    translated_parts.append(chunk)
+
+        if translated_parts:
+            return " ".join(translated_parts).strip()
+    except Exception as err:
+        logger.warning(f"Fallback translation failed: {err}")
+    return None
 
 
 class MockAIProvider(AIProvider):
@@ -107,7 +197,7 @@ class MockAIProvider(AIProvider):
         preview = lines[0] if lines else "Document prompt"
         return f"Analysis based on document content:\n\n{preview[:300]}"
 
-    async def summarize(self, text: str, style: str = "detailed") -> str:
+    async def summarize(self, text: str, style: str = "detailed", model: Optional[str] = None) -> str:
         if not text or not text.strip():
             return "No document text available to summarize."
 
@@ -149,14 +239,15 @@ class MockAIProvider(AIProvider):
         else:  # detailed
             intro = top_sentences[0] if top_sentences else "Document overview."
             middle = " ".join(top_sentences[1:4]) if len(top_sentences) > 1 else (top_sentences[0] if top_sentences else "")
-            return (
+            res = (
                 f"### Executive Summary\n\n{intro}\n\n"
                 f"### Core Findings & Details\n\n{middle}\n\n"
                 f"**Document Stats:** {word_count} total words • ~{estimated_reading_time} min reading time."
             )
+            return res if not model else f"[Mocking Model: {model}]\n\n{res}"
 
-    async def summarize_stream(self, text: str, style: str = "detailed") -> AsyncGenerator[str, None]:
-        full_summary = await self.summarize(text, style)
+    async def summarize_stream(self, text: str, style: str = "detailed", model: Optional[str] = None) -> AsyncGenerator[str, None]:
+        full_summary = await self.summarize(text, style, model=model)
         words = full_summary.split(" ")
         for i, word in enumerate(words):
             token = word + (" " if i < len(words) - 1 else "")
@@ -166,20 +257,106 @@ class MockAIProvider(AIProvider):
 
     async def classify(self, text: str) -> Dict[str, Any]:
         low = text.lower()
-        if "invoice" in low or "bill to" in low or "gstin" in low or "total amount" in low:
+        keywords_found = []
+
+        if any(w in low for w in ["invoice", "bill to", "tax invoice", "gstin", "total amount", "due date", "balance due", "vat no"]):
             doc_type = "Invoice"
-        elif "resume" in low or "curriculum vitae" in low or "experience" in low and "education" in low:
-            doc_type = "Resume"
-        elif "contract" in low or "agreement" in low or "terms and conditions" in low:
-            doc_type = "Contract"
-        elif "receipt" in low or "payment received" in low:
-            doc_type = "Receipt"
+            category = "Financial & Billing"
+            confidence = 0.96
+            summary = "Commercial billing document specifying items, services, taxes, and payment totals."
+            suggested_tool = {"name": "Invoice AI", "route": "/tools/ai/invoice", "action": "Extract Line Items"}
+            keywords_found = [w for w in ["invoice", "bill to", "gstin", "total amount", "tax invoice"] if w in low]
+        elif any(w in low for w in ["resume", "curriculum vitae", "cv", "experience", "education", "skills", "employment history", "b.tech", "b.sc"]):
+            doc_type = "Resume / CV"
+            category = "HR & Careers"
+            confidence = 0.95
+            summary = "Professional profile outlining candidate education, work experience, competencies, and achievements."
+            suggested_tool = {"name": "Resume AI", "route": "/tools/ai/resume", "action": "Analyze Candidate"}
+            keywords_found = [w for w in ["resume", "experience", "education", "skills", "curriculum vitae"] if w in low]
+        elif any(w in low for w in ["receipt", "payment received", "transaction id", "cashier", "subtotal", "order id"]):
+            doc_type = "Payment Receipt"
+            category = "Financial & Billing"
+            confidence = 0.93
+            summary = "Proof of completed purchase transaction recording paid amount and register details."
+            suggested_tool = {"name": "Invoice AI", "route": "/tools/ai/invoice", "action": "Extract Receipt"}
+            keywords_found = [w for w in ["receipt", "payment received", "subtotal", "cashier"] if w in low]
+        elif any(w in low for w in ["agreement", "contract", "parties hereto", "jurisdiction", "hereby agreed", "terms and conditions", "non-disclosure", "nda"]):
+            doc_type = "Legal Contract"
+            category = "Legal & Compliance"
+            confidence = 0.94
+            summary = "Legally binding agreement detailing covenants, liabilities, terms, and obligations between parties."
+            suggested_tool = {"name": "AI Document Analyser", "route": "/tools/ai/analyzer", "action": "Review Clauses"}
+            keywords_found = [w for w in ["agreement", "contract", "jurisdiction", "terms and conditions"] if w in low]
+        elif any(w in low for w in ["statement of account", "bank statement", "opening balance", "closing balance", "deposit", "withdrawal", "account number"]):
+            doc_type = "Bank Statement"
+            category = "Banking & Finance"
+            confidence = 0.92
+            summary = "Financial summary reflecting cash flows, account debits, credits, and ledger balances."
+            suggested_tool = {"name": "AI Document Analyser", "route": "/tools/ai/analyzer", "action": "Audit Statement"}
+            keywords_found = [w for w in ["bank statement", "balance", "deposit", "withdrawal"] if w in low]
+        elif any(w in low for w in ["tax return", "form 16", "w-2", "1099", "internal revenue", "taxable income", "assessment year", "pan card"]):
+            doc_type = "Tax Document"
+            category = "Tax & Government"
+            confidence = 0.91
+            summary = "Official fiscal declaration recording earnings, withholdings, tax deductions, and statutory filing."
+            suggested_tool = {"name": "AI Summarizer", "route": "/tools/ai/summarize", "action": "Summarize Tax Data"}
+            keywords_found = [w for w in ["tax", "w-2", "1099", "form 16", "taxable income"] if w in low]
+        elif any(w in low for w in ["abstract", "introduction", "methodology", "doi:", "references", "peer review", "journal of", "arxiv"]):
+            doc_type = "Academic Paper"
+            category = "Academic & Research"
+            confidence = 0.92
+            summary = "Scholarly publication presenting original hypotheses, research methodology, data, and literature citations."
+            suggested_tool = {"name": "AI Summarizer", "route": "/tools/ai/summarize", "action": "Executive Summary"}
+            keywords_found = [w for w in ["abstract", "methodology", "references", "introduction"] if w in low]
+        elif any(w in low for w in ["patient", "diagnosis", "prescription", "physician", "medical history", "clinical notes", "hospital discharge"]):
+            doc_type = "Medical Record"
+            category = "Healthcare & Clinical"
+            confidence = 0.90
+            summary = "Clinical health record detailing patient diagnosis, medical vitals, prescribed treatments, and notes."
+            suggested_tool = {"name": "AI Document Analyser", "route": "/tools/ai/analyzer", "action": "Analyze Record"}
+            keywords_found = [w for w in ["patient", "diagnosis", "prescription", "physician"] if w in low]
+        elif any(w in low for w in ["passport", "driving licence", "driver license", "identity card", "date of birth", "nationality"]):
+            doc_type = "Identity Document"
+            category = "Identity & Official"
+            confidence = 0.91
+            summary = "Official identification credential certifying person identity, registration, and civic details."
+            suggested_tool = {"name": "AI Document Analyser", "route": "/tools/ai/analyzer", "action": "Verify ID"}
+            keywords_found = [w for w in ["passport", "driving licence", "date of birth", "nationality"] if w in low]
         else:
-            doc_type = "Report"
+            doc_type = "Business Report"
+            category = "General & Operations"
+            confidence = 0.88
+            summary = "General informational report or documentation detailing project status, operations, or administrative data."
+            suggested_tool = {"name": "AI Summarizer", "route": "/tools/ai/summarize", "action": "Summarize Document"}
+            keywords_found = [w for w in ["report", "overview", "status", "data"] if w in low]
+
+        # Determine language heuristics
+        detected_lang = "English"
+        if any(w in low for w in ["hola", "gracias", "factura", "fecha", "total"]):
+            detected_lang = "Spanish"
+        elif any(w in low for w in ["bonjour", "merci", "facture", "societe"]):
+            detected_lang = "French"
+        elif any(w in low for w in ["hallo", "danke", "rechnung", "datum"]):
+            detected_lang = "German"
+
+        word_count = len(text.split())
+
         return {
             "document_type": doc_type,
-            "confidence": 0.88,
-            "extracted_info": {"language": "English", "length": len(text)},
+            "category": category,
+            "confidence": confidence,
+            "summary": summary,
+            "detected_language": detected_lang,
+            "keywords": keywords_found if keywords_found else ["document", "text"],
+            "word_count": word_count,
+            "character_count": len(text),
+            "suggested_tool": suggested_tool,
+            "extracted_info": {
+                "language": detected_lang,
+                "length": len(text),
+                "word_count": word_count,
+                "category": category,
+            },
         }
 
     async def extract(self, text: str, extraction_type: str, schema: dict) -> dict:
@@ -210,7 +387,7 @@ class MockAIProvider(AIProvider):
     async def embed(self, text: str) -> List[float]:
         return compute_dense_embedding(text, dim=256)
 
-    async def answer_question(self, question: str, context_chunks: List[str]) -> str:
+    async def answer_question(self, question: str, context_chunks: List[str], model: Optional[str] = None) -> str:
         if not context_chunks:
             return "I could not find this information in the uploaded document."
 
@@ -282,13 +459,13 @@ class MockAIProvider(AIProvider):
 
         if matched_sentences:
             evidence = " ".join(matched_sentences[:3])
-            return evidence
+            return evidence if not model else f"[Mocking Model: {model}] {evidence}"
         else:
             excerpt = " ".join(sentences[:2]) if sentences else best_chunk[:250]
-            return excerpt
+            return excerpt if not model else f"[Mocking Model: {model}] {excerpt}"
 
-    async def answer_question_stream(self, question: str, context_chunks: List[str]) -> AsyncGenerator[str, None]:
-        full_answer = await self.answer_question(question, context_chunks)
+    async def answer_question_stream(self, question: str, context_chunks: List[str], model: Optional[str] = None) -> AsyncGenerator[str, None]:
+        full_answer = await self.answer_question(question, context_chunks, model=model)
         words = full_answer.split(" ")
         for i, word in enumerate(words):
             token = word + (" " if i < len(words) - 1 else "")
@@ -297,27 +474,79 @@ class MockAIProvider(AIProvider):
                 await asyncio.sleep(0.01)
 
     async def translate(self, text: str, target_language: str, source_language: str = "auto") -> str:
+        fallback = await fallback_translate(text, target_language, source_language)
+        if fallback and fallback.strip():
+            return fallback.strip()
         return f"[{target_language.upper()} Translation]:\n\n{text[:500]}"
 
 
+class DocumentClassification(BaseModel):
+    document_type: str = Field(..., description="Invoice|Resume / CV|Legal Contract|Payment Receipt|Bank Statement|Academic Paper|Medical Record|Image / Screenshot|Business Report|Other")
+    category: str = Field("General & Operations", description="Category for classification")
+    confidence: float = Field(0.95, ge=0.0, le=1.0)
+    summary: str = Field("", description="Concise summary of document")
+    detected_language: str = Field("English", description="Detected document language")
+    keywords: List[str] = Field(default_factory=list, description="Keywords identified")
+    word_count: Optional[int] = None
+    character_count: Optional[int] = None
+    suggested_tool: Optional[Dict[str, Any]] = None
+    extracted_info: Dict[str, Any] = Field(default_factory=dict)
+
+
 class OpenAIProvider(AIProvider):
-    """OpenAI GPT provider."""
+    """OpenAI / Groq provider with resilient multi-model fallback and decompression fix."""
 
     def __init__(self):
         try:
+            import httpx
             from openai import AsyncOpenAI
-            self.client = AsyncOpenAI(api_key=settings.ai_api_key, base_url=settings.ai_base_url or None)
-            self.model = settings.ai_model or "gpt-4o-mini"
+            self.http_client = httpx.AsyncClient(
+                headers={"Accept-Encoding": "gzip, deflate"},
+                timeout=httpx.Timeout(45.0, connect=15.0),
+            )
+            self.client = AsyncOpenAI(
+                api_key=settings.ai_api_key,
+                base_url=settings.ai_base_url or None,
+                http_client=self.http_client,
+            )
+            self.model = settings.ai_model or "qwen/qwen3.8-27b"
         except ImportError:
             raise ImportError("openai package is required for OpenAIProvider")
 
     async def _chat(self, messages: list, **kwargs) -> str:
-        response = await self.client.chat.completions.create(
-            model=self.model,
-            messages=messages,
-            **kwargs
-        )
-        return response.choices[0].message.content or ""
+        requested_model = kwargs.pop("model", None)
+        all_models = [
+            requested_model,
+            self.model,
+            "qwen/qwen3.8-27b",
+            "openai/gpt-oss-120b",
+            "openai/gpt-oss-20b",
+            "groq/compound",
+            "groq/compound-mini",
+        ]
+        # Deduplicate while preserving order
+        candidate_models = []
+        for m in all_models:
+            if m and m not in candidate_models:
+                candidate_models.append(m)
+        last_error = None
+        for m in candidate_models:
+            try:
+                response = await self.client.chat.completions.create(
+                    model=m,
+                    messages=messages,
+                    **kwargs
+                )
+                content = response.choices[0].message.content or ""
+                if content:
+                    return content
+            except Exception as e:
+                last_error = e
+                logger.warning(f"Groq/OpenAI model {m} failed: {e}. Trying alternate model...")
+                continue
+        if last_error:
+            raise last_error
+        return ""
 
     async def generate(self, prompt: str, system: Optional[str] = None, **kwargs) -> str:
         messages = []
@@ -326,7 +555,7 @@ class OpenAIProvider(AIProvider):
         messages.append({"role": "user", "content": prompt})
         return await self._chat(messages, **kwargs)
 
-    async def summarize(self, text: str, style: str = "detailed") -> str:
+    async def summarize(self, text: str, style: str = "detailed", model: Optional[str] = None) -> str:
         style_prompts = {
             "short": "Provide a 2-3 sentence summary.",
             "detailed": "Provide a comprehensive summary.",
@@ -334,9 +563,16 @@ class OpenAIProvider(AIProvider):
             "key_points": "Extract the top 5 key points.",
         }
         system = f"You are a document analyst. {style_prompts.get(style, style_prompts['detailed'])}"
-        return await self.generate(f"Summarize this document:\n\n{text[:8000]}", system=system)
+        try:
+            return await self.generate(f"Summarize this document:\n\n{text[:8000]}", system=system, model=model)
+        except Exception as e:
+            if settings.is_production:
+                raise e
+            logger.warning(f"OpenAIProvider summarize failed, falling back to mock: {e}")
+            mock = MockAIProvider()
+            return await mock.summarize(text, style, model=model)
 
-    async def summarize_stream(self, text: str, style: str = "detailed") -> AsyncGenerator[str, None]:
+    async def summarize_stream(self, text: str, style: str = "detailed", model: Optional[str] = None) -> AsyncGenerator[str, None]:
         style_prompts = {
             "short": "Provide a 2-3 sentence summary.",
             "detailed": "Provide a comprehensive summary.",
@@ -347,7 +583,7 @@ class OpenAIProvider(AIProvider):
         prompt = f"Summarize this document:\n\n{text[:8000]}"
         try:
             stream = await self.client.chat.completions.create(
-                model=self.model,
+                model=model or self.model,
                 messages=[
                     {"role": "system", "content": system},
                     {"role": "user", "content": prompt}
@@ -358,19 +594,44 @@ class OpenAIProvider(AIProvider):
                 delta = chunk.choices[0].delta.content or ""
                 if delta:
                     yield delta
-        except Exception:
+        except Exception as e:
+            if settings.is_production:
+                raise e
             mock = MockAIProvider()
-            async for token in mock.summarize_stream(text, style):
+            async for token in mock.summarize_stream(text, style, model=model):
                 yield token
 
     async def classify(self, text: str) -> Dict[str, Any]:
-        system = """Classify the document. Return JSON: {
-            "document_type": "Invoice|Resume|Contract|Receipt|Report|Academic|Form|Other",
-            "confidence": 0.0-1.0,
-            "extracted_info": {}
-        }"""
-        result = await self.generate(text[:3000], system=system)
+        system = """You are an expert document classifier and analyzer.
+Analyze the document text or file metadata and return pure JSON with these exact fields:
+{
+  "document_type": "Invoice | Resume / CV | Legal Contract | Payment Receipt | Bank Statement | Academic Paper | Medical Record | Image / Screenshot | Business Report | Other",
+  "category": "Financial and Billing | HR and Careers | Legal and Compliance | Media and Graphics | Academic and Research | Healthcare | General and Operations",
+  "confidence": 0.95,
+  "summary": "Concise 1-2 sentence description explaining what the document or file is and its primary purpose.",
+  "detected_language": "English",
+  "keywords": ["keyword1", "keyword2", "keyword3"],
+  "suggested_tool": {
+     "name": "Tool Name",
+     "route": "/tools/ai/summarize",
+     "action": "Action Label"
+  }
+}
+ALLOWED SUGGESTED TOOL ROUTES:
+- Invoices / Bills / Receipts -> route: "/tools/ai/invoice", name: "Invoice AI", action: "Extract Line Items"
+- Resumes / CVs -> route: "/tools/ai/resume", name: "Resume AI", action: "Analyze Candidate"
+- Legal Contracts / Complex Documents -> route: "/tools/ai/analyzer", name: "AI Document Analyser", action: "Analyze Clauses"
+- Audio / Transcripts -> route: "/tools/transcribe", name: "Audio Transcriber", action: "Transcribe Audio"
+- Foreign Language Documents -> route: "/tools/ai/translate", name: "AI Translator", action: "Translate Document"
+- Scanned Images / Screenshots / OCR -> route: "/tools/ocr", name: "OCR Tool", action: "Extract Text"
+- General Documents / Reports / Articles -> route: "/tools/ai/summarize", name: "AI Summarizer", action: "Summarize Document"
+Return ONLY valid JSON without markdown formatting."""
+
+        word_count = len(text.split())
+        char_count = len(text)
+
         try:
+            result = await self.generate(text[:3000], system=system)
             cleaned = result.strip()
             if cleaned.startswith("```json"):
                 cleaned = cleaned[7:]
@@ -378,9 +639,42 @@ class OpenAIProvider(AIProvider):
                 cleaned = cleaned[3:]
             if cleaned.endswith("```"):
                 cleaned = cleaned[:-3]
-            return json.loads(cleaned.strip())
-        except Exception:
-            return {"document_type": "Other", "confidence": 0.5, "extracted_info": {}}
+            data = json.loads(cleaned.strip())
+
+            if not data.get("word_count"):
+                data["word_count"] = word_count
+            if not data.get("character_count"):
+                data["character_count"] = char_count
+            if not data.get("category"):
+                data["category"] = "General and Operations"
+            if not data.get("summary"):
+                data["summary"] = f"Document content ({word_count} words) classified as {data.get('document_type', 'Document')}."
+
+            # Sanitize and guarantee valid suggested_tool
+            s_tool = data.get("suggested_tool") or {}
+            raw_route = str(s_tool.get("route", "")).lower()
+            doc_context = f"{data.get('document_type', '')} {data.get('category', '')} {raw_route}".lower()
+
+            if any(k in doc_context for k in ["invoice", "receipt", "billing", "tax invoice"]):
+                data["suggested_tool"] = {"name": "Invoice AI", "route": "/tools/ai/invoice", "action": "Extract Line Items"}
+            elif any(k in doc_context for k in ["resume", "cv", "curriculum vitae", "candidate"]):
+                data["suggested_tool"] = {"name": "Resume AI", "route": "/tools/ai/resume", "action": "Analyze Candidate"}
+            elif any(k in doc_context for k in ["contract", "legal", "clause", "agreement", "bank statement", "analyzer", "analyser"]):
+                data["suggested_tool"] = {"name": "AI Document Analyser", "route": "/tools/ai/analyzer", "action": "Review Document"}
+            elif any(k in doc_context for k in ["transcri", "audio", "speech", "voice"]):
+                data["suggested_tool"] = {"name": "Audio Transcriber", "route": "/tools/transcribe", "action": "Transcribe Audio"}
+            elif any(k in doc_context for k in ["translat", "foreign", "french", "spanish", "german"]):
+                data["suggested_tool"] = {"name": "AI Translator", "route": "/tools/ai/translate", "action": "Translate Document"}
+            elif any(k in doc_context for k in ["ocr", "scanned", "image", "screenshot", "graphic", "photo"]):
+                data["suggested_tool"] = {"name": "OCR Tool", "route": "/tools/ocr", "action": "Extract Text"}
+            else:
+                data["suggested_tool"] = {"name": "AI Summarizer", "route": "/tools/ai/summarize", "action": "Summarize Document"}
+
+            return DocumentClassification(**data).model_dump()
+        except Exception as e:
+            logger.warning(f"OpenAIProvider classify failed: {e}. Falling back to MockAIProvider.")
+            mock = MockAIProvider()
+            return await mock.classify(text)
 
     async def extract(self, text: str, extraction_type: str, schema: dict) -> dict:
         system = f"Extract structured data as JSON matching this schema: {json.dumps(schema)}"
@@ -407,33 +701,41 @@ class OpenAIProvider(AIProvider):
         except Exception:
             return compute_dense_embedding(text, dim=256)
 
-    async def answer_question(self, question: str, context_chunks: List[str]) -> str:
+    async def answer_question(self, question: str, context_chunks: List[str], model: Optional[str] = None) -> str:
         if not context_chunks:
             return "I could not find this information in the uploaded document."
         try:
             context = "\n\n---\n\n".join(context_chunks[:5])
-            system = """You are an intelligent document analyst. Answer the question clearly and directly using the provided context.
-If specific details like Order ID, Customer Name, Total Amount, Delivery Address, or Items are present, state them concisely and accurately."""
+            system = """You are an elite document intelligence analyst. Provide a highly rigorous, accurate, and professional answer based strictly on the provided context.
+- Be concise but extremely thorough.
+- Do not hallucinate; if the answer is not in the context, explicitly state that.
+- Extract requested numerical values, dates, IDs, or named entities with pinpoint accuracy.
+- Structure your response using markdown (bullet points, bold text for key terms)."""
             prompt = f"Context:\n{context}\n\nQuestion: {question}"
-            res = await self.generate(prompt, system=system, max_tokens=1000)
+            res = await self.generate(prompt, system=system, max_tokens=1000, model=model)
             if res and not ("I could not find" in res and len(res) < 80):
                 return res
-        except Exception:
+        except Exception as e:
+            if settings.is_production:
+                raise e
             pass
         mock = MockAIProvider()
-        return await mock.answer_question(question, context_chunks)
+        return await mock.answer_question(question, context_chunks, model=model)
 
-    async def answer_question_stream(self, question: str, context_chunks: List[str]) -> AsyncGenerator[str, None]:
+    async def answer_question_stream(self, question: str, context_chunks: List[str], model: Optional[str] = None) -> AsyncGenerator[str, None]:
         if not context_chunks:
             yield "I could not find this information in the uploaded document."
             return
         try:
             context = "\n\n---\n\n".join(context_chunks[:5])
-            system = """You are an intelligent document analyst. Answer the question clearly and directly using the provided context.
-If specific details like Order ID, Customer Name, Total Amount, Delivery Address, or Items are present, state them concisely and accurately."""
+            system = """You are an elite document intelligence analyst. Provide a highly rigorous, accurate, and professional answer based strictly on the provided context.
+- Be concise but extremely thorough.
+- Do not hallucinate; if the answer is not in the context, explicitly state that.
+- Extract requested numerical values, dates, IDs, or named entities with pinpoint accuracy.
+- Structure your response using markdown (bullet points, bold text for key terms)."""
             prompt = f"Context:\n{context}\n\nQuestion: {question}"
             stream = await self.client.chat.completions.create(
-                model=self.model,
+                model=model or self.model,
                 messages=[
                     {"role": "system", "content": system},
                     {"role": "user", "content": prompt}
@@ -444,14 +746,49 @@ If specific details like Order ID, Customer Name, Total Amount, Delivery Address
                 delta = chunk.choices[0].delta.content or ""
                 if delta:
                     yield delta
-        except Exception:
+        except Exception as e:
+            if settings.is_production:
+                raise e
             mock = MockAIProvider()
-            async for token in mock.answer_question_stream(question, context_chunks):
+            async for token in mock.answer_question_stream(question, context_chunks, model=model):
                 yield token
 
     async def translate(self, text: str, target_language: str, source_language: str = "auto") -> str:
-        system = f"You are a professional translator. Translate the following text to {target_language}. Preserve formatting and structure."
-        return await self.generate(text[:8000], system=system)
+        src_note = (
+            f" from {source_language}"
+            if source_language and source_language.lower() != "auto"
+            else " by automatically detecting the input language"
+        )
+        system = (
+            f"You are a professional multilingual translator. Translate the provided text accurately{src_note} into natural, fluent {target_language}.\n"
+            "CRITICAL RULES:\n"
+            f"1. Output ONLY the direct translated text in {target_language}.\n"
+            "2. Do NOT add preamble, conversational remarks, pleasantries, explanations, or notes (such as '(French for...)' or '[Spanish]:').\n"
+            "3. Do NOT wrap the translation in quotes unless quotes are present in the original text.\n"
+            "4. Preserve all original formatting, paragraph structure, punctuation, and bullet points."
+        )
+        try:
+            res = await self.generate(f"Translate the following text to {target_language}:\n\n{text[:8000]}", system=system)
+            if res and res.strip():
+                cleaned = res.strip()
+                if cleaned.startswith("```") and cleaned.endswith("```"):
+                    lines = cleaned.split("\n")
+                    if len(lines) > 2:
+                        cleaned = "\n".join(lines[1:-1]).strip()
+                return cleaned
+        except Exception as e:
+            if settings.is_production:
+                raise e
+            logger.warning(f"OpenAI/Groq translation failed ({e}), attempting fallback translator")
+
+        fallback = await fallback_translate(text, target_language, source_language)
+        if fallback and fallback.strip():
+            return fallback.strip()
+
+        if settings.is_production:
+            raise RuntimeError("Translation failed and fallback failed")
+        mock = MockAIProvider()
+        return await mock.translate(text, target_language, source_language)
 
 
 def get_ai_provider() -> AIProvider:

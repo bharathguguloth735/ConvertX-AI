@@ -1,18 +1,32 @@
 <!doctype html>
-<html lang="en" class="dark">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="description" content="DocuFlow AI — Convert, Edit and Understand Any File with AI. Process PDFs, documents, images, audio and videos in one powerful workspace." />
     <meta name="keywords" content="PDF converter, file converter, AI document processing, OCR, audio converter, video converter, document AI" />
     <meta name="theme-color" content="#3b5bfc" />
+
+    <!-- PWA Manifest -->
+    <link rel="manifest" href="/manifest.json" />
+
+    <!-- Apple Mobile Web App (iOS PWA) -->
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="DocuFlow AI" />
+    <link rel="apple-touch-icon" href="/favicon.svg" />
+
+    <!-- Microsoft Tiles -->
+    <meta name="msapplication-TileColor" content="#3b5bfc" />
+    <meta name="msapplication-tap-highlight" content="no" />
+
     <title>DocuFlow AI — Convert • Edit • Understand</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
   </head>
-  <body class="bg-surface-950 text-white antialiased">
+  <body class="bg-[#f8fafc] text-slate-900 antialiased min-h-screen">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

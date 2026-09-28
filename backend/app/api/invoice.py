@@ -17,9 +17,40 @@ from app.services.ocr.ocr_service import OCRService
 from app.services.pdf.pdf_service import PDFService
 from app.services.ai.ai_provider import ai_provider
 from app.services.storage.storage_service import storage, generate_storage_path
+from pydantic import BaseModel, Field
+from typing import List, Optional
 from app.security.file_validation import sanitize_filename, detect_mime_type
 
 router = APIRouter(tags=["Invoice AI"])
+
+
+class InvoiceLineItemSchema(BaseModel):
+    description: str = ""
+    quantity: float = 1.0
+    unit_price: float = 0.0
+    discount: float = 0.0
+    tax: float = 0.0
+    amount: float = 0.0
+
+
+class InvoiceExtractionSchema(BaseModel):
+    invoice_number: Optional[str] = None
+    vendor_name: Optional[str] = None
+    vendor_address: Optional[str] = None
+    vendor_gstin: Optional[str] = None
+    customer_name: Optional[str] = None
+    customer_address: Optional[str] = None
+    customer_gstin: Optional[str] = None
+    invoice_date: Optional[str] = None
+    due_date: Optional[str] = None
+    currency: str = "USD"
+    subtotal: float = 0.0
+    tax_amount: float = 0.0
+    discount_amount: float = 0.0
+    total_amount: float = 0.0
+    payment_terms: Optional[str] = None
+    line_items: List[InvoiceLineItemSchema] = Field(default_factory=list)
+
 
 INVOICE_SCHEMA = {
     "invoice_number": "string",
@@ -48,6 +79,7 @@ INVOICE_SCHEMA = {
         }
     ]
 }
+
 
 
 @router.post("/analyze")
@@ -97,6 +129,12 @@ async def analyze_invoice(
     import json
     # AI extraction
     extracted = await ai_provider.extract(text, "invoice", INVOICE_SCHEMA)
+    try:
+        validated_invoice = InvoiceExtractionSchema.model_validate(extracted)
+        extracted = validated_invoice.model_dump()
+    except Exception as val_e:
+        import logging
+        logging.getLogger("docuflow.invoice").warning(f"Pydantic invoice validation fallback: {val_e}")
 
     # Validation flags
     validation_flags = _validate_invoice(extracted)
@@ -127,12 +165,26 @@ async def analyze_invoice(
     current_user.ai_requests_used = (current_user.ai_requests_used or 0) + 1
     await db.flush()
 
+    # Save to MongoDB Atlas (Option A: Hybrid Architecture)
+    try:
+        from app.services.mongo_service import InvoiceRepository
+        await InvoiceRepository.save_invoice(
+            file_id=db_file.id,
+            user_id=current_user.id,
+            extracted=extracted,
+            validation=validation_flags,
+            sql_invoice_id=invoice.id,
+        )
+    except Exception as e:
+        pass
+
     return {
         "invoice_id": invoice.id,
         "file_id": db_file.id,
         "extracted": extracted,
         "validation": validation_flags,
     }
+
 
 
 @router.post("/extract-invoice")

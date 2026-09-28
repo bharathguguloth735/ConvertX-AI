@@ -14,6 +14,31 @@ from app.config import settings
 logger = logging.getLogger("docuflow.cleanup")
 
 
+def _secure_delete(path: str) -> bool:
+    """
+    Cryptographically shred a file by overwriting its bytes with zeros before unlinking.
+    This prevents forensic recovery of sensitive document content from disk.
+    Returns True if deleted, False on error.
+    """
+    try:
+        file_size = os.path.getsize(path)
+        if file_size > 0:
+            with open(path, "r+b") as f:
+                # Single-pass zero-overwrite (sufficient for SSDs and most threat models)
+                f.write(b"\x00" * file_size)
+                f.flush()
+                os.fsync(f.fileno())
+        os.remove(path)
+        return True
+    except Exception as e:
+        logger.debug(f"Secure delete failed for {path}: {e}")
+        try:
+            os.remove(path)  # Fallback to normal delete
+            return True
+        except Exception:
+            return False
+
+
 def _get_sync_db():
     """Get a synchronous SQLAlchemy session for Celery workers."""
     from sqlalchemy import create_engine
@@ -46,12 +71,12 @@ def purge_expired_files_task(retention_hours: int = 24):
 
         for f in expired_files:
             try:
-                # Remove file from local filesystem if using local storage
+                # Secure-delete from local filesystem (zero-overwrite then unlink)
                 if settings.storage_provider == "local":
                     local_path = os.path.join(settings.storage_local_path, f.storage_path.lstrip("/\\"))
                     if os.path.exists(local_path):
                         reclaimed_bytes += os.path.getsize(local_path)
-                        os.remove(local_path)
+                        _secure_delete(local_path)
 
                 f.status = FileStatus.DELETED.value
                 purged_count += 1
@@ -107,3 +132,77 @@ def clean_orphan_temp_files(max_age_hours: int = 12) -> int:
             logger.warning(f"Failed scanning directory {d}: {e}")
 
     return cleaned
+
+
+@celery_app.task(name="app.workers.cleanup_tasks.purge_expired_sessions_task")
+def purge_expired_sessions_task():
+    """Periodic cleanup task to remove expired user sessions from database."""
+    logger.info("Running automated session cleanup...")
+    db = _get_sync_db()
+    try:
+        from app.models.core import Session
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        deleted = db.query(Session).filter(Session.expires_at < now).delete(synchronize_session=False)
+        db.commit()
+        logger.info(f"Session cleanup completed: {deleted} expired sessions purged.")
+        return {"purged_sessions": deleted}
+    except Exception as e:
+        db.rollback()
+        logger.error(f"Session cleanup failed: {e}")
+        return {"error": str(e)}
+    finally:
+        db.close()
+
+
+@celery_app.task(name="app.workers.cleanup_tasks.purge_expired_social_downloads_task")
+def purge_expired_social_downloads_task():
+    """Periodic cleanup task to purge expired social media downloads from DB and disk."""
+    logger.info("Running social media downloads cleanup...")
+    db = _get_sync_db()
+    purged = 0
+    try:
+        from app.models.social import SocialMediaDownload
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        expired = db.query(SocialMediaDownload).filter(SocialMediaDownload.expires_at < now).limit(500).all()
+        for item in expired:
+            if item.file_path and os.path.exists(item.file_path):
+                try:
+                    os.remove(item.file_path)
+                except Exception as fe:
+                    logger.debug(f"Failed deleting social file {item.file_path}: {fe}")
+            db.delete(item)
+            purged += 1
+        db.commit()
+        logger.info(f"Social media cleanup completed: {purged} expired downloads purged.")
+        return {"purged_downloads": purged}
+    except Exception as e:
+        db.rollback()
+        logger.error(f"Social downloads cleanup failed: {e}")
+        return {"error": str(e)}
+    finally:
+        db.close()
+
+
+@celery_app.task(name="app.workers.cleanup_tasks.reset_monthly_quotas_task")
+def reset_monthly_quotas_task():
+    """Monthly task to reset usage counters for free-tier users."""
+    logger.info("Running monthly quota reset for free-tier accounts...")
+    db = _get_sync_db()
+    try:
+        from app.models.core import User, SubscriptionPlan
+        updated = db.query(User).filter(
+            User.plan == SubscriptionPlan.FREE.value
+        ).update(
+            {"conversions_used": 0, "ai_requests_used": 0},
+            synchronize_session=False
+        )
+        db.commit()
+        logger.info(f"Monthly quota reset completed: {updated} free-tier users reset.")
+        return {"users_reset": updated}
+    except Exception as e:
+        db.rollback()
+        logger.error(f"Quota reset failed: {e}")
+        return {"error": str(e)}
+    finally:
+        db.close()
+
