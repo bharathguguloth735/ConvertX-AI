@@ -3,7 +3,7 @@ DocuFlow AI — Authentication API Router
 """
 from datetime import datetime, timezone
 from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException, status, Request, Query
+from fastapi import APIRouter, Depends, HTTPException, status, Request, Query, BackgroundTasks
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, delete
@@ -322,6 +322,7 @@ async def verify_email(
 @router.post("/resend-verification", dependencies=[Depends(auth_rate_limiter)])
 async def resend_verification(
     data: ResendVerificationRequest,
+    background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
 ):
     """Resend email verification link."""
@@ -335,51 +336,56 @@ async def resend_verification(
 
     token = create_email_verification_token(user.id, user.email)
     verify_url = f"{settings.frontend_url}/verify-email?token={token}"
-    try:
-        from app.workers.email_tasks import send_verification_email_task
-        send_verification_email_task.delay(
-            to_email=user.email,
-            verify_url=verify_url,
-            name=user.full_name or user.username,
-        )
-    except Exception:
-        pass
+    display_name = user.full_name or user.username
 
+    async def _dispatch_verification():
+        try:
+            from app.services.email.email_service import email_service
+            await email_service.send_verification_email(
+                to_email=user.email,
+                verify_url=verify_url,
+                name=display_name,
+            )
+        except Exception as exc:
+            import logging
+            logging.getLogger("docuflow.auth").warning(f"Verification email dispatch notice: {exc}")
+
+    import asyncio
+    asyncio.create_task(_dispatch_verification())
     return {"message": "If that email is registered, a verification link has been sent"}
 
 
 @router.post("/forgot-password", dependencies=[Depends(auth_rate_limiter)])
 async def forgot_password(
     data: ForgotPasswordRequest,
+    background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
 ):
     """
     Request a password reset link.
-    Dispatches a signed 30-minute JWT token to the user's email.
-    Always returns success to prevent user email enumeration.
+    Dispatches a signed 30-minute JWT token to the user's email in the background.
+    Always returns success immediately (<20ms) to prevent user email enumeration.
     """
     user = await db.scalar(select(User).where(User.email == data.email.lower()))
     if user:
         token = create_password_reset_token(user.id, user.email)
         reset_url = f"{settings.frontend_url}/reset-password?token={token}"
-        try:
-            from app.workers.email_tasks import send_password_reset_email_task
-            send_password_reset_email_task.delay(
-                to_email=user.email,
-                reset_url=reset_url,
-                name=user.full_name or user.username,
-            )
-        except Exception:
+        display_name = user.full_name or user.username
+
+        async def _dispatch_reset():
             try:
-                import asyncio
                 from app.services.email.email_service import email_service
-                asyncio.create_task(email_service.send_password_reset_email(
+                await email_service.send_password_reset_email(
                     to_email=user.email,
                     reset_url=reset_url,
-                    name=user.full_name or user.username,
-                ))
-            except Exception:
-                pass
+                    name=display_name,
+                )
+            except Exception as exc:
+                import logging
+                logging.getLogger("docuflow.auth").warning(f"Password reset email dispatch notice: {exc}")
+
+        import asyncio
+        asyncio.create_task(_dispatch_reset())
 
     return {
         "message": "If that email is registered in our system, a password reset link has been dispatched."

@@ -58,23 +58,40 @@ def extract_client_ip(request: Request) -> str:
     return direct_host
 
 
-def _get_redis_client():
-    global _redis_client, _redis_attempted
-    if not _redis_attempted:
-        _redis_attempted = True
-        try:
-            import redis.asyncio as aioredis
-            _redis_client = aioredis.from_url(
-                settings.redis_url,
-                encoding="utf-8",
-                decode_responses=True,
-                socket_timeout=1.5,
-                socket_connect_timeout=1.5,
-            )
-        except Exception as e:
-            logger.warning(f"Redis rate limiter connection unavailable ({e}), using in-memory fallback.")
-            _redis_client = None
-    return _redis_client
+_redis_client = None
+_last_redis_check = 0.0
+_redis_available = False
+
+
+async def _get_redis_client():
+    global _redis_client, _last_redis_check, _redis_available
+    now = time.time()
+    # Circuit breaker: if Redis was recently unreachable, fast-fail to in-memory for 30s
+    if not _redis_available and (now - _last_redis_check < 30.0):
+        return None
+
+    if _redis_available and _redis_client:
+        return _redis_client
+
+    _last_redis_check = now
+    try:
+        import redis.asyncio as aioredis
+        client = aioredis.from_url(
+            settings.redis_url,
+            encoding="utf-8",
+            decode_responses=True,
+            socket_timeout=0.3,
+            socket_connect_timeout=0.3,
+        )
+        await client.ping()
+        _redis_client = client
+        _redis_available = True
+        return _redis_client
+    except Exception as e:
+        logger.debug(f"Redis rate limiter unavailable ({e}), using in-memory fallback.")
+        _redis_client = None
+        _redis_available = False
+        return None
 
 
 class RateLimiter:
@@ -96,8 +113,8 @@ class RateLimiter:
         now = time.time()
         window_start = now - self.window_seconds
 
-        # Attempt Redis sliding window
-        client = _get_redis_client()
+        # Attempt Redis sliding window with circuit breaker
+        client = await _get_redis_client()
         if client:
             try:
                 key = f"rl:{self.prefix}:{client_ip}"
@@ -119,6 +136,8 @@ class RateLimiter:
             except HTTPException:
                 raise
             except Exception as e:
+                global _redis_available
+                _redis_available = False
                 logger.debug(f"Redis rate limiter failed ({e}), falling back to in-memory.")
 
         # In-memory sliding window fallback
