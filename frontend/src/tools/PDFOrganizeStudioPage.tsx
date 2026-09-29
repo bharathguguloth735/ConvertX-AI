@@ -1,5 +1,5 @@
 // DocuFlow AI — Interactive PDF Organize & Page Reorder Studio
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useDropzone } from 'react-dropzone';
 import {
   Upload,
@@ -56,6 +56,27 @@ export const PDFOrganizeStudioPage: React.FC = () => {
       }
     },
   });
+
+  // Global Clipboard Paste Handler (Ctrl+V)
+  useEffect(() => {
+    const handlePaste = (e: ClipboardEvent) => {
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      for (let i = 0; i < items.length; i++) {
+        if (items[i].kind === 'file') {
+          const f = items[i].getAsFile();
+          if (f && (f.type === 'application/pdf' || /\.pdf$/i.test(f.name))) {
+            handleLoadPDF(f);
+            toast.success(`Loaded ${f.name} from clipboard!`);
+            break;
+          }
+        }
+      }
+    };
+    window.addEventListener('paste', handlePaste);
+    return () => window.removeEventListener('paste', handlePaste);
+  }, []);
+
 
   const handleLoadPDF = async (selectedFile: File) => {
     setFile(selectedFile);
@@ -235,30 +256,70 @@ export const PDFOrganizeStudioPage: React.FC = () => {
 
         {/* Upload State */}
         {!file && (
-          <div className="max-w-2xl mx-auto bg-white border border-slate-200 rounded-3xl p-8 shadow-sm">
+          <div className="max-w-3xl mx-auto space-y-8 text-center pt-2">
             <div
               {...getRootProps()}
-              className={`border-2 border-dashed rounded-2xl p-12 text-center cursor-pointer transition-all ${
-                isDragActive ? 'border-blue-500 bg-blue-50/40 scale-[0.99]' : 'border-slate-300 hover:border-blue-500 bg-slate-50/60 hover:bg-slate-50'
+              id="file-drop-zone"
+              className={`relative rounded-2xl sm:rounded-3xl border-2 border-dashed p-6 sm:p-10 md:p-14 text-center cursor-pointer transition-all duration-300 min-h-[280px] sm:min-h-[360px] flex flex-col items-center justify-center overflow-hidden bg-white shadow-xl ${
+                isDragActive
+                  ? 'border-blue-500 bg-blue-50/40 shadow-blue-500/20 scale-[1.01]'
+                  : 'border-slate-300 hover:border-blue-500 hover:bg-slate-50/50'
               }`}
             >
-              <input {...getInputProps()} />
-              <div className="w-16 h-16 rounded-2xl bg-blue-50 border border-blue-100 flex items-center justify-center mx-auto mb-4 text-blue-600">
-                <Upload className="w-8 h-8" />
+              <input {...getInputProps()} id="main-file-input" />
+
+              {/* Geometric Grid Background */}
+              <div
+                className="absolute inset-0 opacity-20 pointer-events-none"
+                style={{
+                  backgroundImage: 'radial-gradient(circle at 1px 1px, #3b82f6 1px, transparent 0)',
+                  backgroundSize: '24px 24px',
+                }}
+              />
+
+              {/* Upload Icon */}
+              <div className="relative mb-5">
+                <div
+                  className={`w-20 h-20 rounded-3xl mx-auto flex items-center justify-center transition-all duration-300 shadow-md ${
+                    isDragActive
+                      ? 'bg-blue-600 text-white scale-110 shadow-blue-500/30'
+                      : 'bg-gradient-to-br from-blue-50 via-indigo-50 to-white text-blue-600 border border-blue-200'
+                  }`}
+                >
+                  <Upload className="w-10 h-10" />
+                </div>
+                <div className="absolute -bottom-2 -right-2 bg-blue-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-full shadow">
+                  CONVERTX
+                </div>
               </div>
-              <h3 className="text-slate-900 font-bold text-lg mb-1">
-                {isDragActive ? 'Drop your PDF here' : 'Choose a PDF to Organize'}
-              </h3>
-              <p className="text-slate-500 text-xs font-medium max-w-sm mx-auto mb-4">
-                Drag and drop your document here, or click to browse. View all pages visually and organize them.
+
+              <h2 className="text-xl sm:text-2xl font-black text-slate-900 mb-2 tracking-tight">
+                {isDragActive ? 'Release to Load Document!' : 'Choose a PDF to Organize'}
+              </h2>
+              <p className="text-slate-500 text-sm font-medium max-w-md mb-6">
+                Drag and drop your document here, or click to browse. View all pages visually, rotate, duplicate, or delete them.
               </p>
+
+              {/* Primary Browse Button */}
               <button
                 type="button"
-                className="bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-6 py-2.5 rounded-xl shadow-sm cursor-pointer transition-all inline-flex items-center gap-2"
+                className="btn-primary py-3 px-8 text-sm font-bold rounded-2xl shadow-md shadow-blue-500/20 mb-6 cursor-pointer pointer-events-none"
               >
-                <Upload className="w-4 h-4" />
+                <Upload className="w-4 h-4 mr-2" />
                 <span>Select PDF File</span>
               </button>
+
+              {/* Formats & Limit Footer */}
+              <div className="flex flex-wrap items-center justify-center gap-1.5 max-w-lg">
+                <span className="text-[11px] px-2.5 py-0.5 bg-slate-100 border border-slate-200 rounded-md font-mono text-slate-700 font-semibold uppercase shadow-2xs">
+                  PDF
+                </span>
+                <span className="text-xs text-slate-400 font-mono ml-2">Max 50MB • Interactive Grid Preview</span>
+              </div>
+
+              <div className="mt-4 text-[11px] text-slate-400 font-medium">
+                💡 Tip: You can also paste copied PDF files directly with <kbd className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-600 font-mono font-bold">Ctrl+V</kbd>
+              </div>
             </div>
           </div>
         )}
