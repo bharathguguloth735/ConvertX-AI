@@ -2,7 +2,7 @@ import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { useDropzone } from 'react-dropzone';
 import { motion } from 'framer-motion';
 import {
-  Upload, X, FileText, CheckCircle, AlertCircle, Download,
+  X, FileText, CheckCircle, AlertCircle, Download,
   RefreshCw, Loader2, Layers, Info, ArrowUp, ArrowDown, Copy,
   Check, Lock, Plus
 } from 'lucide-react';
@@ -12,6 +12,7 @@ import { useAuthStore } from '@/store/authStore';
 import toast from 'react-hot-toast';
 import { getDownloadUrlWithToken, downloadFile } from '@/utils/downloadHelper';
 import BackToToolsButton from '@/components/BackToToolsButton';
+import { ToolDropZone } from './common/ToolDropZone';
 
 export const PDFMergerTool: React.FC = () => {
   const [files, setFiles] = useState<File[]>([]);
@@ -213,89 +214,20 @@ export const PDFMergerTool: React.FC = () => {
 
         {/* Dynamic Studio Workbench: Centered Hero Dropzone when empty, or 2-Column Responsive Studio Workbench */}
         {files.length === 0 && !result ? (
-          <div className="max-w-3xl mx-auto space-y-8 text-center pt-2">
-            {/* Centered Tool Hero */}
-            <div className="space-y-3">
-              <div className="w-16 h-16 rounded-3xl bg-gradient-to-br from-blue-50 to-indigo-50 border border-blue-200/80 flex items-center justify-center text-3xl mx-auto shadow-md">
-                <Layers className="w-8 h-8 text-blue-600" />
-              </div>
-              <h1 className="text-3xl sm:text-4xl font-black text-slate-900 tracking-tight">
-                Merge PDF Files
-              </h1>
-              <p className="text-slate-600 text-sm sm:text-base max-w-xl mx-auto font-medium">
-                Combine multiple PDF documents into a single structured, high-quality PDF file in seconds.
-              </p>
-            </div>
-
-            {/* Centered Large Dropzone */}
-            <div
-              {...getRootProps()}
-              id="file-drop-zone"
-              className={`relative rounded-2xl sm:rounded-3xl border-2 border-dashed p-6 sm:p-10 md:p-14 text-center cursor-pointer transition-all duration-300 min-h-[280px] sm:min-h-[360px] flex flex-col items-center justify-center overflow-hidden bg-white shadow-xl ${
-                isDragActive
-                  ? 'border-blue-500 bg-blue-50/40 shadow-blue-500/20 scale-[1.01]'
-                  : 'border-slate-300 hover:border-blue-500 hover:bg-slate-50/50'
-              }`}
-            >
-              <input {...getInputProps()} id="main-file-input" />
-
-              {/* Geometric Grid Background */}
-              <div
-                className="absolute inset-0 opacity-20 pointer-events-none"
-                style={{
-                  backgroundImage: 'radial-gradient(circle at 1px 1px, #3b82f6 1px, transparent 0)',
-                  backgroundSize: '24px 24px',
-                }}
-              />
-
-              {/* Upload Icon */}
-              <div className="relative mb-5">
-                <div
-                  className={`w-20 h-20 rounded-3xl mx-auto flex items-center justify-center transition-all duration-300 shadow-md ${
-                    isDragActive
-                      ? 'bg-blue-600 text-white scale-110 shadow-blue-500/30'
-                      : 'bg-gradient-to-br from-blue-50 via-indigo-50 to-white text-blue-600 border border-blue-200'
-                  }`}
-                >
-                  <Upload className="w-10 h-10" />
-                </div>
-                <div className="absolute -bottom-2 -right-2 bg-blue-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-full shadow">
-                  CONVERTX
-                </div>
-              </div>
-
-              <h2 className="text-xl sm:text-2xl font-black text-slate-900 mb-2 tracking-tight">
-                {isDragActive ? 'Release to Add PDFs!' : 'Drag & Drop PDF Files to Merge'}
-              </h2>
-              <p className="text-slate-500 text-sm font-medium max-w-md mb-6">
-                Select 2 or more PDF documents to combine into a single seamless file
-              </p>
-
-              {/* Primary Browse Button */}
-              <button
-                type="button"
-                className="btn-primary py-3 px-8 text-sm font-bold rounded-2xl shadow-md shadow-blue-500/20 mb-6 cursor-pointer pointer-events-none"
-              >
-                <Upload className="w-4 h-4 mr-2" />
-                <span>Choose PDF Files</span>
-              </button>
-
-              {/* Formats & Limit Footer */}
-              <div className="flex flex-wrap items-center justify-center gap-1.5 max-w-lg">
-                <span className="text-[11px] px-2.5 py-0.5 bg-slate-100 border border-slate-200 rounded-md font-mono text-slate-700 font-semibold uppercase shadow-2xs">
-                  PDF
-                </span>
-                <span className="text-[11px] px-2.5 py-0.5 bg-slate-100 border border-slate-200 rounded-md font-mono text-slate-700 font-semibold uppercase shadow-2xs">
-                  Up to 20 files
-                </span>
-                <span className="text-xs text-slate-400 font-mono ml-2">Max 50MB each • Lossless Quality</span>
-              </div>
-
-              <div className="mt-4 text-[11px] text-slate-400 font-medium">
-                💡 Tip: You can also paste copied files directly with <kbd className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-600 font-mono font-bold">Ctrl+V</kbd>
-              </div>
-            </div>
-          </div>
+          <ToolDropZone
+            title="Merge PDF Files"
+            description="Combine multiple PDF documents into a single structured, high-quality PDF file in seconds."
+            icon={<Layers className="w-8 h-8 text-brand-600" />}
+            heading="Drag & Drop PDF Files to Merge"
+            dragActiveHeading="Release to Add PDFs!"
+            subtitle="Select 2 or more PDF documents to combine into a single seamless file"
+            buttonText="Choose PDF Files"
+            acceptedFormats={['PDF', 'Up to 20 files']}
+            limitText="Max 50MB each • Lossless Quality"
+            getRootProps={getRootProps}
+            getInputProps={getInputProps}
+            isDragActive={isDragActive}
+          />
         ) : (
           /* 2-Column Responsive Studio Workbench (Files Queued or Result Ready) */
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">

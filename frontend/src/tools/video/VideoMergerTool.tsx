@@ -2,13 +2,14 @@ import React, { useState, useCallback, useEffect } from 'react';
 import { useDropzone } from 'react-dropzone';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Upload, X, Video, CheckCircle, Download, RefreshCw,
+  X, Video, CheckCircle, Download, RefreshCw,
   Loader2, ArrowUp, ArrowDown, Plus, Sliders
 } from 'lucide-react';
 import { uploadWithProgress } from '@/api/client';
 import toast from 'react-hot-toast';
 import { getDownloadUrlWithToken } from '@/utils/downloadHelper';
 import { BackToToolsButton } from '@/components/BackToToolsButton';
+import { ToolDropZone } from '../common/ToolDropZone';
 
 interface MergeResult {
   output_file_id: string;
@@ -169,98 +170,20 @@ export const VideoMergerTool: React.FC = () => {
 
         {/* Dynamic Studio Workbench: Centered Hero Dropzone when empty, or 2-Column Responsive Studio Workbench */}
         {files.length === 0 && !result ? (
-          <div className="max-w-3xl mx-auto space-y-8 text-center pt-2">
-            {/* Centered Tool Hero */}
-            <div className="space-y-3">
-              <div className="w-16 h-16 rounded-3xl bg-gradient-to-br from-rose-50 to-pink-50 border border-rose-200/80 flex items-center justify-center text-3xl mx-auto shadow-md">
-                <Video className="w-8 h-8 text-rose-600" />
-              </div>
-              <h1 className="text-3xl sm:text-4xl font-black text-slate-900 tracking-tight">
-                Merge Video Files
-              </h1>
-              <p className="text-slate-600 text-sm sm:text-base max-w-xl mx-auto font-medium">
-                Join multiple video clips into one continuous high-definition video with smooth transitions.
-              </p>
-            </div>
-
-            {/* Centered Large Dropzone */}
-            <div
-              {...getRootProps()}
-              id="file-drop-zone"
-              className={`relative rounded-2xl sm:rounded-3xl border-2 border-dashed p-6 sm:p-10 md:p-14 text-center cursor-pointer transition-all duration-300 min-h-[280px] sm:min-h-[360px] flex flex-col items-center justify-center overflow-hidden bg-white shadow-xl ${
-                isDragActive
-                  ? 'border-rose-500 bg-rose-50/40 shadow-rose-500/20 scale-[1.01]'
-                  : 'border-slate-300 hover:border-rose-500 hover:bg-slate-50/50'
-              }`}
-            >
-              <input {...getInputProps()} id="video-merger-file-input" />
-
-              {/* Geometric Grid Background */}
-              <div
-                className="absolute inset-0 opacity-20 pointer-events-none"
-                style={{
-                  backgroundImage: 'radial-gradient(circle at 1px 1px, #f43f5e 1px, transparent 0)',
-                  backgroundSize: '24px 24px',
-                }}
-              />
-
-              {/* Upload Icon */}
-              <div className="relative mb-5">
-                <div
-                  className={`w-20 h-20 rounded-3xl mx-auto flex items-center justify-center transition-all duration-300 shadow-md ${
-                    isDragActive
-                      ? 'bg-rose-600 text-white scale-110 shadow-rose-500/30'
-                      : 'bg-gradient-to-br from-rose-50 via-pink-50 to-white text-rose-600 border border-rose-200'
-                  }`}
-                >
-                  <Upload className="w-10 h-10" />
-                </div>
-                <div className="absolute -bottom-2 -right-2 bg-rose-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-full shadow">
-                  CONVERTX
-                </div>
-              </div>
-
-              <h2 className="text-xl sm:text-2xl font-black text-slate-900 mb-2 tracking-tight">
-                {isDragActive ? 'Release to Add Video Clips!' : 'Drag & Drop Video Files to Merge'}
-              </h2>
-              <p className="text-slate-500 text-sm font-medium max-w-md mb-6">
-                Select 2 or more video clips to join into a single continuous video file
-              </p>
-
-              {/* Primary Browse Button */}
-              <button
-                type="button"
-                className="btn-primary py-3 px-8 text-sm font-bold rounded-2xl shadow-md shadow-rose-500/20 mb-6 cursor-pointer pointer-events-none"
-              >
-                <Upload className="w-4 h-4 mr-2" />
-                <span>Select Video Clips</span>
-              </button>
-
-              {/* Formats & Limit Footer */}
-              <div className="flex flex-wrap items-center justify-center gap-1.5 max-w-lg">
-                <span className="text-[11px] px-2.5 py-0.5 bg-slate-100 border border-slate-200 rounded-md font-mono text-slate-700 font-semibold uppercase shadow-2xs">
-                  MP4
-                </span>
-                <span className="text-[11px] px-2.5 py-0.5 bg-slate-100 border border-slate-200 rounded-md font-mono text-slate-700 font-semibold uppercase shadow-2xs">
-                  MOV
-                </span>
-                <span className="text-[11px] px-2.5 py-0.5 bg-slate-100 border border-slate-200 rounded-md font-mono text-slate-700 font-semibold uppercase shadow-2xs">
-                  AVI
-                </span>
-                <span className="text-[11px] px-2.5 py-0.5 bg-slate-100 border border-slate-200 rounded-md font-mono text-slate-700 font-semibold uppercase shadow-2xs">
-                  MKV
-                </span>
-                <span className="text-[11px] px-2.5 py-0.5 bg-slate-100 border border-slate-200 rounded-md font-mono text-slate-700 font-semibold uppercase shadow-2xs">
-                  WEBM
-                </span>
-                <span className="text-xs text-slate-400 font-mono ml-2">Max 200MB each • Fast Stitching</span>
-              </div>
-
-              <div className="mt-4 text-[11px] text-slate-400 font-medium">
-                💡 Tip: You can also paste copied video files directly with <kbd className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-600 font-mono font-bold">Ctrl+V</kbd>
-              </div>
-            </div>
-          </div>
+          <ToolDropZone
+            title="Merge Video Files"
+            description="Join multiple video clips into one continuous high-definition video with smooth transitions."
+            icon={<Video className="w-8 h-8 text-brand-600" />}
+            heading="Drag & Drop Video Files to Merge"
+            dragActiveHeading="Release to Add Video Clips!"
+            subtitle="Select 2 or more video clips to join into a single continuous video file"
+            buttonText="Select Video Clips"
+            acceptedFormats={['MP4', 'MOV', 'AVI', 'MKV', 'WEBM']}
+            limitText="Max 200MB each • Fast Stitching"
+            getRootProps={getRootProps}
+            getInputProps={getInputProps}
+            isDragActive={isDragActive}
+          />
         ) : (
           /* 2-Column Horizontal Split Studio Workbench (Clips Queued or Result Ready) */
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">

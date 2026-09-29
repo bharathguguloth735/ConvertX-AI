@@ -2,13 +2,14 @@ import React, { useState, useCallback, useEffect } from 'react';
 import { useDropzone } from 'react-dropzone';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Upload, X, Music, CheckCircle, Download, RefreshCw,
+  X, Music, CheckCircle, Download, RefreshCw,
   Loader2, ArrowUp, ArrowDown, Plus, Sliders
 } from 'lucide-react';
 import { uploadWithProgress } from '@/api/client';
 import toast from 'react-hot-toast';
 import { getDownloadUrlWithToken } from '@/utils/downloadHelper';
 import BackToToolsButton from '@/components/BackToToolsButton';
+import { ToolDropZone } from '../common/ToolDropZone';
 
 interface MergeResult {
   output_file_id: string;
@@ -169,101 +170,20 @@ export const AudioMergerTool: React.FC = () => {
 
         {/* Dynamic Studio Workbench: Centered Hero Dropzone when empty, or 2-Column Responsive Studio Workbench */}
         {files.length === 0 && !result ? (
-          <div className="max-w-3xl mx-auto space-y-8 text-center pt-2">
-            {/* Centered Tool Hero */}
-            <div className="space-y-3">
-              <div className="w-16 h-16 rounded-3xl bg-gradient-to-br from-violet-50 to-indigo-50 border border-violet-200/80 flex items-center justify-center text-3xl mx-auto shadow-md">
-                <Music className="w-8 h-8 text-violet-600" />
-              </div>
-              <h1 className="text-3xl sm:text-4xl font-black text-slate-900 tracking-tight">
-                Merge Audio Files
-              </h1>
-              <p className="text-slate-600 text-sm sm:text-base max-w-xl mx-auto font-medium">
-                Combine multiple audio tracks into a seamless single audio file with studio quality.
-              </p>
-            </div>
-
-            {/* Centered Large Dropzone */}
-            <div
-              {...getRootProps()}
-              id="file-drop-zone"
-              className={`relative rounded-2xl sm:rounded-3xl border-2 border-dashed p-6 sm:p-10 md:p-14 text-center cursor-pointer transition-all duration-300 min-h-[280px] sm:min-h-[360px] flex flex-col items-center justify-center overflow-hidden bg-white shadow-xl ${
-                isDragActive
-                  ? 'border-violet-500 bg-violet-50/40 shadow-violet-500/20 scale-[1.01]'
-                  : 'border-slate-300 hover:border-violet-500 hover:bg-slate-50/50'
-              }`}
-            >
-              <input {...getInputProps()} id="audio-merger-file-input" />
-
-              {/* Geometric Grid Background */}
-              <div
-                className="absolute inset-0 opacity-20 pointer-events-none"
-                style={{
-                  backgroundImage: 'radial-gradient(circle at 1px 1px, #8b5cf6 1px, transparent 0)',
-                  backgroundSize: '24px 24px',
-                }}
-              />
-
-              {/* Upload Icon */}
-              <div className="relative mb-5">
-                <div
-                  className={`w-20 h-20 rounded-3xl mx-auto flex items-center justify-center transition-all duration-300 shadow-md ${
-                    isDragActive
-                      ? 'bg-violet-600 text-white scale-110 shadow-violet-500/30'
-                      : 'bg-gradient-to-br from-violet-50 via-purple-50 to-white text-violet-600 border border-violet-200'
-                  }`}
-                >
-                  <Upload className="w-10 h-10" />
-                </div>
-                <div className="absolute -bottom-2 -right-2 bg-violet-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-full shadow">
-                  CONVERTX
-                </div>
-              </div>
-
-              <h2 className="text-xl sm:text-2xl font-black text-slate-900 mb-2 tracking-tight">
-                {isDragActive ? 'Release to Add Audio Tracks!' : 'Drag & Drop Audio Files to Merge'}
-              </h2>
-              <p className="text-slate-500 text-sm font-medium max-w-md mb-6">
-                Select 2 or more audio tracks to combine into a single seamless audio file
-              </p>
-
-              {/* Primary Browse Button */}
-              <button
-                type="button"
-                className="btn-primary py-3 px-8 text-sm font-bold rounded-2xl shadow-md shadow-violet-500/20 mb-6 cursor-pointer pointer-events-none"
-              >
-                <Upload className="w-4 h-4 mr-2" />
-                <span>Select Audio Files</span>
-              </button>
-
-              {/* Formats & Limit Footer */}
-              <div className="flex flex-wrap items-center justify-center gap-1.5 max-w-lg">
-                <span className="text-[11px] px-2.5 py-0.5 bg-slate-100 border border-slate-200 rounded-md font-mono text-slate-700 font-semibold uppercase shadow-2xs">
-                  MP3
-                </span>
-                <span className="text-[11px] px-2.5 py-0.5 bg-slate-100 border border-slate-200 rounded-md font-mono text-slate-700 font-semibold uppercase shadow-2xs">
-                  WAV
-                </span>
-                <span className="text-[11px] px-2.5 py-0.5 bg-slate-100 border border-slate-200 rounded-md font-mono text-slate-700 font-semibold uppercase shadow-2xs">
-                  AAC
-                </span>
-                <span className="text-[11px] px-2.5 py-0.5 bg-slate-100 border border-slate-200 rounded-md font-mono text-slate-700 font-semibold uppercase shadow-2xs">
-                  FLAC
-                </span>
-                <span className="text-[11px] px-2.5 py-0.5 bg-slate-100 border border-slate-200 rounded-md font-mono text-slate-700 font-semibold uppercase shadow-2xs">
-                  OGG
-                </span>
-                <span className="text-[11px] px-2.5 py-0.5 bg-slate-100 border border-slate-200 rounded-md font-mono text-slate-700 font-semibold uppercase shadow-2xs">
-                  M4A
-                </span>
-                <span className="text-xs text-slate-400 font-mono ml-2">Max 100MB each • Lossless Sequence</span>
-              </div>
-
-              <div className="mt-4 text-[11px] text-slate-400 font-medium">
-                💡 Tip: You can also paste copied audio files directly with <kbd className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-600 font-mono font-bold">Ctrl+V</kbd>
-              </div>
-            </div>
-          </div>
+          <ToolDropZone
+            title="Merge Audio Files"
+            description="Combine multiple audio tracks into a seamless single audio file with studio quality."
+            icon={<Music className="w-8 h-8 text-brand-600" />}
+            heading="Drag & Drop Audio Files to Merge"
+            dragActiveHeading="Release to Add Audio Tracks!"
+            subtitle="Select 2 or more audio tracks to combine into a single seamless audio file"
+            buttonText="Select Audio Files"
+            acceptedFormats={['MP3', 'WAV', 'AAC', 'FLAC', 'OGG', 'M4A']}
+            limitText="Max 100MB each • Lossless Sequence"
+            getRootProps={getRootProps}
+            getInputProps={getInputProps}
+            isDragActive={isDragActive}
+          />
         ) : (
           /* 2-Column Horizontal Split Studio Workbench (Tracks Queued or Result Ready) */
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
