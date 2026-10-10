@@ -53,7 +53,7 @@ async def save_analyzed_item(item_id: str, item_data: dict, ttl_seconds: int = 9
             for opt in serializable["options"]
         ]
 
-    client = _get_redis_client()
+    client = await _get_redis_client()
     if client:
         try:
             await client.set(f"social:item:{item_id}", json.dumps(serializable), ex=ttl_seconds)
@@ -70,7 +70,7 @@ async def save_analyzed_item(item_id: str, item_data: dict, ttl_seconds: int = 9
 
 async def get_analyzed_item(item_id: str) -> Optional[dict]:
     """Retrieve analyzed media item from Redis or in-memory fallback."""
-    client = _get_redis_client()
+    client = await _get_redis_client()
     if client:
         try:
             raw = await client.get(f"social:item:{item_id}")

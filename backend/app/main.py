@@ -67,10 +67,40 @@ from app.api.student import router as student_router
 from app.api.rating import router as rating_router
 from app.api.oauth import router as oauth_router
 from app.api.gdpr import router as gdpr_router
+from app.api.contact import router as contact_router
 from app.services.social.social_service import social_service
 
-logging.basicConfig(level=logging.INFO)
+
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+)
 logger = logging.getLogger("docuflow")
+
+# In production, mute verbose SQLAlchemy logs that could contain raw query parameters (PII)
+if os.environ.get("APP_ENV", "development") == "production":
+    logging.getLogger("sqlalchemy.engine").setLevel(logging.WARNING)
+
+async def _global_exception_handler(request: Request, exc: Exception):
+    """
+    Sanitize unhandled 500 errors in production. 
+    Prevents leaking internal stack traces, DB schemas, or module paths to logs/client.
+    """
+    request_id = getattr(request.state, "request_id", "unknown")
+    if os.environ.get("APP_ENV", "development") == "production":
+        logger.error(f"[X-Request-ID: {request_id}] Internal Server Error: {type(exc).__name__}")
+        return JSONResponse(
+            status_code=500,
+            content={"detail": "An internal server error occurred. Please contact support."},
+            headers={"X-Request-ID": request_id}
+        )
+    # In dev, log the full traceback
+    logger.exception(f"[X-Request-ID: {request_id}] Internal Server Error")
+    return JSONResponse(
+        status_code=500,
+        content={"detail": str(exc)},
+        headers={"X-Request-ID": request_id}
+    )
 
 
 @asynccontextmanager
@@ -204,6 +234,9 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+# Attach exception handler
+app.add_exception_handler(Exception, _global_exception_handler)
+
 from app.utils.observability import ObservabilityMiddleware, check_system_readiness, setup_sentry
 
 setup_sentry(app)
@@ -238,23 +271,57 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         response.headers["X-XSS-Protection"] = "1; mode=block"
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
         response.headers["Permissions-Policy"] = "camera=(self), microphone=(), geolocation=()"
-        response.headers["Content-Security-Policy"] = "frame-ancestors 'self'"
+        # Full production-grade Content-Security-Policy
+        # Restricts script/style/image/font sources, disallows objects and data URIs for scripts,
+        # and prevents all forms of framing from external origins.
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; "
+            "script-src 'self' 'unsafe-inline' https://checkout.razorpay.com https://js.razorpay.com; "
+            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+            "img-src 'self' data: https:; "
+            "font-src 'self' https://fonts.gstatic.com; "
+            "connect-src 'self'; "
+            "frame-src https://api.razorpay.com https://checkout.razorpay.com; "
+            "frame-ancestors 'self'; "
+            "object-src 'none'; "
+            "base-uri 'self'; "
+            "form-action 'self';"
+        )
         if settings.app_env == "production":
-            response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+            response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains; preload"
         return response
 
 
+class RequestIDMiddleware(BaseHTTPMiddleware):
+    """
+    Injects a unique X-Request-ID header into every request and response.
+    Enables full forensic traceability of requests across logs.
+    If the client provides an X-Request-ID, it is reused (for distributed tracing).
+    """
+    import uuid as _uuid
+    async def dispatch(self, request: Request, call_next):
+        import uuid
+        request_id = request.headers.get("X-Request-ID") or str(uuid.uuid4())
+        request.state.request_id = request_id
+        response = await call_next(request)
+        response.headers["X-Request-ID"] = request_id
+        return response
+
+
+app.add_middleware(RequestIDMiddleware)
 app.add_middleware(SecurityHeadersMiddleware)
 app.add_middleware(MaxBodySizeMiddleware)
 app.add_middleware(ObservabilityMiddleware)
 app.add_middleware(SessionMiddleware, secret_key=settings.app_secret_key)
+# Explicit allowlists — wildcard methods/headers + allow_credentials=True is a
+# CORS misconfiguration that can allow cross-origin credentialed requests from any method.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins_list,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-    expose_headers=["Content-Disposition", "Content-Length", "X-Process-Time-Ms"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "Accept", "X-Request-ID", "X-Requested-With"],
+    expose_headers=["Content-Disposition", "Content-Length", "X-Process-Time-Ms", "Retry-After"],
 )
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 
@@ -280,6 +347,7 @@ app.include_router(developer_router)
 app.include_router(student_router)
 app.include_router(rating_router)
 app.include_router(gdpr_router)
+app.include_router(contact_router)
 
 # ── Static File Download Endpoint (Local Storage Fallback) ─────────────────────
 

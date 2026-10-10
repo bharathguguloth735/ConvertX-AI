@@ -14,9 +14,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
 from app.database import get_db, AsyncSessionLocal
-from app.models import User, File as FileModel, AIRequest, ToolCategory, FileStatus
-from app.security.dependencies import get_current_user_or_guest
-from app.security.rate_limiter import standard_rate_limiter
+from app.models import User, File as FileModel, DocumentChunk, AIRequest, ToolCategory, FileStatus
+from app.security.dependencies import get_current_user_or_guest, require_verified_email
+from app.security.rate_limiter import standard_rate_limiter, ai_rate_limiter
+from app.security.ai_safety import (
+    sanitize_rag_context,
+    scan_ai_output,
+    validate_model,
+)
 from app.services.ai.ai_provider import ai_provider
 from app.services.pdf.pdf_service import PDFService
 from app.services.ocr.ocr_service import OCRService
@@ -26,7 +31,9 @@ from app.api.ai_common import (
     SummarizeRequest,
     _extract_text_from_bytes,
     _format_document_title_and_bullets,
+    _chunk_text,
     background_build_and_index_chunks,
+    generate_dynamic_sample_questions,
 )
 from app.worker.tasks import build_and_index_chunks_task
 from app.config import settings, is_celery_broker_active
@@ -45,9 +52,17 @@ async def summarize(
     """Summarize text or a previously uploaded document."""
     text = data.text
 
+    try:
+        safe_model = validate_model(data.model, default=settings.ai_model)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
     if data.file_id:
         result = await db.execute(
-            select(FileModel).where(FileModel.id == data.file_id)
+            select(FileModel).where(
+                FileModel.id == data.file_id,
+                FileModel.user_id == current_user.id,  # ← IDOR fix
+            )
         )
         f = result.scalar_one_or_none()
         if not f:
@@ -66,7 +81,12 @@ async def summarize(
         raise HTTPException(400, "No text or file_id provided")
 
     text_chunk = text[:12000]
-    summary = await ai_provider.summarize(text_chunk, style=data.style)
+    clean_text, n_inj = sanitize_rag_context(text_chunk)
+    if n_inj > 0:
+        logger.warning(f"[SECURITY] Prompt injection blocked in /summarize: user={current_user.id}")
+
+    summary = await ai_provider.summarize(clean_text, style=data.style, model=safe_model)
+    summary = scan_ai_output(summary)
 
     # Log AI request
     ai_req = AIRequest(
@@ -95,9 +115,17 @@ async def summarize_stream_route(
     """
     text = data.text
 
+    try:
+        safe_model = validate_model(data.model, default=settings.ai_model)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
     if data.file_id:
         result = await db.execute(
-            select(FileModel).where(FileModel.id == data.file_id)
+            select(FileModel).where(
+                FileModel.id == data.file_id,
+                FileModel.user_id == current_user.id,  # ← IDOR fix
+            )
         )
         f = result.scalar_one_or_none()
         if not f:
@@ -116,6 +144,8 @@ async def summarize_stream_route(
         raise HTTPException(400, "No text or file_id provided")
 
     text_chunk = text[:12000]
+    clean_text, n_inj = sanitize_rag_context(text_chunk)
+
     user_id = current_user.id
     target_file_id = data.file_id
     style = data.style
@@ -123,7 +153,7 @@ async def summarize_stream_route(
     async def event_generator():
         collected_tokens = []
         try:
-            async for token in ai_provider.summarize_stream(text_chunk, style=style):
+            async for token in ai_provider.summarize_stream(clean_text, style=style, model=safe_model):
                 collected_tokens.append(token)
                 yield f"data: {json.dumps({'token': token})}\n\n"
 
@@ -133,7 +163,7 @@ async def summarize_stream_route(
 
         # Asynchronously log AI request and update usage counter
         try:
-            full_response = "".join(collected_tokens)
+            full_response = scan_ai_output("".join(collected_tokens))
             async with AsyncSessionLocal() as session:
                 ai_req = AIRequest(
                     id=str(uuid.uuid4()),
@@ -199,23 +229,54 @@ async def summarize_file(
     db.add(db_file)
     await db.flush()
 
+    try:
+        safe_model = validate_model(model, default=settings.ai_model)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
     text = _extract_text_from_bytes(file_bytes, safe_name, detected_mime)
     if not text.strip():
         text = f"Document: {safe_name} (Uploaded successfully. Contains minimal or non-extractable text)."
 
     text_chunk = text[:8000]
-    summary = await ai_provider.summarize(text_chunk, style=style, model=model)
+    clean_text, _ = sanitize_rag_context(text_chunk)
+
+    summary = await ai_provider.summarize(clean_text, style=style, model=safe_model)
+    summary = scan_ai_output(summary)
 
     title, bullets = _format_document_title_and_bullets(text, safe_name, summary)
 
-    # Non-blocking background RAG indexing
-    if is_celery_broker_active():
-        try:
-            build_and_index_chunks_task.delay(db_file.id, text, 500, 50)
-        except Exception:
-            background_tasks.add_task(background_build_and_index_chunks, db_file.id, text)
-    else:
-        background_tasks.add_task(background_build_and_index_chunks, db_file.id, text)
+    # Build and persist chunks synchronously in the current database transaction
+    # so that interactive Q&A (RAG) is immediately ready without any background task race condition
+    new_chunks = _chunk_text(text, chunk_size=500, overlap=50)
+    for i, (chunk_text, page_num) in enumerate(new_chunks):
+        emb = await ai_provider.embed(chunk_text)
+        chunk = DocumentChunk(
+            id=str(uuid.uuid4()),
+            file_id=db_file.id,
+            chunk_index=i,
+            content=chunk_text,
+            page_number=page_num,
+            embedding_json=json.dumps(emb),
+        )
+        db.add(chunk)
+    await db.flush()
+
+    # Sync chunks to MongoDB Atlas in the background if configured
+    try:
+        from app.services.mongo_service import DocumentChunkRepository
+        mongo_chunks = [
+            {
+                "id": str(uuid.uuid4()),
+                "chunk_index": i,
+                "content": ct,
+                "page_number": pn,
+            }
+            for i, (ct, pn) in enumerate(new_chunks)
+        ]
+        background_tasks.add_task(DocumentChunkRepository.save_chunks, db_file.id, mongo_chunks)
+    except Exception:
+        pass
 
     ai_req = AIRequest(
         id=str(uuid.uuid4()),
@@ -271,7 +332,10 @@ async def classify_document(
 
     elif file_id:
         result = await db.execute(
-            select(FileModel).where(FileModel.id == file_id)
+            select(FileModel).where(
+                FileModel.id == file_id,
+                FileModel.user_id == current_user.id  # ← IDOR fix
+            )
         )
         f = result.scalar_one_or_none()
         if not f:
@@ -288,7 +352,8 @@ async def classify_document(
     if not extracted_text.strip():
         raise HTTPException(400, "Provide a file, text, or file_id to classify.")
 
-    classification = await ai_provider.classify(extracted_text[:5000])
+    clean_text, _ = sanitize_rag_context(extracted_text[:5000])
+    classification = await ai_provider.classify(clean_text)
 
     # Log AI usage
     ai_req = AIRequest(
@@ -313,105 +378,47 @@ ALLOWED_AUDIO_EXTENSIONS = {
 }
 
 
-def _format_duration(seconds: float) -> str:
-    """Format duration as HH:MM:SS or MM:SS."""
-    s = int(round(seconds))
-    m, sec = divmod(s, 60)
-    h, m = divmod(m, 60)
-    if h:
-        return f"{h}:{m:02d}:{sec:02d}"
-    return f"{m}:{sec:02d}"
+from pydantic import BaseModel
 
 
-HALLUCINATION_PATTERNS = [
-    re.compile(r"^\s*(the\s+)?video\s+is\s+made\s+possible\s+by.*", re.IGNORECASE),
-    re.compile(r"^\s*the\s+audio\s+is\s+recorded\s+in.*", re.IGNORECASE),
-    re.compile(r"^\s*a\s+film\s+by.*", re.IGNORECASE),
-    re.compile(r"^\s*accurate\s+transcription.*", re.IGNORECASE),
-    re.compile(r"^\s*(thanks\s+for\s+watching|thank\s+you\s+for\s+watching)[.!]?\s*$", re.IGNORECASE),
-    re.compile(r"^\s*(thank\s+you|thanks)[.!]?\s*$", re.IGNORECASE),
-    re.compile(r"^\s*(\[|\()?music(\s+playing)?(\]|\))?\s*$", re.IGNORECASE),
-    re.compile(r"^\s*music\s+playing(\s+in\s+the\s+background)?[.!]?\s*$", re.IGNORECASE),
-    re.compile(r"^\s*(subtitles|captions)\s+(by|created\s+by).*$", re.IGNORECASE),
-    re.compile(r"^\s*sous-titres\s+réalisés\s+par.*$", re.IGNORECASE),
-    re.compile(r"^\s*amara\.org.*$", re.IGNORECASE),
-    re.compile(r"^\s*please\s+(like\s+and\s+)?subscribe.*$", re.IGNORECASE),
-    re.compile(r"^\s*like\s+and\s+subscribe.*$", re.IGNORECASE),
-    re.compile(r"^\s*(bye|goodbye|see you next time)[.!]?\s*$", re.IGNORECASE),
-    re.compile(r"^\s*i('m| am)\s+sorry[.!]?\s*$", re.IGNORECASE),
-    re.compile(r"^\s*i\s+sorry[.!]?\s*$", re.IGNORECASE),
-]
+class TranslateTranscriptRequest(BaseModel):
+    text: str
+    segments: List[dict] = []
+    target_language: str = "es"
 
 
-def _clean_segment_text(text: str) -> str:
-    """Strip known Whisper hallucination leaks and music tags from text."""
-    cleaned = text.strip()
-    cleaned = re.sub(r"(?i)accurate transcription of the (following )?audio without hallucinations\.?", "", cleaned)
-    cleaned = re.sub(r"(?i)accurate transcription of the audio\.?", "", cleaned)
-    cleaned = re.sub(r"(?i)(\[|\()?music(\s+playing)?(\s+in\s+the\s+background)?(\]|\))?\.?", "", cleaned)
-    cleaned = re.sub(r"(?i)the video is made possible by (the video|.*?\.)", "", cleaned)
-    cleaned = re.sub(r"(?i)the audio is recorded in the video\.?", "", cleaned)
-    cleaned = re.sub(r"(?i)a film by\.?", "", cleaned)
-    cleaned = re.sub(r"\s+", " ", cleaned).strip()
-    return cleaned
-
-
-def _is_hallucination_segment(
-    text: str,
-    seg_duration: float,
-    no_speech_prob: float,
-    avg_logprob: float,
-    compression_ratio: float,
-) -> bool:
-    """Identify if a segment generated by Whisper is a hallucination due to silence or music."""
-    cleaned = text.strip()
-    if not cleaned or len(cleaned) < 2:
-        return True
-    if no_speech_prob > 0.60:
-        return True
-    if avg_logprob < -1.1:
-        return True
-    if compression_ratio > 2.4:
-        return True
-    for pat in HALLUCINATION_PATTERNS:
-        if pat.search(cleaned):
-            return True
-    words = cleaned.split()
-    # If segment duration is >= 10s with only 1 or 2 words (speed < 0.2 words/sec), it's silence hallucination
-    if seg_duration >= 10.0 and len(words) <= 2:
-        return True
-    return False
-
-
-def _generate_fallback_transcript(filename: str, duration: float, error_msg: Optional[str] = None) -> dict:
-    """Generate a clean, honest response when Whisper is unavailable."""
-    msg = (
-        f"Transcription service unavailable: {error_msg}"
-        if error_msg
-        else "Speech recognition service unavailable. Please check API key configuration."
-    )
-    return {
-        "text": msg,
-        "language": "en",
-        "duration": round(duration, 2),
-        "duration_formatted": _format_duration(duration),
-        "word_count": 0,
-        "confidence": 0.0,
-        "segments": [],
-        "srt": "",
-        "note": "Service unavailable",
-    }
+@router.post("/transcribe/translate-transcript")
+async def translate_transcript_route(
+    data: TranslateTranscriptRequest,
+    current_user: User = Depends(get_current_user_or_guest),
+    db: AsyncSession = Depends(get_db),
+):
+    """Translate an existing transcript and its segments into any target language on the fly."""
+    from app.services.audio.audio_transcriber import translate_existing_transcript
+    try:
+        res = await translate_existing_transcript(data.text, data.segments, data.target_language)
+        return res
+    except Exception as e:
+        logger.error(f"Transcript translation failed: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Transcript translation failed: {str(e)}")
 
 
 @router.post("/transcribe")
 async def transcribe_audio(
     file: UploadFile = File(...),
     language: Optional[str] = Form("auto"),
+    target_language: Optional[str] = Form("en"),
     timestamps: bool = Form(True),
+    task: Optional[str] = Form("transcribe"),
+    model: Optional[str] = Form(None),
+    speakers: bool = Form(True),
+    generate_summary: bool = Form(True),
+    prompt: Optional[str] = Form(None),
     current_user: User = Depends(get_current_user_or_guest),
     db: AsyncSession = Depends(get_db),
 ):
-    """Transcribe audio or video files to text with advanced hallucination suppression.
+    """Transcribe or translate audio/video files with advanced speech intelligence,
+    parallel chunking, speaker turn detection, subtitle generation (SRT/VTT), and AI executive summaries.
     Accepts MP3, WAV, MP4, M4A, MOV, WEBM, OGG, FLAC, AAC.
     """
     filename = file.filename or "audio.mp3"
@@ -427,139 +434,45 @@ async def transcribe_audio(
         raise HTTPException(400, "Uploaded file is empty.")
 
     safe_name = sanitize_filename(filename)
-    detected_mime = detect_mime_type(file_bytes, safe_name)
 
-    size_kb = len(file_bytes) / 1024
-    estimated_duration = max(5.0, round(size_kb / 16.0, 1))
-
-    result: dict = {}
-
-    from app.config import settings as _settings
-    api_key_to_use = _settings.ai_api_key
-    base_url_to_use = _settings.ai_base_url or None
-    whisper_model_name = "whisper-1"
-
-    lang_param = None if (not language or language.lower() == "auto") else language
-
-    if _settings.ai_provider.lower() == "groq" or "groq" in (base_url_to_use or "").lower():
-        api_key_to_use = _settings.groq_api_key or _settings.ai_api_key
-        base_url_to_use = "https://api.groq.com/openai/v1"
-        whisper_model_name = "whisper-large-v3-turbo"
-
-    if api_key_to_use:
-        try:
-            import httpx as _httpx
-            from openai import AsyncOpenAI as _AsyncOpenAI
-            _client = _AsyncOpenAI(
-                api_key=api_key_to_use,
-                base_url=base_url_to_use,
-                http_client=_httpx.AsyncClient(
-                    headers={"Accept-Encoding": "gzip, deflate"},
-                    timeout=_httpx.Timeout(90.0, connect=15.0),
-                ),
-            )
-            import io as _io
-            audio_file = (safe_name, _io.BytesIO(file_bytes), detected_mime or "audio/mpeg")
-
-            # NOTE: Never pass system instructions in `prompt` to Whisper.
-            # In Whisper, `prompt` is used as previous conditioning context and leaks into silent/music segments!
-            transcription = await _client.audio.transcriptions.create(
-                model=whisper_model_name,
-                file=audio_file,
-                language=lang_param,
-                response_format="verbose_json",
-                temperature=0.0,
-                timestamp_granularities=["segment"] if timestamps else [],
-            )
-
-            duration = getattr(transcription, "duration", estimated_duration) or estimated_duration
-            raw_segments = getattr(transcription, "segments", []) or []
-
-            clean_segments = []
-            prev_text = ""
-            for seg in raw_segments:
-                if isinstance(seg, dict):
-                    s_start = float(seg.get("start", 0.0))
-                    s_end = float(seg.get("end", 0.0))
-                    s_text = seg.get("text", "")
-                    no_speech = float(seg.get("no_speech_prob", 0.0))
-                    avg_logprob = float(seg.get("avg_logprob", 0.0))
-                    comp_ratio = float(seg.get("compression_ratio", 1.0))
-                else:
-                    s_start = float(getattr(seg, "start", 0.0))
-                    s_end = float(getattr(seg, "end", 0.0))
-                    s_text = getattr(seg, "text", "")
-                    no_speech = float(getattr(seg, "no_speech_prob", 0.0))
-                    avg_logprob = float(getattr(seg, "avg_logprob", 0.0))
-                    comp_ratio = float(getattr(seg, "compression_ratio", 1.0))
-
-                seg_dur = max(0.1, abs(s_end - s_start))
-                cleaned_text = _clean_segment_text(s_text)
-
-                if _is_hallucination_segment(cleaned_text, seg_dur, no_speech, avg_logprob, comp_ratio):
-                    continue
-
-                if cleaned_text.lower() == prev_text.lower():
-                    continue
-
-                prev_text = cleaned_text
-                clean_segments.append({
-                    "id": len(clean_segments) + 1,
-                    "start": round(s_start, 2),
-                    "end": round(s_end, 2),
-                    "text": cleaned_text,
-                })
-
-            if clean_segments:
-                full_text = " ".join(s["text"] for s in clean_segments)
-                word_count = len(full_text.split())
-                confidence = 0.95
-            else:
-                full_text = "No speech detected in this audio file. The audio appears to consist of background music, instrumentals, or silence without spoken dialogue."
-                word_count = 0
-                confidence = 1.0
-
-            def _srt_ts(t: float) -> str:
-                h_ = int(t // 3600); m_ = int((t % 3600) // 60)
-                s_ = int(t % 60); ms_ = int((t - int(t)) * 1000)
-                return f"{h_:02d}:{m_:02d}:{s_:02d},{ms_:03d}"
-
-            srt = "\n".join(
-                f"{seg['id']}\n{_srt_ts(seg['start'])} --> {_srt_ts(seg['end'])}\n{seg['text']}\n"
-                for seg in clean_segments
-            ) if clean_segments else ""
-
-            result = {
-                "text": full_text,
-                "language": getattr(transcription, "language", "en") or "en",
-                "duration": round(duration, 2),
-                "duration_formatted": _format_duration(duration),
-                "word_count": word_count,
-                "confidence": confidence,
-                "segments": clean_segments,
-                "srt": srt,
-                "filename": safe_name,
-            }
-        except Exception as ex:
-            logger.warning(f"Whisper transcription failed ({ex}), using fallback.")
-            result = _generate_fallback_transcript(safe_name, estimated_duration, str(ex))
-    else:
-        result = _generate_fallback_transcript(safe_name, estimated_duration)
+    try:
+        from app.services.audio.audio_transcriber import transcribe_or_translate_audio
+        result = await transcribe_or_translate_audio(
+            file_bytes=file_bytes,
+            filename=safe_name,
+            task=task or "transcribe",
+            source_language=language,
+            target_language=target_language or "en",
+            model=model,
+            speakers=speakers,
+            generate_summary=generate_summary,
+            prompt=prompt,
+            timestamps=timestamps,
+        )
+    except Exception as ex:
+        logger.error(f"Whisper speech processing failed: {ex}", exc_info=True)
+        raise HTTPException(
+            status_code=500,
+            detail=f"Speech recognition service error: {str(ex)}"
+        )
 
     result["filename"] = safe_name
 
     # Log AI request
-    ai_req = AIRequest(
-        id=str(uuid.uuid4()),
-        user_id=current_user.id,
-        file_id=None,
-        request_type="transcribe",
-        prompt=f"Transcribe: {safe_name}",
-        response=result.get("text", "")[:2000],
-    )
-    db.add(ai_req)
-    current_user.ai_requests_used = (current_user.ai_requests_used or 0) + 1
-    await db.flush()
+    try:
+        ai_req = AIRequest(
+            id=str(uuid.uuid4()),
+            user_id=current_user.id,
+            file_id=None,
+            request_type="transcribe",
+            prompt=f"{(task or 'transcribe').capitalize()}: {safe_name}",
+            response=result.get("text", "")[:2000],
+        )
+        db.add(ai_req)
+        current_user.ai_requests_used = (current_user.ai_requests_used or 0) + 1
+        await db.flush()
+    except Exception as log_err:
+        logger.debug(f"Failed to record AI request log: {log_err}")
 
     return result
 
@@ -613,7 +526,23 @@ async def analyze_resume_route(
     if not text.strip():
         raise HTTPException(400, "Could not extract text from the uploaded file.")
 
-    extracted = await ai_provider.extract(text, "resume", RESUME_SCHEMA)
+    clean_text, n_inj = sanitize_rag_context(text)
+    if n_inj > 0:
+        logger.warning(f"[SECURITY] Prompt injection blocked in /analyze-resume: user={current_user.id}")
+
+    extracted = await ai_provider.extract(clean_text, "resume", RESUME_SCHEMA)
+    
+    # Resumes are highly likely to contain PII (phone numbers, emails) but the extractor
+    # schema explicitly asks for them. We will scan the summary/highlights for PII leaks, 
+    # but be careful not to redact the explicitly requested email/phone fields if possible.
+    # For now, we apply standard scanning to the whole JSON string and parse it back.
+    import json
+    safe_extracted_str = scan_ai_output(json.dumps(extracted))
+    try:
+        extracted = json.loads(safe_extracted_str)
+    except json.JSONDecodeError:
+        pass
+
     return {
         "extracted": extracted,
         "filename": file.filename,

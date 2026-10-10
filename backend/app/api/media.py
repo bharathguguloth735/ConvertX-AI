@@ -166,13 +166,14 @@ async def exam_resize_image(
 async def compress_image(
     file: UploadFile = File(...),
     quality: int = Form(70),
+    target_kb: Optional[int] = Form(None),
     current_user: User = Depends(get_current_user_or_guest),
     db: AsyncSession = Depends(get_db),
 ):
     data, safe_name, _, _ = await _upload_and_get(file, current_user.id, db, "image")
     original_size = len(data)
     try:
-        out = ImageService.compress(data, quality)
+        out = ImageService.compress(data, quality=quality, target_kb=target_kb)
         name = f"{safe_name.rsplit('.', 1)[0]}_compressed.jpg"
         f = await _save_output(db, current_user.id, out, name, "image/jpeg", "compress", "image")
         reduction = round((1 - len(out) / original_size) * 100, 1)

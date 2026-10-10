@@ -120,8 +120,8 @@ class ImageService:
     # ── Compress ──────────────────────────────────────────────────────────────
 
     @staticmethod
-    def compress(image_bytes: bytes, quality: int = 70, max_dimension: Optional[int] = None) -> bytes:
-        """Compress image by reducing quality and optionally resizing."""
+    def compress(image_bytes: bytes, quality: int = 70, max_dimension: Optional[int] = None, target_kb: Optional[int] = None) -> bytes:
+        """Compress image by reducing quality, optionally targeting a maximum KB limit, and optionally resizing."""
         img = Image.open(io.BytesIO(image_bytes))
         if max_dimension:
             img.thumbnail((max_dimension, max_dimension), Image.LANCZOS)
@@ -129,7 +129,35 @@ class ImageService:
         fmt = img.format or "JPEG"
         if fmt not in ("JPEG", "WEBP"):
             fmt = "JPEG"
-        return ImageService._to_bytes(img.convert("RGB") if fmt == "JPEG" and img.mode in ("RGBA", "P") else img, fmt, quality)
+        
+        base_img = img.convert("RGB") if fmt == "JPEG" and img.mode in ("RGBA", "P") else img
+        result_bytes = ImageService._to_bytes(base_img, fmt, quality)
+        
+        if target_kb is not None and target_kb > 0:
+            target_kb = max(10, target_kb)
+            target_bytes = target_kb * 1024
+        else:
+            target_bytes = None
+        if not target_bytes or len(result_bytes) <= target_bytes:
+            return result_bytes
+            
+        # Target KB optimization loop:
+        # Step down quality progressively
+        curr_quality = min(quality, 85)
+        while curr_quality >= 15 and len(result_bytes) > target_bytes:
+            curr_quality -= 10
+            result_bytes = ImageService._to_bytes(base_img, fmt, max(curr_quality, 10))
+            
+        # If still exceeding target_bytes, downscale dimensions
+        curr_w, curr_h = base_img.size
+        scaled_img = base_img
+        while len(result_bytes) > target_bytes and curr_w > 120 and curr_h > 120:
+            curr_w = int(curr_w * 0.85)
+            curr_h = int(curr_h * 0.85)
+            scaled_img = base_img.resize((curr_w, curr_h), Image.LANCZOS)
+            result_bytes = ImageService._to_bytes(scaled_img, fmt, max(curr_quality, 25))
+            
+        return result_bytes
 
     # ── Enhancement ───────────────────────────────────────────────────────────
 

@@ -9,12 +9,28 @@ from app.config import settings
 
 
 # Engine kwargs
-engine_kwargs = {"echo": settings.is_development}
+engine_kwargs = {"echo": False}
 if "sqlite" not in settings.database_url:
     engine_kwargs.update({"pool_pre_ping": True, "pool_size": 10, "max_overflow": 20})
+else:
+    engine_kwargs.update({
+        "connect_args": {
+            "timeout": 60.0,
+            "check_same_thread": False,
+        }
+    })
 
 # Async engine
 engine = create_async_engine(settings.database_url, **engine_kwargs)
+
+@event.listens_for(engine.sync_engine, "connect")
+def set_sqlite_pragma(dbapi_connection, connection_record):
+    if "sqlite" in settings.database_url:
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA journal_mode=WAL")
+        cursor.execute("PRAGMA busy_timeout=60000")
+        cursor.execute("PRAGMA synchronous=NORMAL")
+        cursor.close()
 
 # Session factory
 AsyncSessionLocal = async_sessionmaker(

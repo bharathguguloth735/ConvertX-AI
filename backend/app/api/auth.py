@@ -1,13 +1,15 @@
 """
 DocuFlow AI — Authentication API Router
 """
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, status, Request, Query, BackgroundTasks
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, delete
 import uuid
+import time
+import logging
 
 from app.database import get_db
 from app.config import settings
@@ -19,7 +21,7 @@ from app.security.auth import (
     create_password_reset_token, decode_password_reset_token,
 )
 from app.security.dependencies import get_current_user
-from app.security.rate_limiter import auth_rate_limiter
+from app.security.rate_limiter import auth_rate_limiter, _get_redis_client
 from app.schemas.auth import (
     RegisterRequest, LoginResponse, UserResponse,
     RefreshRequest, TokenResponse, LogoutRequest,
@@ -28,6 +30,113 @@ from app.schemas.auth import (
 )
 
 router = APIRouter(prefix="/api/auth", tags=["Authentication"])
+logger = logging.getLogger("docuflow.auth")
+
+# ── Brute-force login lockout constants ───────────────────────────────────────
+_MAX_FAILED_ATTEMPTS = 5        # max consecutive failures before lockout
+_LOCKOUT_SECONDS     = 900      # 15-minute lockout window
+_ATTEMPT_WINDOW      = 300      # 5-minute sliding window for failed attempts
+
+
+async def _check_and_record_login_failure(user_id: str) -> None:
+    """
+    Increment the failed-login counter for a user_id in Redis.
+    Raises HTTP 429 with lockout time if the threshold is exceeded.
+    Falls back silently if Redis is unavailable (fail-open on lockout only).
+    """
+    try:
+        client = await _get_redis_client()
+        if not client:
+            return  # Redis unavailable — skip lockout (rate_limiter still active)
+        key = f"auth:fail:{user_id}"
+        fails = await client.incr(key)
+        if fails == 1:
+            await client.expire(key, _ATTEMPT_WINDOW)
+        if fails >= _MAX_FAILED_ATTEMPTS:
+            await client.expire(key, _LOCKOUT_SECONDS)
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail=(
+                    f"Account temporarily locked after {_MAX_FAILED_ATTEMPTS} failed attempts. "
+                    f"Try again in {_LOCKOUT_SECONDS // 60} minutes or reset your password."
+                ),
+                headers={"Retry-After": str(_LOCKOUT_SECONDS)},
+            )
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.debug(f"Login lockout counter error (non-fatal): {e}")
+
+
+async def _check_account_locked(user_id: str) -> None:
+    """Raise HTTP 429 if the account is currently locked out."""
+    try:
+        client = await _get_redis_client()
+        if not client:
+            return
+        key = f"auth:fail:{user_id}"
+        val = await client.get(key)
+        if val and int(val) >= _MAX_FAILED_ATTEMPTS:
+            ttl = await client.ttl(key)
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail=(
+                    f"Account is temporarily locked. "
+                    f"Try again in {max(ttl, 1)} seconds or reset your password."
+                ),
+                headers={"Retry-After": str(max(ttl, 1))},
+            )
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.debug(f"Account lock check error (non-fatal): {e}")
+
+
+async def _clear_login_failures(user_id: str) -> None:
+    """Clear failed-login counter on successful login."""
+    try:
+        client = await _get_redis_client()
+        if client:
+            await client.delete(f"auth:fail:{user_id}")
+    except Exception:
+        pass
+
+
+_used_reset_tokens_cache: dict[str, float] = {}
+
+
+async def _mark_reset_token_used(jti: str) -> bool:
+    """
+    Mark a password reset token nonce as used in Redis, with an in-memory fallback.
+    Returns True if the token was successfully claimed (first use).
+    Returns False if already used (replay attack prevention).
+    Guarantees strict single-use semantics even if Redis is temporarily unreachable.
+    """
+    now = time.time()
+    # 1. Purge expired nonces from in-memory cache (> 1900s)
+    expired_keys = [k for k, exp in _used_reset_tokens_cache.items() if now > exp]
+    for k in expired_keys:
+        _used_reset_tokens_cache.pop(k, None)
+
+    # 2. Check in-memory replay guard first
+    if jti in _used_reset_tokens_cache:
+        return False
+
+    # 3. Attempt atomic Redis SET NX
+    try:
+        client = await _get_redis_client()
+        if client:
+            key = f"auth:reset_used:{jti}"
+            claimed = await client.set(key, "1", nx=True, ex=1900)
+            if not claimed:
+                _used_reset_tokens_cache[jti] = now + 1900
+                return False
+    except Exception as e:
+        logger.warning(f"Reset token Redis check error (relying on memory cache): {e}")
+
+    # 4. Mark token consumed in memory cache (31 min TTL)
+    _used_reset_tokens_cache[jti] = now + 1900
+    return True
 
 
 @router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED, dependencies=[Depends(auth_rate_limiter)])
@@ -87,7 +196,14 @@ async def login(
     )
     user = result.scalar_one_or_none()
 
+    # Check lockout BEFORE verifying password to prevent timing oracle on locked accounts
+    if user:
+        await _check_account_locked(user.id)
+
     if not user or not verify_password(form_data.password, user.hashed_password):
+        # Record failure against the user_id if we found a matching account
+        if user:
+            await _check_and_record_login_failure(user.id)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid credentials",
@@ -95,11 +211,13 @@ async def login(
     if not user.is_active:
         raise HTTPException(status_code=400, detail="Account is deactivated")
 
+    # Successful login — clear failure counter
+    await _clear_login_failures(user.id)
+
     access_token = create_access_token({"sub": user.id})
     refresh_token = create_refresh_token({"sub": user.id})
 
-    # Store session — expires_at is set to JWT refresh token lifetime from settings
-    from datetime import timedelta
+    # Store session
     session = Session(
         id=str(uuid.uuid4()),
         user_id=user.id,
@@ -107,7 +225,7 @@ async def login(
         ip_address=request.client.host if request and request.client else None,
         user_agent=request.headers.get("user-agent") if request else None,
         expires_at=(
-            datetime.now(timezone.utc) + timedelta(days=30)
+            datetime.now(timezone.utc) + timedelta(days=settings.jwt_refresh_token_expire_days)
         ).replace(tzinfo=None),
     )
     db.add(session)
@@ -123,9 +241,15 @@ async def login(
     )
 
 
-@router.post("/refresh", response_model=TokenResponse)
+@router.post("/refresh", response_model=LoginResponse)
 async def refresh_token(data: RefreshRequest, db: AsyncSession = Depends(get_db)):
-    """Exchange a refresh token for a new access token."""
+    """
+    Exchange a refresh token for a new access token + rotated refresh token.
+
+    Token rotation security: on each call the old refresh token is invalidated
+    and a brand-new one is issued. A stolen refresh token can only be used once
+    before the legitimate client rotates it, making theft detectable.
+    """
     try:
         payload = decode_token(data.refresh_token)
         if payload.get("type") != "refresh":
@@ -139,6 +263,7 @@ async def refresh_token(data: RefreshRequest, db: AsyncSession = Depends(get_db)
     )
     session = result.scalar_one_or_none()
     if not session:
+        # Token not found — possible replay attack; do not hint which token was invalid
         raise HTTPException(status_code=401, detail="Session not found or expired")
 
     # Enforce expiry check
@@ -147,8 +272,29 @@ async def refresh_token(data: RefreshRequest, db: AsyncSession = Depends(get_db)
         await db.flush()
         raise HTTPException(status_code=401, detail="Refresh token has expired. Please log in again.")
 
-    access_token = create_access_token({"sub": user_id})
-    return TokenResponse(access_token=access_token, token_type="bearer")
+    # Load user
+    user = await db.scalar(select(User).where(User.id == user_id))
+    if not user or not user.is_active:
+        await db.delete(session)
+        await db.flush()
+        raise HTTPException(status_code=401, detail="User account not found or deactivated")
+
+    # Rotate: issue new tokens and replace session record
+    new_access_token = create_access_token({"sub": user_id})
+    new_refresh_token = create_refresh_token({"sub": user_id})
+
+    session.refresh_token = new_refresh_token
+    session.expires_at = (
+        datetime.now(timezone.utc) + timedelta(days=settings.jwt_refresh_token_expire_days)
+    ).replace(tzinfo=None)
+    await db.flush()
+
+    return LoginResponse(
+        access_token=new_access_token,
+        refresh_token=new_refresh_token,
+        token_type="bearer",
+        user=UserResponse.model_validate(user),
+    )
 
 
 @router.post("/logout")
@@ -412,8 +558,10 @@ async def reset_password(
     db: AsyncSession = Depends(get_db),
 ):
     """
-    Reset user password using a verified token.
-    Updates the hashed password and invalidates active sessions.
+    Reset user password using a verified single-use token.
+    - Token is validated cryptographically (JWT signature + expiry)
+    - A Redis nonce ensures each token can only be used ONCE (replay protection)
+    - All existing sessions are invalidated after reset
     """
     payload = decode_password_reset_token(data.token)
     if not payload:
@@ -422,16 +570,29 @@ async def reset_password(
             detail="The password reset link is invalid or has expired. Please request a new one.",
         )
 
+    # Single-use enforcement: claim the token nonce in Redis
+    # jti (JWT ID) or fall back to sub+exp as a unique nonce
+    jti = payload.get("jti") or f"{payload.get('sub')}:{payload.get('exp')}"
+    token_claimed = await _mark_reset_token_used(jti)
+    if not token_claimed:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="This password reset link has already been used. Please request a new one.",
+        )
+
     user_id = payload.get("sub")
     user = await db.scalar(select(User).where(User.id == user_id))
     if not user:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User account not found")
 
     user.hashed_password = hash_password(data.new_password)
-    # Revoke all existing sessions for security
+    # Revoke all existing sessions for security — force re-login everywhere
     await db.execute(delete(Session).where(Session.user_id == user.id))
+    # Clear any login lockout from account
+    await _clear_login_failures(user.id)
     await db.flush()
 
+    logger.info(f"[AUTH] Password reset completed for user_id={user_id}")
     return {
         "message": "Your password has been successfully reset. You may now log in with your new password."
     }

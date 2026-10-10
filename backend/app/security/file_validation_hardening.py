@@ -3,6 +3,9 @@ DocuFlow AI — Magic-Byte File Validation Hardening
 Validates uploaded files against known magic-byte signatures
 to detect disguised executables and corrupted/dangerous files,
 even when python-magic is unavailable.
+
+Security posture: DEFAULT-DENY — unknown signatures are rejected unless
+the category has an explicit extension-based exemption list.
 """
 import io
 import logging
@@ -56,7 +59,16 @@ MAGIC_SIGNATURES: list[tuple[bytes, str, str]] = [
     (b"#!/",                           "application/x-script", "Unix shell script"),
     (b"#!",                            "application/x-script", "Script file"),
     (b"<?php",                         "application/x-php",    "PHP script"),
-    (b"<script",                       "application/x-script", "Script content"),
+    # HTML/Script variants — all case combinations to prevent evasion
+    (b"<script",                       "application/x-script", "Script content (lower)"),
+    (b"<SCRIPT",                       "application/x-script", "Script content (upper)"),
+    (b"<Script",                       "application/x-script", "Script content (mixed)"),
+    (b"<html",                         "application/x-html",   "HTML file (lower)"),
+    (b"<HTML",                         "application/x-html",   "HTML file (upper)"),
+    (b"<!DOCTYPE",                     "application/x-html",   "HTML DOCTYPE"),
+    (b"<!doctype",                     "application/x-html",   "HTML DOCTYPE (lower)"),
+    (b"<svg",                          "application/x-svg",    "SVG file (lower)"),
+    (b"<SVG",                          "application/x-svg",    "SVG file (upper)"),
 ]
 
 # Signatures that must always be rejected, regardless of extension
@@ -70,6 +82,15 @@ DANGEROUS_SIGNATURES: set[bytes] = {
     b"#!/",
     b"#!",
     b"<?php",
+    b"<script",
+    b"<SCRIPT",
+    b"<Script",
+    b"<html",
+    b"<HTML",
+    b"<!DOCTYPE",
+    b"<!doctype",
+    b"<svg",
+    b"<SVG",
 }
 
 # Allowed MIME groups for each upload category
@@ -88,6 +109,22 @@ ALLOWED_FOR_CATEGORY: dict[str, set[str]] = {
                  "text/plain", "text/csv"},
 }
 
+# ── Dangerous content patterns — scanned in first 512 bytes ───────────────────
+# All lowercased; header is lowercased before comparison
+_DANGEROUS_CONTENT_PATTERNS: list[bytes] = [
+    b"javascript:",
+    b"vbscript:",
+    b"<script",
+    b"<?php",
+    b"#!/",
+]
+
+
+def _contains_dangerous_content(header: bytes) -> bool:
+    """Scan the first 512 bytes for embedded dangerous content patterns."""
+    header_lower = header.lower()
+    return any(pattern in header_lower for pattern in _DANGEROUS_CONTENT_PATTERNS)
+
 
 def detect_mime_from_magic_bytes(header: bytes) -> tuple[str, bool]:
     """
@@ -100,6 +137,11 @@ def detect_mime_from_magic_bytes(header: bytes) -> tuple[str, bool]:
             logger.warning(f"Dangerous file signature detected: {sig!r}")
             return f"application/x-dangerous({sig!r})", True
 
+    # Secondary scan: embedded dangerous content in header region
+    if _contains_dangerous_content(header):
+        logger.warning("Dangerous embedded content detected in file header region")
+        return "application/x-dangerous(embedded-content)", True
+
     # Match against known safe signatures
     for sig, mime, desc in MAGIC_SIGNATURES:
         if mime.startswith("application/x-") and mime not in {
@@ -109,7 +151,7 @@ def detect_mime_from_magic_bytes(header: bytes) -> tuple[str, bool]:
         if header.startswith(sig):
             return mime, False
 
-    # Unknown signature — treat as unknown but not immediately dangerous
+    # Unknown signature — return unknown, caller decides policy (DEFAULT-DENY)
     return "application/octet-stream", False
 
 
@@ -121,6 +163,10 @@ def validate_upload_magic_bytes(
     """
     Full magic-byte validation for uploaded files.
 
+    Security posture: DEFAULT-DENY
+    Files with unknown/unrecognized signatures are REJECTED.
+    Only explicitly whitelisted MIME types per category are accepted.
+
     Returns a dict:
     {
         "valid": bool,
@@ -129,11 +175,13 @@ def validate_upload_magic_bytes(
         "reason": str  (human-readable, for logging)
     }
     """
-    # Read header
-    if isinstance(file_content, (bytes, bytearray)):
-        header = bytes(file_content[:16])
+    # Read 512 bytes for broader content-pattern scanning
+    if isinstance(file_content, bytes):
+        header = file_content[:512]
+    elif isinstance(file_content, bytearray):
+        header = bytes(file_content[:512])
     else:
-        header = file_content.read(16)
+        header = file_content.read(512)
         file_content.seek(0)
 
     if len(header) == 0:
@@ -171,21 +219,20 @@ def validate_upload_magic_bytes(
         return {"valid": True, "detected_mime": detected_mime, "is_dangerous": False,
                 "reason": f"Valid {category} file: {detected_mime}"}
 
-    # Unknown signature but non-dangerous: warn but allow with caution in dev
-    if detected_mime == "application/octet-stream":
-        logger.warning(
-            f"Unknown magic bytes for '{filename}' (category={category}). "
-            f"Header: {header.hex()[:32]}. Allowing with caution."
-        )
-        return {"valid": True, "detected_mime": "application/octet-stream", "is_dangerous": False,
-                "reason": "Unknown signature — allowed with caution"}
-
+    # DEFAULT-DENY: Unknown or non-matching signature is REJECTED.
+    # This is a deliberate security decision — unknown types are never allowed through.
+    logger.warning(
+        f"File REJECTED (default-deny): unrecognized or disallowed signature for '{filename}' "
+        f"(category={category}, detected_mime={detected_mime}). "
+        f"Header hex (first 32B): {header[:32].hex()}"
+    )
     return {
         "valid": False,
         "detected_mime": detected_mime,
         "is_dangerous": False,
         "reason": (
-            f"File type '{detected_mime}' is not allowed for category '{category}'. "
-            f"Filename: '{filename}'"
+            f"File type '{detected_mime}' is not recognized or not allowed for "
+            f"category '{category}'. Filename: '{filename}'. "
+            f"If this is a valid file, ensure it has not been corrupted or renamed."
         )
     }

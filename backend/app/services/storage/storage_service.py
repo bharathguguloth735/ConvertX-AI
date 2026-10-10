@@ -7,10 +7,13 @@ import uuid
 import hmac
 import hashlib
 import time
+import shutil
+import logging
 import aiofiles
 from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import Optional
+from fastapi import HTTPException
 try:
     import boto3
     from botocore.exceptions import ClientError
@@ -19,6 +22,8 @@ except ImportError:
     ClientError = Exception
 
 from app.config import settings
+
+logger = logging.getLogger("docuflow.storage")
 
 
 def generate_signed_download_token(file_path: str, expires_in: int = 3600) -> str:
@@ -68,6 +73,10 @@ class StorageProvider(ABC):
     @abstractmethod
     async def delete(self, path: str) -> bool:
         """Delete a file. Returns True on success."""
+
+    @abstractmethod
+    async def delete_prefix(self, prefix: str) -> int:
+        """Delete all objects matching prefix (e.g. user directory). Returns count of deleted objects."""
 
     @abstractmethod
     async def exists(self, path: str) -> bool:
@@ -146,6 +155,35 @@ class LocalStorageService(StorageProvider):
             return True
         except Exception:
             return False
+
+    async def delete_prefix(self, prefix: str) -> int:
+        """Delete directory or files matching prefix under base_path (GDPR erasure)."""
+        clean_prefix = str(prefix).replace("\\", "/").strip("/.")
+        if not clean_prefix:
+            return 0
+        target = (self.base_path / clean_prefix).resolve()
+        base_resolved = self.base_path.resolve()
+        try:
+            if os.path.commonpath([str(target), str(base_resolved)]) != str(base_resolved):
+                return 0
+        except ValueError:
+            return 0
+
+        count = 0
+        try:
+            if target.exists():
+                if target.is_dir():
+                    for p in target.glob("**/*"):
+                        if p.is_file():
+                            count += 1
+                    shutil.rmtree(target, ignore_errors=True)
+                elif target.is_file():
+                    target.unlink(missing_ok=True)
+                    count = 1
+            return count
+        except Exception as e:
+            logger.warning(f"LocalStorage delete_prefix error for '{prefix}': {e}")
+            return 0
 
     async def exists(self, path: str) -> bool:
         try:
@@ -235,6 +273,36 @@ class S3StorageService(StorageProvider):
         except ClientError:
             return False
 
+    async def delete_prefix(self, prefix: str) -> int:
+        """Delete all objects in S3 matching the prefix (GDPR erasure)."""
+        import asyncio
+        if not boto3 or not self.client or not self.bucket:
+            return 0
+
+        def _sync_delete_prefix() -> int:
+            clean_prefix = str(prefix).strip("/")
+            if not clean_prefix:
+                return 0
+            paginator = self.client.get_paginator("list_objects_v2")
+            deleted_count = 0
+            for page in paginator.paginate(Bucket=self.bucket, Prefix=clean_prefix):
+                objects = page.get("Contents", [])
+                if not objects:
+                    continue
+                delete_keys = [{"Key": obj["Key"]} for obj in objects]
+                self.client.delete_objects(
+                    Bucket=self.bucket,
+                    Delete={"Objects": delete_keys, "Quiet": True}
+                )
+                deleted_count += len(delete_keys)
+            return deleted_count
+
+        try:
+            return await asyncio.to_thread(_sync_delete_prefix)
+        except Exception as e:
+            logger.warning(f"S3StorageService delete_prefix error for '{prefix}': {e}")
+            return 0
+
     async def exists(self, path: str) -> bool:
         try:
             self.client.head_object(Bucket=self.bucket, Key=path)
@@ -305,3 +373,30 @@ def generate_storage_path(user_id: str, filename: str, subfolder: str = "uploads
     ext = Path(filename).suffix.lower()
     unique_name = f"{uuid.uuid4().hex}{ext}"
     return f"{subfolder}/{user_id}/{unique_name}"
+
+
+def check_storage_capacity(incoming_bytes: int = 0, min_free_bytes: Optional[int] = None) -> bool:
+    """
+    Check if the local storage target or server filesystem has sufficient disk headroom.
+    - If storage provider is local (or during local temp file handling), verifies that
+      free_bytes - incoming_bytes >= min_free_bytes (default settings.min_disk_free_bytes).
+    - If disk headroom is insufficient, raises HTTPException(507, ...).
+    - Returns True if storage capacity is healthy.
+    """
+    threshold = min_free_bytes if min_free_bytes is not None else getattr(settings, "min_disk_free_bytes", 524288000)
+    check_dir = getattr(settings, "storage_local_path", "./uploads")
+    try:
+        os.makedirs(check_dir, exist_ok=True)
+        usage = shutil.disk_usage(check_dir)
+        free_after_upload = usage.free - max(0, incoming_bytes)
+        if free_after_upload < threshold:
+            raise HTTPException(
+                status_code=507,
+                detail=f"Insufficient storage on server: only {usage.free // (1024 * 1024)}MB free disk space remaining. Upload rejected to prevent disk exhaustion.",
+            )
+        return True
+    except HTTPException:
+        raise
+    except Exception:
+        # If filesystem check is unavailable/unsupported, allow through safely
+        return True

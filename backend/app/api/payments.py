@@ -5,8 +5,8 @@ Handles real-time transaction processing, plan upgrading, and tax invoice genera
 from datetime import datetime, timezone
 import json
 import uuid
-from typing import Optional, List
-from fastapi import APIRouter, Depends, HTTPException, status
+from typing import Optional, List, TypedDict
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
@@ -18,15 +18,30 @@ from app.models import (
 )
 from app.security.dependencies import get_current_user_or_guest, get_current_user
 from app.schemas.auth import UserResponse
+from app.security.rate_limiter import RateLimiter
 
 import hmac
 import hashlib
+import logging
 
 router = APIRouter(prefix="/api/payments", tags=["Payments & Billing"])
+logger = logging.getLogger("docuflow.payments")
 
 from app.config import settings
 
-PLAN_PRICING = {
+# Dedicated payment rate limiter — stricter than global API limiter
+# 5 payment requests per minute prevents replay attacks and brute force at scale
+_payment_limiter = RateLimiter(requests_per_minute=5, prefix="payment", window_seconds=60)
+
+class PlanPricing(TypedDict):
+    name: str
+    price: float
+    currency: str
+    conversions: int
+    ai_quota: int
+    storage_gb: int
+
+PLAN_PRICING: dict[str, PlanPricing] = {
     "student": {"name": "Student Plan", "price": 9.0, "currency": "INR", "conversions": 100, "ai_quota": 50, "storage_gb": 5},
     "pro": {"name": "Pro Plan", "price": 499.0, "currency": "INR", "conversions": 1000, "ai_quota": 500, "storage_gb": 25},
     "business": {"name": "Business Plan", "price": 1999.0, "currency": "INR", "conversions": 999999, "ai_quota": 999999, "storage_gb": 100},
@@ -80,7 +95,7 @@ async def create_payment_order(
         raise HTTPException(status_code=400, detail=f"Invalid plan '{data.plan_id}'. Available: student, pro, business.")
 
     plan_info = PLAN_PRICING[plan_key]
-    total_amount = plan_info["price"]
+    total_amount: float = float(plan_info["price"])
 
     # Student pricing is flat ₹9 exclusive pricing
     student_verified = (plan_key == "student")
@@ -106,15 +121,16 @@ async def create_payment_order(
     }
 
 
-@router.post("/verify")
+@router.post("/verify", dependencies=[Depends(_payment_limiter)])
 async def verify_payment(
     data: VerifyPaymentRequest,
-    current_user: User = Depends(get_current_user_or_guest),
+    current_user: User = Depends(get_current_user),  # Authenticated users only — no guests
     db: AsyncSession = Depends(get_db),
 ):
     """
     Verify payment authorization, upgrade user's active tier, and save transaction.
     Enforces cryptographic signature and amount validation.
+    Requires authentication — guest users cannot perform payment verification.
     """
     plan_key = data.plan_id.lower()
     if plan_key not in PLAN_PRICING:
@@ -123,8 +139,9 @@ async def verify_payment(
     plan_info = PLAN_PRICING[plan_key]
 
     # Verify amount matches configured plan price (or ₹9 / legacy ₹99 for student)
+    plan_price = float(plan_info["price"])
     is_valid_amount = (
-        abs(data.amount - plan_info["price"]) <= 0.01 or
+        abs(data.amount - plan_price) <= 0.01 or
         (plan_key == "student" and (abs(data.amount - 9.0) <= 0.01 or abs(data.amount - 99.0) <= 0.01))
     )
 
@@ -263,6 +280,84 @@ async def get_payment_history(
     return {"transactions": items, "count": len(items)}
 
 
+@router.post("/razorpay-webhook", include_in_schema=False)
+async def razorpay_webhook(
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Server-side Razorpay webhook for authoritative payment confirmation.
+    This is the ONLY trusted path for upgrading user plans from Razorpay payments.
+    The client-side /verify is an additional check but this webhook is ground truth.
+
+    Razorpay sends: X-Razorpay-Signature header + raw JSON body
+    """
+    from fastapi import Request
+    from sqlalchemy import select
+
+    body = await request.body()
+    signature = request.headers.get("X-Razorpay-Signature", "")
+
+    if not settings.razorpay_webhook_secret:
+        logger.warning("[PAYMENTS] Razorpay webhook received but RAZORPAY_WEBHOOK_SECRET not configured")
+        return {"status": "ignored", "reason": "webhook_secret_not_configured"}
+
+    # Verify HMAC-SHA256 signature
+    expected = hmac.new(
+        settings.razorpay_webhook_secret.encode("utf-8"),
+        body,
+        hashlib.sha256,
+    ).hexdigest()
+
+    if not hmac.compare_digest(expected, signature):
+        logger.warning(f"[SECURITY] Razorpay webhook signature mismatch — possible replay/forgery attempt")
+        raise HTTPException(status_code=400, detail="Invalid webhook signature")
+
+    try:
+        event = json.loads(body)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid webhook payload")
+
+    event_type = event.get("event", "")
+    logger.info(f"[PAYMENTS] Razorpay webhook event: {event_type}")
+
+    if event_type == "payment.captured":
+        payment = event.get("payload", {}).get("payment", {}).get("entity", {})
+        razorpay_order_id = payment.get("order_id", "")
+        razorpay_payment_id = payment.get("id", "")
+        amount_paise = payment.get("amount", 0)
+        amount_inr = amount_paise / 100.0
+        notes = payment.get("notes", {})
+        user_id = notes.get("user_id", "")
+        plan_key = notes.get("plan_id", "").lower()
+
+        if user_id and plan_key and plan_key in PLAN_PRICING:
+            try:
+                result = await db.execute(select(User).where(User.id == user_id))
+                user = result.scalar_one_or_none()
+                if user:
+                    user.plan = plan_key
+                    audit = AuditLog(
+                        id=str(uuid.uuid4()),
+                        user_id=user_id,
+                        action="SUBSCRIPTION_UPGRADED_WEBHOOK",
+                        details=(
+                            f"[AUTHORITATIVE] Webhook upgrade to {plan_key} for INR {amount_inr:.2f}. "
+                            f"RZP Order: {razorpay_order_id}, Payment: {razorpay_payment_id}"
+                        ),
+                    )
+                    db.add(audit)
+                    await db.flush()
+                    logger.info(
+                        f"[PAYMENTS] Webhook: upgraded user {user_id} to plan '{plan_key}' "
+                        f"via payment {razorpay_payment_id}"
+                    )
+            except Exception as e:
+                logger.error(f"[PAYMENTS] Webhook DB error: {e}")
+
+    return {"status": "ok", "event": event_type}
+
+
 @router.get("/invoice/{transaction_id}")
 async def get_invoice_details(
     transaction_id: str,
@@ -286,9 +381,9 @@ async def get_invoice_details(
         raise HTTPException(status_code=403, detail="Access denied: this invoice does not belong to your account")
 
 
-    plan_info = PLAN_PRICING.get(txn.plan.lower(), {"name": txn.plan.title(), "price": txn.amount})
-    subtotal = round(txn.amount / 1.18, 2)
-    tax = round(txn.amount - subtotal, 2)
+    txn_amount = float(txn.amount)
+    subtotal = round(txn_amount / 1.18, 2)
+    tax = round(txn_amount - subtotal, 2)
 
     return {
         "invoice_number": f"INV-DF-2026-{txn.transaction_id[-6:].upper()}",

@@ -72,11 +72,37 @@ def batch_process_task(self, batch_id: str, user_id: str, options: dict):
         batch.status = "completed"
         db.commit()
 
+        # Trigger completion webhook
+        try:
+            from app.worker.tasks import dispatch_webhook_task
+            payload = {
+                "batch_id": batch.id,
+                "status": "completed",
+                "processed_files": batch.processed_files,
+                "failed_files": batch.failed_files,
+                "output_zip_path": batch.output_zip_path
+            }
+            dispatch_webhook_task.delay(user_id, "batch.completed", payload)
+        except Exception:
+            pass
+
     except Exception as e:
         if batch:
             batch.status = "failed"
             batch.error_message = str(e)[:500]
             db.commit()
+            
+            # Trigger failure webhook
+            try:
+                from app.worker.tasks import dispatch_webhook_task
+                payload = {
+                    "batch_id": batch.id,
+                    "status": "failed",
+                    "error_message": batch.error_message
+                }
+                dispatch_webhook_task.delay(user_id, "batch.failed", payload)
+            except Exception:
+                pass
         raise
     finally:
         db.close()

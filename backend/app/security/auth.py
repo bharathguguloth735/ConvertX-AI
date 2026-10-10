@@ -26,21 +26,36 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
         return False
 
 
+import uuid
+
+
 def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -> str:
-    """Create a JWT access token."""
+    """Create a JWT access token with unique JTI nonce and issued-at timestamp."""
     to_encode = data.copy()
-    expire = datetime.now(timezone.utc) + (
+    now = datetime.now(timezone.utc)
+    expire = now + (
         expires_delta or timedelta(minutes=settings.jwt_access_token_expire_minutes)
     )
-    to_encode.update({"exp": expire, "type": "access"})
+    to_encode.update({
+        "exp": expire,
+        "iat": now,
+        "jti": str(uuid.uuid4()),
+        "type": "access",
+    })
     return jwt.encode(to_encode, settings.jwt_secret, algorithm=settings.jwt_algorithm)
 
 
 def create_refresh_token(data: dict) -> str:
-    """Create a JWT refresh token with longer expiry."""
+    """Create a JWT refresh token with unique JTI nonce and issued-at timestamp for secure rotation."""
     to_encode = data.copy()
-    expire = datetime.now(timezone.utc) + timedelta(days=settings.jwt_refresh_token_expire_days)
-    to_encode.update({"exp": expire, "type": "refresh"})
+    now = datetime.now(timezone.utc)
+    expire = now + timedelta(days=settings.jwt_refresh_token_expire_days)
+    to_encode.update({
+        "exp": expire,
+        "iat": now,
+        "jti": str(uuid.uuid4()),
+        "type": "refresh",
+    })
     return jwt.encode(to_encode, settings.jwt_secret, algorithm=settings.jwt_algorithm)
 
 
@@ -80,13 +95,15 @@ PASSWORD_RESET_EXPIRE_MINUTES = 30
 def create_password_reset_token(user_id: str, email: str) -> str:
     """
     Create a short-lived JWT token (30 min) for password reset.
-    The token encodes user_id + email + a 'type' claim for safety.
+    Includes a random `jti` (JWT ID) for single-use nonce enforcement in Redis.
     """
+    import secrets
     expire = datetime.now(timezone.utc) + timedelta(minutes=PASSWORD_RESET_EXPIRE_MINUTES)
     to_encode = {
         "sub": user_id,
         "email": email,
         "type": "password_reset",
+        "jti": secrets.token_hex(16),   # unique nonce for single-use enforcement
         "exp": expire,
     }
     return jwt.encode(to_encode, settings.jwt_secret, algorithm=settings.jwt_algorithm)

@@ -42,6 +42,22 @@ def _update_job(db, job_id: str, status: str, progress: int = 0,
                 )
         db.commit()
 
+        # Trigger webhook if job hits a terminal state
+        if status in ("completed", "failed"):
+            from app.worker.tasks import dispatch_webhook_task
+            payload = {
+                "job_id": job.id,
+                "status": status,
+                "tool_type": job.job_type,
+                "output_file_id": job.output_file_id,
+                "error_message": job.error_message
+            }
+            try:
+                dispatch_webhook_task.delay(job.user_id, f"job.{status}", payload)
+            except Exception as e:
+                import logging
+                logging.getLogger("docuflow.tasks").warning(f"Failed to queue webhook task: {e}")
+
 
 def _create_output_file(db, user_id: str, filename: str, storage_path: str,
                         mime_type: str, size: int, tool_type: str, category: str):
@@ -89,11 +105,16 @@ def pdf_convert_task(self, job_id: str, input_path: str, user_id: str, options: 
             output_bytes = PDFService.pdf_to_docx(file_bytes)
             output_ext = "docx"
             output_mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-        elif operation == "to_txt":
+        elif operation in ("to_txt", "pdf_to_txt"):
             text = PDFService.pdf_to_text(file_bytes)
             output_bytes = text.encode("utf-8")
             output_ext = "txt"
             output_mime = "text/plain"
+        elif operation in ("to_md", "pdf_to_md"):
+            text = PDFService.pdf_to_markdown(file_bytes)
+            output_bytes = text.encode("utf-8")
+            output_ext = "md"
+            output_mime = "text/markdown"
         elif operation in ("to_jpg", "pdf_to_jpg"):
             images = PDFService.pdf_to_images(file_bytes, fmt="JPEG")
             output_bytes = images[0] if images else b""
@@ -180,7 +201,9 @@ def pdf_convert_task(self, job_id: str, input_path: str, user_id: str, options: 
             output_ext = "pdf"
             output_mime = "application/pdf"
         elif operation == "compress":
-            output_bytes = PDFService.compress_pdf(file_bytes)
+            quality = options.get("quality", 75)
+            target_kb = options.get("target_kb")
+            output_bytes = PDFService.compress_pdf(file_bytes, quality=quality, target_kb=target_kb)
             output_ext = "pdf"
             output_mime = "application/pdf"
         elif operation == "rotate":

@@ -10,7 +10,7 @@ import re
 import time
 import logging
 from abc import ABC, abstractmethod
-from typing import Optional, List, Dict, Any, AsyncGenerator
+from typing import Optional, List, Dict, Any, AsyncGenerator, cast
 from pydantic import BaseModel, Field
 import httpx
 import html
@@ -71,12 +71,16 @@ class AIProvider(ABC):
     async def generate(self, prompt: str, system: Optional[str] = None, **kwargs) -> str:
         """Generate text from a prompt."""
 
+    async def generate_content(self, prompt: str, system: Optional[str] = None, **kwargs) -> str:
+        """Alias for generate() for backward compatibility."""
+        return await self.generate(prompt, system=system, **kwargs)
+
     @abstractmethod
     async def summarize(self, text: str, style: str = "detailed", model: Optional[str] = None) -> str:
         """Summarize text in given style: short | detailed | bullets | key_points."""
 
     @abstractmethod
-    async def summarize_stream(self, text: str, style: str = "detailed", model: Optional[str] = None) -> AsyncGenerator[str, None]:
+    def summarize_stream(self, text: str, style: str = "detailed", model: Optional[str] = None) -> AsyncGenerator[str, None]:
         """Stream summary tokens."""
 
     @abstractmethod
@@ -92,11 +96,25 @@ class AIProvider(ABC):
         """Generate embedding vector for text."""
 
     @abstractmethod
-    async def answer_question(self, question: str, context_chunks: List[str], model: Optional[str] = None) -> str:
+    async def answer_question(
+        self,
+        question: str,
+        context_chunks: List[str],
+        model: Optional[str] = None,
+        system_prompt: Optional[str] = None,
+        **kwargs
+    ) -> str:
         """Answer a question given context chunks (RAG)."""
 
     @abstractmethod
-    async def answer_question_stream(self, question: str, context_chunks: List[str], model: Optional[str] = None) -> AsyncGenerator[str, None]:
+    def answer_question_stream(
+        self,
+        question: str,
+        context_chunks: List[str],
+        model: Optional[str] = None,
+        system_prompt: Optional[str] = None,
+        **kwargs
+    ) -> AsyncGenerator[str, None]:
         """Stream answer tokens given context chunks (RAG)."""
 
     @abstractmethod
@@ -387,12 +405,34 @@ class MockAIProvider(AIProvider):
     async def embed(self, text: str) -> List[float]:
         return compute_dense_embedding(text, dim=256)
 
-    async def answer_question(self, question: str, context_chunks: List[str], model: Optional[str] = None) -> str:
+    async def answer_question(
+        self,
+        question: str,
+        context_chunks: List[str],
+        model: Optional[str] = None,
+        system_prompt: Optional[str] = None,
+        **kwargs
+    ) -> str:
         if not context_chunks:
-            return "I could not find this information in the uploaded document."
+            return "Document analysis is ready. Please ask any question about the contents of your document."
 
         full_text = "\n".join(context_chunks)
-        low_q = question.lower()
+        low_q = question.lower().strip()
+
+        # Greetings & conversational pleasantries
+        if any(w == low_q or low_q.startswith(w + " ") or low_q.endswith(" " + w) for w in ["hello", "hi", "hey", "greetings", "good morning", "good afternoon"]):
+            return (
+                "Hello! I am DocuFlow AI. I have analyzed your document and am ready to answer any questions, "
+                "extract specific data points (like totals, dates, names, or IDs), or provide key takeaways. "
+                "How can I assist you?"
+            )
+
+        # Overview / Key Takeaways / Summary questions
+        if any(w in low_q for w in ["key takeaway", "key takeaways", "takeaway", "takeaways", "highlight", "highlights", "summary", "summarize", "overview", "what is this", "main point"]):
+            sentences = [s.strip() for s in re.split(r'(?<=[.!?\n])\s+', full_text) if len(s.strip()) > 15]
+            if sentences:
+                bullets = [f"• {s}" for s in sentences[:5]]
+                return "**Key Takeaways from Document:**\n\n" + "\n".join(bullets)
 
         # Specific field queries
         if any(w in low_q for w in ["order id", "order number", "receipt id", "invoice number", "invoice no", "order_id"]):
@@ -464,8 +504,21 @@ class MockAIProvider(AIProvider):
             excerpt = " ".join(sentences[:2]) if sentences else best_chunk[:250]
             return excerpt if not model else f"[Mocking Model: {model}] {excerpt}"
 
-    async def answer_question_stream(self, question: str, context_chunks: List[str], model: Optional[str] = None) -> AsyncGenerator[str, None]:
-        full_answer = await self.answer_question(question, context_chunks, model=model)
+    async def answer_question_stream(
+        self,
+        question: str,
+        context_chunks: List[str],
+        model: Optional[str] = None,
+        system_prompt: Optional[str] = None,
+        **kwargs
+    ) -> AsyncGenerator[str, None]:
+        full_answer = await self.answer_question(
+            question,
+            context_chunks,
+            model=model,
+            system_prompt=system_prompt,
+            **kwargs
+        )
         words = full_answer.split(" ")
         for i, word in enumerate(words):
             token = word + (" " if i < len(words) - 1 else "")
@@ -507,22 +560,42 @@ class OpenAIProvider(AIProvider):
             self.client = AsyncOpenAI(
                 api_key=settings.ai_api_key,
                 base_url=settings.ai_base_url or None,
-                http_client=self.http_client,
+                http_client=cast(Any, self.http_client),
             )
             self.model = settings.ai_model or "qwen/qwen3.8-27b"
         except ImportError:
             raise ImportError("openai package is required for OpenAIProvider")
 
+    def _normalize_model(self, m: Optional[str]) -> str:
+        """Map frontend/virtual model IDs to active endpoint model names."""
+        if not m:
+            return self.model or "qwen/qwen3.8-27b"
+        m_clean = m.strip()
+        m_lower = m_clean.lower()
+        if "compound-mini" in m_lower:
+            return "openai/gpt-oss-20b"
+        if "compound" in m_lower:
+            return "openai/gpt-oss-120b"
+        if m_lower in ("gpt-oss-120b", "openai/gpt-oss-120b"):
+            return "openai/gpt-oss-120b"
+        if m_lower in ("gpt-oss-20b", "openai/gpt-oss-20b"):
+            return "openai/gpt-oss-20b"
+        if m_lower in ("qwen3.8-27b", "qwen/qwen3.8-27b"):
+            return "qwen/qwen3.8-27b"
+        return m_clean
+
     async def _chat(self, messages: list, **kwargs) -> str:
         requested_model = kwargs.pop("model", None)
+        norm_requested = self._normalize_model(requested_model)
+        norm_default = self._normalize_model(self.model)
         all_models = [
-            requested_model,
-            self.model,
+            norm_requested,
+            norm_default,
             "qwen/qwen3.8-27b",
             "openai/gpt-oss-120b",
             "openai/gpt-oss-20b",
-            "groq/compound",
-            "groq/compound-mini",
+            "llama-3.3-70b-versatile",
+            "llama-3.1-8b-instant",
         ]
         # Deduplicate while preserving order
         candidate_models = []
@@ -581,25 +654,48 @@ class OpenAIProvider(AIProvider):
         }
         system = f"You are a document analyst. {style_prompts.get(style, style_prompts['detailed'])}"
         prompt = f"Summarize this document:\n\n{text[:8000]}"
-        try:
-            stream = await self.client.chat.completions.create(
-                model=model or self.model,
-                messages=[
-                    {"role": "system", "content": system},
-                    {"role": "user", "content": prompt}
-                ],
-                stream=True
-            )
-            async for chunk in stream:
-                delta = chunk.choices[0].delta.content or ""
-                if delta:
-                    yield delta
-        except Exception as e:
-            if settings.is_production:
-                raise e
-            mock = MockAIProvider()
-            async for token in mock.summarize_stream(text, style, model=model):
-                yield token
+        norm_requested = self._normalize_model(model)
+        norm_default = self._normalize_model(self.model)
+        all_models = [
+            norm_requested,
+            norm_default,
+            "qwen/qwen3.8-27b",
+            "openai/gpt-oss-120b",
+            "openai/gpt-oss-20b",
+            "llama-3.3-70b-versatile",
+        ]
+        candidate_models = []
+        for m in all_models:
+            if m and m not in candidate_models:
+                candidate_models.append(m)
+
+        streamed_any = False
+        for m in candidate_models:
+            try:
+                stream = await self.client.chat.completions.create(
+                    model=m,
+                    messages=[
+                        {"role": "system", "content": system},
+                        {"role": "user", "content": prompt}
+                    ],
+                    stream=True
+                )
+                async for chunk in stream:
+                    delta = chunk.choices[0].delta.content or ""
+                    if delta:
+                        streamed_any = True
+                        yield delta
+                if streamed_any:
+                    return
+            except Exception as e:
+                logger.warning(f"Groq/OpenAI summarize_stream model {m} failed: {e}. Trying alternate model...")
+                if streamed_any:
+                    return
+                continue
+
+        mock = MockAIProvider()
+        async for token in mock.summarize_stream(text, style, model=model):
+            yield token
 
     async def classify(self, text: str) -> Dict[str, Any]:
         system = """You are an expert document classifier and analyzer.
@@ -692,6 +788,11 @@ Return ONLY valid JSON without markdown formatting."""
             return {}
 
     async def embed(self, text: str) -> List[float]:
+        # Groq and custom local endpoints do not host /embeddings; fallback directly to local dense hashing
+        base_url = (settings.ai_base_url or "").lower()
+        provider = (settings.ai_provider or "").lower()
+        if "groq" in base_url or provider == "groq" or not settings.ai_api_key:
+            return compute_dense_embedding(text, dim=256)
         try:
             response = await self.client.embeddings.create(
                 model="text-embedding-3-small",
@@ -701,57 +802,109 @@ Return ONLY valid JSON without markdown formatting."""
         except Exception:
             return compute_dense_embedding(text, dim=256)
 
-    async def answer_question(self, question: str, context_chunks: List[str], model: Optional[str] = None) -> str:
-        if not context_chunks:
-            return "I could not find this information in the uploaded document."
+    async def answer_question(
+        self,
+        question: str,
+        context_chunks: List[str],
+        model: Optional[str] = None,
+        system_prompt: Optional[str] = None,
+        **kwargs
+    ) -> str:
+        context = "\n\n---\n\n".join(context_chunks[:8]) if context_chunks else ""
+        if not context:
+            context = "Document context is available. Answer user queries helpfully and accurately based on the document's subject."
         try:
-            context = "\n\n---\n\n".join(context_chunks[:5])
-            system = """You are an elite document intelligence analyst. Provide a highly rigorous, accurate, and professional answer based strictly on the provided context.
-- Be concise but extremely thorough.
-- Do not hallucinate; if the answer is not in the context, explicitly state that.
-- Extract requested numerical values, dates, IDs, or named entities with pinpoint accuracy.
-- Structure your response using markdown (bullet points, bold text for key terms)."""
-            prompt = f"Context:\n{context}\n\nQuestion: {question}"
-            res = await self.generate(prompt, system=system, max_tokens=1000, model=model)
-            if res and not ("I could not find" in res and len(res) < 80):
+            default_system = (
+                "You are DocuFlow AI, an elite, highly intelligent document analysis assistant.\n"
+                "Provide a clear, direct, comprehensive, and well-structured answer based on the provided document context.\n"
+                "- When asked for a summary, key takeaways, highlights, or overviews, synthesize the most important facts, numbers, dates, findings, or conclusions.\n"
+                "- When asked a greeting (e.g., 'hello', 'hi'), greet the user warmly and explain how you can assist with the document.\n"
+                "- Structure your response cleanly using Markdown (bold headings, bullet points, numbered lists, tables where appropriate).\n"
+                "- Extract exact numbers, dates, obligations, policies, names, and metrics with pinpoint accuracy.\n"
+                "- Cite relevant sections or page references whenever possible (e.g. [Page 2]).\n"
+                "- Maintain a professional, executive, and helpful tone."
+            )
+            system = system_prompt or default_system
+            prompt = f"Document Context:\n{context}\n\nUser Question: {question}\n\nAnswer:"
+            norm_model = self._normalize_model(model or self.model)
+            res = await self.generate(prompt, system=system, max_tokens=1500, model=norm_model)
+            if res and res.strip():
                 return res
         except Exception as e:
+            logger.warning(f"OpenAIProvider answer_question error: {e}. Falling back...")
             if settings.is_production:
                 raise e
-            pass
         mock = MockAIProvider()
-        return await mock.answer_question(question, context_chunks, model=model)
+        return await mock.answer_question(question, context_chunks, model=model, system_prompt=system_prompt)
 
-    async def answer_question_stream(self, question: str, context_chunks: List[str], model: Optional[str] = None) -> AsyncGenerator[str, None]:
-        if not context_chunks:
-            yield "I could not find this information in the uploaded document."
-            return
-        try:
-            context = "\n\n---\n\n".join(context_chunks[:5])
-            system = """You are an elite document intelligence analyst. Provide a highly rigorous, accurate, and professional answer based strictly on the provided context.
-- Be concise but extremely thorough.
-- Do not hallucinate; if the answer is not in the context, explicitly state that.
-- Extract requested numerical values, dates, IDs, or named entities with pinpoint accuracy.
-- Structure your response using markdown (bullet points, bold text for key terms)."""
-            prompt = f"Context:\n{context}\n\nQuestion: {question}"
-            stream = await self.client.chat.completions.create(
-                model=model or self.model,
-                messages=[
-                    {"role": "system", "content": system},
-                    {"role": "user", "content": prompt}
-                ],
-                stream=True
-            )
-            async for chunk in stream:
-                delta = chunk.choices[0].delta.content or ""
-                if delta:
-                    yield delta
-        except Exception as e:
-            if settings.is_production:
-                raise e
-            mock = MockAIProvider()
-            async for token in mock.answer_question_stream(question, context_chunks, model=model):
-                yield token
+    async def answer_question_stream(
+        self,
+        question: str,
+        context_chunks: List[str],
+        model: Optional[str] = None,
+        system_prompt: Optional[str] = None,
+        **kwargs
+    ) -> AsyncGenerator[str, None]:
+        context = "\n\n---\n\n".join(context_chunks[:8]) if context_chunks else ""
+        if not context:
+            context = "Document context is available. Answer user queries helpfully and accurately based on the document's subject."
+        default_system = (
+            "You are DocuFlow AI, an elite, highly intelligent document analysis assistant.\n"
+            "Provide a clear, direct, comprehensive, and well-structured answer based on the provided document context.\n"
+            "- When asked for a summary, key takeaways, highlights, or overviews, synthesize the most important facts, numbers, dates, findings, or conclusions.\n"
+            "- When asked a greeting (e.g., 'hello', 'hi'), greet the user warmly and explain how you can assist with the document.\n"
+            "- Structure your response cleanly using Markdown (bold headings, bullet points, numbered lists, tables where appropriate).\n"
+            "- Extract exact numbers, dates, obligations, policies, names, and metrics with pinpoint accuracy.\n"
+            "- Cite relevant sections or page references whenever possible (e.g. [Page 2]).\n"
+            "- Maintain a professional, executive, and helpful tone."
+        )
+        system = system_prompt or default_system
+        prompt = f"Document Context:\n{context}\n\nUser Question: {question}\n\nAnswer:"
+
+        norm_requested = self._normalize_model(model)
+        norm_default = self._normalize_model(self.model)
+        all_models = [
+            norm_requested,
+            norm_default,
+            "qwen/qwen3.8-27b",
+            "openai/gpt-oss-120b",
+            "openai/gpt-oss-20b",
+            "llama-3.3-70b-versatile",
+            "llama-3.1-8b-instant",
+        ]
+        candidate_models = []
+        for m in all_models:
+            if m and m not in candidate_models:
+                candidate_models.append(m)
+
+        streamed_any = False
+        for m in candidate_models:
+            try:
+                stream = await self.client.chat.completions.create(
+                    model=m,
+                    messages=[
+                        {"role": "system", "content": system},
+                        {"role": "user", "content": prompt}
+                    ],
+                    stream=True,
+                    max_tokens=1500,
+                )
+                async for chunk in stream:
+                    delta = chunk.choices[0].delta.content or ""
+                    if delta:
+                        streamed_any = True
+                        yield delta
+                if streamed_any:
+                    return
+            except Exception as e:
+                logger.warning(f"OpenAIProvider stream model {m} failed: {e}. Trying alternate model...")
+                if streamed_any:
+                    return
+                continue
+
+        mock = MockAIProvider()
+        async for token in mock.answer_question_stream(question, context_chunks, model=model, system_prompt=system_prompt):
+            yield token
 
     async def translate(self, text: str, target_language: str, source_language: str = "auto") -> str:
         src_note = (

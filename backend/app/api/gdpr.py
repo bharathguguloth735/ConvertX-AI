@@ -40,55 +40,167 @@ class DataExportResponse(BaseModel):
 
 async def _purge_user_data(user_id: str, db: AsyncSession) -> None:
     """
-    Background task: irreversibly anonymize and deactivate user account.
-    - Deletes all uploaded files from storage
-    - Anonymizes user record (email, name) and deactivates the account
-    - Logs the deletion event for compliance audit
+    Background task: irreversibly anonymize and purge user account and all personal data
+    in compliance with GDPR Article 17 (Right to Erasure) & DPDP Act.
+    - Gathers and deletes all storage files (files, student IDs, social media downloads)
+    - Purges all storage prefixes across S3 and local storage (uploads, processed, social, students)
+    - Deletes all personal and transactional artifacts (files, webhooks, API keys, OCR, invoices, AI prompts)
+    - Scrubs PII from support tickets and payment transaction logs
+    - Revokes all active sessions & tokens
+    - Irreversibly anonymizes the user account record and marks it inactive
     """
     from sqlalchemy import text
     try:
-        logger.info(f"[GDPR] Starting data purge for user_id={user_id}")
+        logger.info(f"[GDPR] Starting comprehensive data purge for user_id={user_id}")
 
-        # Delete user files from local storage
+        # ── Step 1: Collect individual file storage paths ────────────────────
+        storage_keys: set[str] = set()
+
+        # 1a. Uploaded files
         try:
-            from app.config import settings
-            import os
-            user_dir = os.path.join(settings.storage_local_path, f"user_{user_id}")
-            if os.path.exists(user_dir):
-                import shutil
-                shutil.rmtree(user_dir, ignore_errors=True)
-                logger.info(f"[GDPR] Deleted file storage for user_id={user_id}")
+            result = await db.execute(
+                text("SELECT storage_path FROM files WHERE user_id = :uid"),
+                {"uid": user_id},
+            )
+            for row in result.fetchall():
+                if row.storage_path:
+                    storage_keys.add(row.storage_path)
         except Exception as e:
-            logger.warning(f"[GDPR] Storage cleanup warning for user_id={user_id}: {e}")
+            logger.warning(f"[GDPR] Could not fetch file records for user_id={user_id}: {e}")
 
-        # Anonymize user record — only update columns that exist in the current schema
-        # Uses a safe approach: update only known-good columns
+        # 1b. Student verification document IDs
+        try:
+            result = await db.execute(
+                text("SELECT id_card_path FROM student_verifications WHERE user_id = :uid"),
+                {"uid": user_id},
+            )
+            for row in result.fetchall():
+                if row.id_card_path:
+                    storage_keys.add(row.id_card_path)
+        except Exception as e:
+            logger.warning(f"[GDPR] Could not fetch student ID paths for user_id={user_id}: {e}")
+
+        # 1c. Social media downloaded media
+        try:
+            result = await db.execute(
+                text("SELECT storage_path FROM social_media_downloads WHERE user_id = :uid"),
+                {"uid": user_id},
+            )
+            for row in result.fetchall():
+                if row.storage_path:
+                    storage_keys.add(row.storage_path)
+        except Exception as e:
+            logger.warning(f"[GDPR] Could not fetch social media paths for user_id={user_id}: {e}")
+
+        # ── Step 2: Delete files and purge storage prefixes (Local & S3) ─────
+        from app.services.storage.storage_service import storage
+        deleted_count = 0
+        for key in storage_keys:
+            try:
+                await storage.delete(key)
+                deleted_count += 1
+            except Exception as file_err:
+                logger.warning(f"[GDPR] Could not delete storage key '{key}': {file_err}")
+
+        # Purge all user directory prefixes across storage backend (S3 bucket or local FS)
+        user_prefixes = [
+            f"uploads/{user_id}",
+            f"processed/{user_id}",
+            f"social/{user_id}",
+            f"students/{user_id}",
+            f"user_{user_id}",
+            f"temp/{user_id}",
+        ]
+        total_prefix_purged = 0
+        for prefix in user_prefixes:
+            try:
+                purged = await storage.delete_prefix(prefix)
+                total_prefix_purged += purged
+            except Exception as prefix_err:
+                logger.warning(f"[GDPR] Prefix purge warning for '{prefix}': {prefix_err}")
+
+        logger.info(
+            f"[GDPR] Storage purge complete for user_id={user_id}: "
+            f"{deleted_count} direct objects, {total_prefix_purged} prefix objects deleted."
+        )
+
+        # ── Step 3: Delete DB records containing personal files & integrations
+        db_cleanup_tables = [
+            ("student_verifications", "user_id"),
+            ("social_media_downloads", "user_id"),
+            ("invoice_results", "user_id"),
+            ("ocr_results", "user_id"),
+            ("ai_requests", "user_id"),
+            ("tool_usages", "user_id"),
+            ("api_keys", "user_id"),
+            ("webhook_endpoints", "user_id"),
+            ("files", "user_id"),
+            ("jobs", "user_id"),
+            ("sessions", "user_id"),
+        ]
+        for tbl, col in db_cleanup_tables:
+            try:
+                await db.execute(text(f"DELETE FROM {tbl} WHERE {col} = :uid"), {"uid": user_id})
+            except Exception as tbl_err:
+                logger.warning(f"[GDPR] Table cleanup warning for {tbl}: {tbl_err}")
+
+        # ── Step 4: Scrub PII from retained compliance tables ────────────────
         try:
             await db.execute(
                 text("""
-                    UPDATE users
-                    SET
-                        email = :anon_email,
-                        full_name = 'Deleted User',
-                        hashed_password = '',
-                        is_active = false
-                    WHERE id = :user_id
+                    UPDATE payment_transactions
+                    SET billing_name = '[PURGED]', billing_email = '[PURGED]'
+                    WHERE user_id = :uid
                 """),
-                {
-                    "anon_email": f"deleted_{user_id[:8]}@docuflow.deleted",
-                    "user_id": user_id,
-                },
+                {"uid": user_id},
             )
-            await db.commit()
-            logger.info(f"[GDPR] User record anonymized for user_id={user_id}")
-        except Exception as db_err:
-            await db.rollback()
-            logger.error(f"[GDPR] DB anonymization failed for user_id={user_id}: {db_err}")
-            raise
+        except Exception as pay_err:
+            logger.warning(f"[GDPR] Payment scrubbing notice for user_id={user_id}: {pay_err}")
+
+        try:
+            await db.execute(
+                text("""
+                    UPDATE support_tickets
+                    SET user_name = 'Deleted User', user_email = 'deleted@docuflow.deleted', message = '[PURGED BY USER REQUEST]'
+                    WHERE user_id = :uid
+                """),
+                {"uid": user_id},
+            )
+        except Exception as ticket_err:
+            logger.warning(f"[GDPR] Ticket scrubbing notice for user_id={user_id}: {ticket_err}")
+
+        # ── Step 5: Anonymize user account record & mark inactive ─────────────
+        anon_email = f"deleted_{user_id[:8]}@docuflow.deleted"
+        await db.execute(
+            text("""
+                UPDATE users
+                SET
+                    email = :anon_email,
+                    username = :anon_user,
+                    full_name = 'Deleted User',
+                    hashed_password = '',
+                    avatar_url = NULL,
+                    is_active = false,
+                    is_email_verified = false,
+                    storage_used_bytes = 0,
+                    ai_requests_used = 0,
+                    conversions_used = 0
+                WHERE id = :user_id
+            """),
+            {
+                "anon_email": anon_email,
+                "anon_user": f"deleted_{user_id[:8]}",
+                "user_id": user_id,
+            },
+        )
+        await db.commit()
+        logger.info(f"[GDPR] Successfully purged and anonymized user_id={user_id}")
 
     except Exception as exc:
+        await db.rollback()
         logger.error(f"[GDPR] Data purge FAILED for user_id={user_id}: {exc}")
         raise
+
 
 
 # ─── Endpoints ────────────────────────────────────────────────────────────────

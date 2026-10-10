@@ -93,6 +93,32 @@ class UpdateProfileRequest(BaseModel):
     full_name: Optional[str] = Field(None, max_length=200)
     avatar_url: Optional[str] = Field(None, max_length=500)
 
+    @field_validator("avatar_url")
+    @classmethod
+    def validate_avatar_url(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return v
+        v = v.strip()
+        if not v:
+            return None
+        # Block dangerous URI schemes
+        lower = v.lower()
+        for blocked in ("javascript:", "vbscript:", "data:", "file:"):
+            if lower.startswith(blocked):
+                raise ValueError(f"Avatar URL scheme is not allowed: {blocked}")
+        # Must be an absolute HTTP/HTTPS URL
+        if not (lower.startswith("http://") or lower.startswith("https://")):
+            raise ValueError("Avatar URL must be an absolute https:// URL")
+        # Block cloud metadata endpoints (SSRF protection)
+        import re
+        _BLOCKED_HOSTS = re.compile(
+            r"(169\.254\.169\.254|metadata\.google\.internal|localhost|127\.0\.0\.1|::1)",
+            re.IGNORECASE,
+        )
+        if _BLOCKED_HOSTS.search(v):
+            raise ValueError("Avatar URL points to a blocked host")
+        return v
+
 
 class ChangePasswordRequest(BaseModel):
     current_password: str

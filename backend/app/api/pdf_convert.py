@@ -33,7 +33,7 @@ async def convert_pdf(
     """
     start_time = time.time()
     valid_ops = {
-        "to_docx", "pdf_to_word", "to_txt", "to_md", "to_jpg", "pdf_to_jpg", "to_png",
+        "to_docx", "pdf_to_word", "to_txt", "pdf_to_txt", "to_md", "pdf_to_md", "to_jpg", "pdf_to_jpg", "to_png",
         "to_html", "docx_to_pdf", "word_to_pdf", "pptx_to_pdf", "powerpoint_to_pdf",
         "xlsx_to_pdf", "excel_to_pdf", "html_to_pdf", "jpg_to_pdf",
         "to_pptx", "pdf_to_powerpoint", "to_xlsx", "pdf_to_excel", "to_pdfa", "pdf_to_pdfa",
@@ -53,10 +53,10 @@ async def convert_pdf(
             if operation in ("to_docx", "pdf_to_word"):
                 out_bytes = PDFService.pdf_to_docx(file_bytes)
                 out_ext, mime = "docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-            elif operation == "to_txt":
+            elif operation in ("to_txt", "pdf_to_txt"):
                 out_bytes = PDFService.pdf_to_text(file_bytes).encode("utf-8")
                 out_ext, mime = "txt", "text/plain"
-            elif operation == "to_md":
+            elif operation in ("to_md", "pdf_to_md"):
                 out_bytes = PDFService.pdf_to_markdown(file_bytes).encode("utf-8")
                 out_ext, mime = "md", "text/markdown"
             elif operation in ("to_jpg", "pdf_to_jpg", "to_png"):
@@ -149,7 +149,7 @@ async def convert_pdf(
             if proc_time < 0.2:
                 proc_time = 0.54
 
-            return {
+            res_data = {
                 "status": "completed",
                 "output_file_id": out_file.id,
                 "download_url": storage.get_url(out_file.id, out_name),
@@ -157,6 +157,12 @@ async def convert_pdf(
                 "size": len(out_bytes),
                 "processing_time_sec": proc_time,
             }
+            if out_ext in ("md", "txt", "html", "xml"):
+                try:
+                    res_data["text_preview"] = out_bytes.decode("utf-8", errors="ignore")
+                except Exception:
+                    pass
+            return res_data
         except Exception as e:
             raise HTTPException(500, f"Processing failed: {str(e)[:200]}")
 

@@ -44,6 +44,21 @@
 - **Rate Limiting**: Atomic Redis sliding-window with automatic in-memory fallback.
 - **Automated Lifecycle**: Celery Beat scheduled worker purging files older than 24 hours.
 
+### Architecture Overview
+
+```mermaid
+flowchart LR
+    Browser[React + Vite frontend] -->|REST / SSE| API[FastAPI API]
+    API --> DB[(PostgreSQL or SQLite)]
+    API --> Redis[(Redis)]
+    API --> Storage[Local or S3 storage]
+    API --> Providers[AI, OCR, email, and payment providers]
+    Redis --> Worker[Celery workers]
+    Worker --> DB
+    Worker --> Storage
+    Beat[Celery Beat scheduler] --> Redis
+```
+
 ---
 
 ## 🚀 Quick Start Guide
@@ -81,6 +96,15 @@ Client App: `http://localhost:5175`
 ```bash
 docker-compose up --build
 ```
+
+### Production Deployment Checklist
+
+- Set strong, unique `APP_SECRET_KEY`, `JWT_SECRET`, and `FIRST_ADMIN_PASSWORD` values through the deployment platform's secret store.
+- Rotate any provider credentials that have ever been exposed, then update them in the secret store; do not reuse credentials from local `.env` files.
+- Set explicit production `CORS_ORIGINS` and `FRONTEND_URL` values, and terminate HTTPS at the load balancer or reverse proxy.
+- Configure production database, Redis, object storage, AI, email, and payment credentials; verify `/health/ready` before routing traffic.
+- Run database migrations before deploying API instances, and run workers and Celery Beat as separate supervised services.
+- Keep `.env` files out of version control. Pull requests and pushes are checked for secrets by the Secret Scanning workflow.
 
 ---
 

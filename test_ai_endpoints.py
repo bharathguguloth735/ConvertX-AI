@@ -1,8 +1,10 @@
 import urllib.request
+import urllib.error
 import json
 import sys
 
-sys.stdout.reconfigure(encoding='utf-8')
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding='utf-8')
 
 def test_endpoints():
     print("--- Running AI Endpoints Tests ---")

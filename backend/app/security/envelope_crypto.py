@@ -1,19 +1,46 @@
 """
 DocuFlow AI — Ephemeral Envelope Encryption (AES-256-GCM)
 Protects sensitive customer documents at rest with per-file ephemeral keys.
+
+Key Hierarchy:
+  Master Secret (app_secret_key)
+    └── KEK  (HKDF-SHA256, 32 bytes) — Key Encryption Key
+          └── DEK  (random AESGCM key, 32 bytes) — per-file Data Encryption Key
+                └── Ciphertext (AES-256-GCM)
+
+Envelope layout (binary):
+  [1B version][12B dek_nonce][48B wrapped_dek][12B payload_nonce][ciphertext+tag]
 """
 import os
-import hashlib
 from typing import Tuple
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+from cryptography.hazmat.primitives import hashes
 from app.config import settings
 
 VERSION_BYTE = b"\x01"
 
+# Static salt — changing this invalidates all previously encrypted envelopes.
+_KEK_SALT = b"docuflow-kek-salt-v1-2026"
+_KEK_INFO = b"docuflow-envelope-kek"
+
 
 def _derive_kek(master_secret: str) -> bytes:
-    """Derive 256-bit Key Encryption Key (KEK) using SHA-256."""
-    return hashlib.sha256(f"docuflow-kek:{master_secret}".encode("utf-8")).digest()
+    """
+    Derive 256-bit Key Encryption Key (KEK) using HKDF-SHA256.
+
+    HKDF is the correct primitive for key derivation (RFC 5869).
+    It provides proper domain separation, extraction, and expansion —
+    unlike raw SHA-256 which is vulnerable to length-extension and
+    provides no key-stretching against weak master secrets.
+    """
+    hkdf = HKDF(
+        algorithm=hashes.SHA256(),
+        length=32,
+        salt=_KEK_SALT,
+        info=_KEK_INFO,
+    )
+    return hkdf.derive(master_secret.encode("utf-8"))
 
 
 def encrypt_envelope(plaintext: bytes) -> bytes:

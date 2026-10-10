@@ -18,6 +18,7 @@ class Settings(BaseSettings):
 
     # Application
     app_env: str = "development"
+    testing: bool = False
     app_secret_key: str = "dev-secret-key-change-in-prod"
     app_name: str = "DocuFlow AI"
     app_version: str = "1.0.0"
@@ -27,9 +28,16 @@ class Settings(BaseSettings):
     database_url: str = "sqlite+aiosqlite:///./docuflow.db"
     sync_database_url: str = "sqlite:///./docuflow.db"
 
-    # Database (NoSQL - MongoDB Atlas for AI Chat, Invoices, OCR, RAG Chunks)
+    # Database (NoSQL / Document Store: Cloudflare D1 + KV or MongoDB Atlas)
+    nosql_provider: str = "cloudflare"  # "cloudflare", "mongodb", or "auto"
     mongodb_url: str = ""
     mongodb_db_name: str = "docuflow"
+
+    # Cloudflare Edge Database (D1 SQL + Workers KV Document Cache)
+    cloudflare_account_id: str = ""
+    cloudflare_api_token: str = ""
+    cloudflare_d1_database_id: str = ""
+    cloudflare_kv_namespace_id: str = ""
 
     # Redis
     redis_url: str = "redis://localhost:6379/0"
@@ -48,6 +56,7 @@ class Settings(BaseSettings):
     storage_local_path: str = "./uploads"
     storage_bucket: str = "docuflow-files"
     storage_cdn_url: str = ""
+    min_disk_free_bytes: int = 524288000  # 500 MB safety headroom
 
     # AWS S3
     aws_access_key_id: str = ""
@@ -122,7 +131,7 @@ class Settings(BaseSettings):
     def validate_secrets(self) -> "Settings":
         """Fail fast in production if default dev secrets are still in use."""
         _insecure_keys = {"dev-secret-key-change-in-prod", "jwt-secret-change-in-prod", ""}
-        _insecure_passwords = {"Admin@123456", "admin", "password", "changeme", "admin123", ""}
+        _insecure_passwords = {"Admin@123456", "admin", "password", "changeme", "admin123", "12345678", "123456789", ""}
         if self.app_env == "production":
             if self.app_secret_key in _insecure_keys:
                 raise ValueError(
@@ -145,7 +154,15 @@ class Settings(BaseSettings):
                 raise ValueError(
                     "SECURITY ERROR: 'MONGODB_URL' must be configured in production."
                 )
+            # CORS wildcard + credentials is a known security misconfiguration
+            origins = [o.strip() for o in self.cors_origins.split(",")]
+            if "*" in origins:
+                raise ValueError(
+                    "SECURITY ERROR: 'CORS_ORIGINS' must not contain '*' in production "
+                    "when allow_credentials=True. Set explicit origins instead."
+                )
         return self
+
 
     @property
     def is_development(self) -> bool:
@@ -167,15 +184,17 @@ settings = get_settings()
 def is_celery_broker_active() -> bool:
     """Check if the Celery/Redis broker is actively reachable without blocking."""
     import socket
+    from urllib.parse import urlparse
     broker = getattr(settings, "celery_broker_url", "")
     if not broker or broker.startswith("memory://"):
         return False
     try:
-        if "localhost" in broker or "127.0.0.1" in broker:
-            s = socket.create_connection(("127.0.0.1", 6379), timeout=0.05)
-            s.close()
-            return True
-        return False
+        parsed = urlparse(broker)
+        host = parsed.hostname or "127.0.0.1"
+        port = parsed.port or 6379
+        s = socket.create_connection((host, port), timeout=0.3)
+        s.close()
+        return True
     except Exception:
         return False
 

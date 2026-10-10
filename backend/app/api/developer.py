@@ -7,10 +7,11 @@ import hashlib
 import secrets
 import time
 import uuid
+import logging
 from datetime import datetime, timezone
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Header, UploadFile, File, Form, status
-from pydantic import BaseModel
+from pydantic import BaseModel, EmailStr
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
@@ -20,7 +21,10 @@ from app.security.dependencies import get_current_user
 from app.services.storage.storage_service import storage, generate_storage_path
 from app.security.file_validation import sanitize_filename, detect_mime_type
 from app.services.pdf.pdf_service import PDFService
+from app.services.email.email_service import email_service
+from app.database_mongo import get_mongo_db
 
+logger = logging.getLogger("docuflow.developer")
 router = APIRouter(tags=["Developer API"])
 
 
@@ -81,6 +85,61 @@ class CreateApiKeyRequest(BaseModel):
 class CreateWebhookRequest(BaseModel):
     url: str
     events: Optional[str] = "job.completed,job.failed"
+
+
+class DeveloperWaitlistRequest(BaseModel):
+    email: EmailStr
+    name: Optional[str] = None
+    use_case: Optional[str] = None
+
+
+@router.post("/api/developer/waitlist")
+@router.post("/developer/waitlist")
+async def register_developer_waitlist(
+    data: DeveloperWaitlistRequest,
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Register a developer for API early access.
+    Dispatches a confirmation email to the developer and an alert to the platform administrator.
+    """
+    email_clean = data.email.lower().strip()
+    
+    # 1. Record registration in MongoDB / local persistence
+    record = {
+        "email": email_clean,
+        "name": data.name or email_clean.split("@")[0],
+        "use_case": data.use_case,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "status": "pending_early_access",
+    }
+    
+    try:
+        mongo_db = get_mongo_db()
+        if mongo_db is not None:
+            await mongo_db["developer_waitlist"].update_one(
+                {"email": email_clean},
+                {"$set": record},
+                upsert=True
+            )
+    except Exception as e:
+        logger.warning(f"Could not persist developer waitlist entry to MongoDB: {e}")
+
+    # 2. Dispatch real-time confirmation email to the developer
+    dev_email_res = await email_service.send_developer_early_access_email(email_clean)
+    
+    # 3. Dispatch notification email to the administrator / platform owner
+    admin_email_res = await email_service.send_admin_developer_waitlist_alert(email_clean)
+
+    logger.info(f"Developer waitlist registration for {email_clean}: dev_email={dev_email_res.get('success')}, admin_alert={admin_email_res.get('success')}")
+
+    return {
+        "success": True,
+        "email": email_clean,
+        "message": "You are on the priority developer early access list! A confirmation email has been sent.",
+        "developer_email_sent": dev_email_res.get("success", False),
+        "admin_notified": admin_email_res.get("success", False),
+    }
 
 
 @router.get("/api/developer/api-keys")
@@ -239,7 +298,33 @@ async def delete_webhook(
     return {"message": "Webhook deleted"}
 
 
+@router.post("/api/developer/webhooks/{webhook_id}/ping")
+async def ping_webhook(
+    webhook_id: str,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Trigger a test ping event to verify the webhook integration."""
+    result = await db.execute(
+        select(WebhookEndpoint).where(
+            WebhookEndpoint.id == webhook_id, WebhookEndpoint.user_id == current_user.id
+        )
+    )
+    hook = result.scalar_one_or_none()
+    if not hook:
+        raise HTTPException(404, "Webhook not found")
+        
+    from app.worker.tasks import dispatch_webhook_task
+    dispatch_webhook_task.delay(
+        current_user.id, 
+        "ping", 
+        {"message": "DocuFlow AI webhook ping successful", "webhook_id": hook.id}
+    )
+    return {"message": "Ping event dispatched asynchronously. Check your server logs."}
+
+
 # ─── Public REST API v1 ───────────────────────────────────────────────────────
+
 
 @router.post("/api/v1/convert")
 async def public_v1_convert(

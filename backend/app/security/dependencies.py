@@ -98,12 +98,52 @@ async def get_current_user_or_guest(
     return guest
 
 
-def require_admin(current_user: User = Depends(get_current_user)) -> User:
-    """Dependency: ensures the current user is an admin."""
+from fastapi import Request
+
+def require_admin(request: Request, current_user: User = Depends(get_current_user)) -> User:
+    """Dependency: ensures the current user is an admin and restricts access by IP if configured."""
     if current_user.role != UserRole.ADMIN:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Admin access required",
         )
+    
+    import os
+    admin_ips = os.environ.get("ADMIN_IP_ALLOWLIST", "*")
+    if admin_ips != "*":
+        allowed_ips = {ip.strip() for ip in admin_ips.split(",") if ip.strip()}
+        client_ip = request.client.host if request.client else "unknown"
+        
+        forwarded = request.headers.get("X-Forwarded-For")
+        if forwarded:
+            client_ip = forwarded.split(",")[0].strip()
+            
+        if client_ip not in allowed_ips:
+            import logging
+            logger = logging.getLogger("docuflow.security")
+            logger.warning(f"[SECURITY] Blocked admin access from unauthorized IP: {client_ip} for user {current_user.id}")
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Admin access from this IP is restricted",
+            )
+            
     return current_user
 
+
+def require_verified_email(current_user: User = Depends(get_current_user)) -> User:
+    """
+    Dependency: ensures the authenticated user has verified their email.
+
+    Use this on AI, payment, and premium feature endpoints to prevent
+    unverified accounts from accessing sensitive capabilities.
+    """
+    if not current_user.is_email_verified:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=(
+                "Email verification required. "
+                "Please verify your email address to access this feature. "
+                "Check your inbox or request a new verification link at /api/auth/resend-verification."
+            ),
+        )
+    return current_user

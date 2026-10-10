@@ -42,6 +42,21 @@ def send_email_task(
         return {"success": False, "error": str(exc)}
 
 
+def _run_async_or_threaded(coro):
+    """Safely execute an async coroutine from sync Celery worker or async test runner."""
+    import asyncio
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        loop = None
+    if loop and loop.is_running():
+        import concurrent.futures
+        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+            return pool.submit(asyncio.run, coro).result()
+    else:
+        return asyncio.run(coro)
+
+
 @celery_app.task(
     name="app.workers.email_tasks.send_verification_email_task",
     bind=True,
@@ -56,8 +71,7 @@ def send_verification_email_task(
 ):
     """Celery task to send an email verification link asynchronously."""
     try:
-        import asyncio
-        return asyncio.run(email_service.send_verification_email(to_email, verify_url, name))
+        return _run_async_or_threaded(email_service.send_verification_email(to_email, verify_url, name))
     except Exception as exc:
         logger.error(f"Error in send_verification_email_task to {to_email}: {exc}")
         if self.request.retries < self.max_retries:
@@ -79,8 +93,7 @@ def send_password_reset_email_task(
 ):
     """Celery task to send a password reset link asynchronously."""
     try:
-        import asyncio
-        return asyncio.run(email_service.send_password_reset_email(to_email, reset_url, name))
+        return _run_async_or_threaded(email_service.send_password_reset_email(to_email, reset_url, name))
     except Exception as exc:
         logger.error(f"Error in send_password_reset_email_task to {to_email}: {exc}")
         if self.request.retries < self.max_retries:

@@ -308,5 +308,166 @@ class EmailService:
         text = f"Hello {display_name},\n\nPlease reset your password for {settings.app_name} by visiting:\n{reset_url}\n\nThis link will expire in 30 minutes. If you did not request this, you can safely ignore this email."
         return await self.send_email(to_email, subject, html, text)
 
+    async def send_developer_early_access_email(self, to_email: str) -> Dict[str, any]:
+        """Send an early access confirmation email to a developer."""
+        display_name = to_email.split("@")[0]
+        subject = f"🚀 You're on the DocuFlow AI Developer Early Access List!"
+        html = f"""
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <meta charset="utf-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+            <style>
+                body {{ font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #0b0f19; color: #f1f5f9; padding: 24px 12px; margin: 0; }}
+                .container {{ max-width: 600px; margin: 0 auto; background: #131b2e; border-radius: 16px; padding: 36px; border: 1px solid #1e293b; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }}
+                .badge {{ display: inline-flex; align-items: center; background: rgba(59, 130, 246, 0.15); color: #60a5fa; padding: 6px 14px; border-radius: 9999px; font-size: 12px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; margin-bottom: 20px; border: 1px solid rgba(59, 130, 246, 0.3); }}
+                h1 {{ font-size: 24px; color: #ffffff; margin-top: 0; margin-bottom: 12px; font-weight: 800; }}
+                p {{ font-size: 15px; color: #94a3b8; line-height: 1.6; margin-bottom: 16px; }}
+                .highlight-box {{ background: rgba(15, 23, 42, 0.7); border: 1px solid #1e293b; border-radius: 12px; padding: 20px; margin: 24px 0; }}
+                .perk-item {{ display: flex; align-items: flex-start; margin-bottom: 12px; font-size: 14px; color: #cbd5e1; }}
+                .perk-item:last-child {{ margin-bottom: 0; }}
+                .footer {{ font-size: 12px; color: #64748b; text-align: center; margin-top: 32px; border-top: 1px solid #1e293b; padding-top: 20px; }}
+            </style>
+        </head>
+        <body>
+            <div class="container">
+                <div class="badge">Developer API • Early Access</div>
+                <h1>Welcome to the Future of File Processing</h1>
+                <p>Hello <strong>{display_name}</strong>,</p>
+                <p>Thank you for requesting early access to the <strong>DocuFlow AI Developer API & SDKs</strong>. You are officially confirmed on our priority developer waitlist!</p>
+                
+                <div class="highlight-box">
+                    <p style="margin: 0 0 14px 0; font-weight: 700; color: #f8fafc; font-size: 14px;">What you will get upon release:</p>
+                    <div class="perk-item">🔑 <strong>Dedicated Sandbox API Key</strong> — with 10,000 complimentary requests</div>
+                    <div class="perk-item">⚡ <strong>Sub-100ms Ingestion</strong> — for universal PDF, OCR, Image, Audio & Video operations</div>
+                    <div class="perk-item">📦 <strong>Idiomatic SDKs</strong> — production-ready client libraries for Python, Node.js & Go</div>
+                    <div class="perk-item">🛡️ <strong>Zero Retention Security</strong> — ephemeral in-memory processing with AES-256 encryption</div>
+                </div>
+
+                <p>We are putting the finishing touches on our sandbox environment and API documentation. We'll send your credentials and onboarding guide directly to this email address the moment provisioning opens.</p>
+                <p style="margin-top: 24px; color: #cbd5e1;">Happy building,<br><strong>The DocuFlow AI Engineering Team</strong></p>
+                <div class="footer">
+                    DocuFlow AI — All-in-One AI Document & Media Platform<br>
+                    You received this email because you signed up for API early access at docuflowai.com.
+                </div>
+            </div>
+        </body>
+        </html>
+        """
+        text = (
+            f"Hello {display_name},\n\n"
+            f"Thank you for requesting early access to the DocuFlow AI Developer API & SDKs! "
+            f"You are officially confirmed on our priority developer waitlist.\n\n"
+            f"What you will get upon release:\n"
+            f"- Dedicated Sandbox API Key with 10,000 complimentary requests\n"
+            f"- Sub-100ms Ingestion for PDF, OCR, Image, Audio & Video\n"
+            f"- Official client libraries for Python, Node.js & Go\n"
+            f"- Zero Retention ephemeral processing with AES-256 encryption\n\n"
+            f"We will email your credentials the moment provisioning opens.\n\n"
+            f"Best regards,\nThe DocuFlow AI Engineering Team"
+        )
+        return await self.send_email(to_email, subject, html, text)
+
+    async def send_admin_developer_waitlist_alert(self, developer_email: str) -> Dict[str, any]:
+        """Notify the admin when a new developer signs up for early access."""
+        admin_email = settings.first_admin_email or settings.smtp_user or "bharathguguloth735@gmail.com"
+        subject = f"🔔 [DocuFlow AI] New Developer API Early Access: {developer_email}"
+        html = f"""
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <meta charset="utf-8">
+            <style>
+                body {{ font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0f172a; color: #f8fafc; padding: 20px; }}
+                .box {{ max-width: 500px; margin: 0 auto; background: #1e293b; border-radius: 12px; padding: 24px; border: 1px solid #334155; }}
+                h2 {{ color: #38bdf8; margin-top: 0; }}
+                .item {{ margin: 8px 0; font-size: 14px; color: #cbd5e1; }}
+                .tag {{ background: #0284c7; color: white; padding: 2px 8px; border-radius: 4px; font-weight: bold; }}
+            </style>
+        </head>
+        <body>
+            <div class="box">
+                <h2>New Developer API Signup</h2>
+                <div class="item"><strong>Email:</strong> <span class="tag">{developer_email}</span></div>
+                <div class="item"><strong>Source:</strong> API Documentation Coming Soon Page (/docs)</div>
+                <div class="item"><strong>Status:</strong> Confirmation email dispatched to developer</div>
+            </div>
+        </body>
+        </html>
+        """
+        text = f"New Developer API Signup:\nEmail: {developer_email}\nSource: /docs Coming Soon page\nStatus: Confirmation email sent"
+        return await self.send_email(admin_email, subject, html, text)
+
+    async def send_contact_confirmation_email(self, to_email: str, name: str, subject: str) -> Dict[str, any]:
+        """Send an acknowledgment email to the user who contacted support."""
+        email_subject = f"[{settings.app_name}] We received your inquiry: {subject}"
+        html = f"""
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <meta charset="utf-8">
+            <style>
+                body {{ font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0f172a; color: #f8fafc; padding: 24px 12px; }}
+                .box {{ max-width: 580px; margin: 0 auto; background: #1e293b; border-radius: 14px; padding: 32px; border: 1px solid #334155; }}
+                h1 {{ font-size: 20px; color: #ffffff; margin-top: 0; }}
+                p {{ font-size: 14px; color: #cbd5e1; line-height: 1.6; }}
+                .card {{ background: #0f172a; border-radius: 8px; padding: 16px; margin: 20px 0; border-left: 4px solid #3b82f6; }}
+                .footer {{ font-size: 12px; color: #64748b; text-align: center; margin-top: 24px; }}
+            </style>
+        </head>
+        <body>
+            <div class="box">
+                <h1>Thank You for Contacting {settings.app_name}</h1>
+                <p>Hello <strong>{name}</strong>,</p>
+                <p>We have received your message regarding <strong>{subject}</strong>. Our support and legal compliance team will review your inquiry and respond within <strong>2 business days</strong>.</p>
+                <div class="card">
+                    <p style="margin: 0; font-size: 13px; color: #94a3b8;"><strong>Inquiry Subject:</strong> {subject}</p>
+                    <p style="margin: 4px 0 0 0; font-size: 12px; color: #64748b;">Ticket reference generated automatically</p>
+                </div>
+                <p>If you have urgent details to add, simply reply to this email.</p>
+                <div class="footer">
+                    Sent automatically by {settings.app_name} Support Desk
+                </div>
+            </div>
+        </body>
+        </html>
+        """
+        text = f"Hello {name},\n\nWe received your message regarding '{subject}'. Our team will respond within 2 business days.\n\nBest regards,\n{settings.app_name} Support"
+        return await self.send_email(to_email, email_subject, html, text)
+
+    async def send_admin_contact_alert(self, sender_name: str, sender_email: str, subject: str, message: str) -> Dict[str, any]:
+        """Send notification to admin when someone submits a contact or legal inquiry."""
+        admin_email = settings.first_admin_email or settings.smtp_user or "bharathguguloth735@gmail.com"
+        email_subject = f"📨 [DocuFlow Support Inquiry] {subject} - From: {sender_name}"
+        html = f"""
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <meta charset="utf-8">
+            <style>
+                body {{ font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0f172a; color: #f8fafc; padding: 20px; }}
+                .box {{ max-width: 600px; margin: 0 auto; background: #1e293b; border-radius: 12px; padding: 24px; border: 1px solid #334155; }}
+                h2 {{ color: #60a5fa; margin-top: 0; font-size: 18px; }}
+                .item {{ margin: 8px 0; font-size: 14px; color: #cbd5e1; }}
+                .msg {{ background: #0b0f19; border: 1px solid #1e293b; border-radius: 8px; padding: 16px; margin-top: 16px; font-size: 14px; color: #e2e8f0; white-space: pre-wrap; }}
+            </style>
+        </head>
+        <body>
+            <div class="box">
+                <h2>New Support / Policy Inquiry</h2>
+                <div class="item"><strong>Sender Name:</strong> {sender_name}</div>
+                <div class="item"><strong>Sender Email:</strong> <a href="mailto:{sender_email}" style="color: #38bdf8;">{sender_email}</a></div>
+                <div class="item"><strong>Subject:</strong> {subject}</div>
+                <div class="msg">{message}</div>
+            </div>
+        </body>
+        </html>
+        """
+        text = f"New Support Inquiry:\nFrom: {sender_name} ({sender_email})\nSubject: {subject}\n\nMessage:\n{message}"
+        return await self.send_email(admin_email, email_subject, html, text)
+
 
 email_service = EmailService()
+
+

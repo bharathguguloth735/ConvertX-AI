@@ -3,6 +3,7 @@ DocuFlow AI — File Upload & Management API
 """
 import uuid
 import os
+import logging
 from pathlib import Path
 from typing import List, Optional
 from urllib.parse import quote
@@ -16,11 +17,17 @@ from app.database import get_db
 from app.models import File as FileModel, FileStatus, ToolCategory, User
 from app.security.dependencies import get_current_user, get_current_user_or_guest
 from app.security.file_validation import detect_mime_type, sanitize_filename, get_file_hash
+from app.security.file_validation_hardening import validate_upload_magic_bytes
 from pydantic import BaseModel
-from app.services.storage.storage_service import storage, generate_storage_path
+from app.services.storage.storage_service import storage, generate_storage_path, check_storage_capacity
 from app.config import settings
+from datetime import datetime, timezone, timedelta
+from sqlalchemy import select, func, desc
 
 router = APIRouter(prefix="/api/files", tags=["Files"])
+logger = logging.getLogger("docuflow.api.files")
+
+_MAX_UPLOADS_PER_HOUR = 50  # Per-user upload frequency throttle
 
 
 class PresignUploadRequest(BaseModel):
@@ -40,8 +47,11 @@ async def presign_upload_endpoint(
     Generate a direct presigned upload URL for large files (>50MB).
     Bypasses API server proxy memory overhead.
     """
+    # Pre-flight check: ensure server/storage has sufficient free disk space
+    check_storage_capacity(incoming_bytes=data.file_size or 0)
+
     safe_name = sanitize_filename(data.filename or "upload.bin")
-    storage_path = generate_storage_path(current_user.id, safe_name, data.category or "uploads")
+    storage_path = generate_storage_path(str(current_user.id), safe_name, data.category or "uploads")
     mime = data.mime_type or "application/octet-stream"
 
     presign_info = storage.generate_presigned_upload_url(storage_path, content_type=mime, expires_in=3600)
@@ -49,14 +59,14 @@ async def presign_upload_endpoint(
     file_id = str(uuid.uuid4())
     db_file = FileModel(
         id=file_id,
-        user_id=current_user.id,
+        user_id=str(current_user.id),
         original_filename=safe_name,
         stored_filename=os.path.basename(storage_path),
         storage_path=storage_path,
         mime_type=mime,
         file_size=data.file_size or 0,
         file_extension=Path(safe_name).suffix.lower(),
-        status=FileStatus.PENDING,
+        status=FileStatus.PENDING.value,
         category=ToolCategory(data.category) if data.category in [c.value for c in ToolCategory] else ToolCategory.DOCUMENT,
     )
     db.add(db_file)
@@ -84,13 +94,16 @@ async def upload_direct_local(
     if not verify_signed_download_token(path, token):
         raise HTTPException(403, "Invalid or expired upload token")
 
+    # Pre-flight disk space headroom guard
+    check_storage_capacity(incoming_bytes=file.size or 0)
+
     content = await file.read()
     await storage.upload(content, path, file.content_type or "application/octet-stream")
 
     result = await db.execute(select(FileModel).where(FileModel.storage_path == path))
     f = result.scalar_one_or_none()
     if f:
-        f.status = FileStatus.COMPLETED
+        f.status = FileStatus.COMPLETED.value
         f.file_size = len(content)
         await db.commit()
 
@@ -115,13 +128,54 @@ async def upload_file(
     if file_size > 524288000:
         raise HTTPException(status_code=413, detail="File too large")
 
-    # Detect MIME type from content
+    # Pre-flight check: verify disk headroom before persisting file
+    check_storage_capacity(incoming_bytes=file_size)
+
+    # ── Per-user upload frequency throttle ──────────────────────────────────
+    # Prevents flood attacks that exhaust DB and disk even within per-file size limits
+    one_hour_ago = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(hours=1)
+    uploads_this_hour = await db.scalar(
+        select(func.count(FileModel.id)).where(
+            FileModel.user_id == current_user.id,
+            FileModel.created_at >= one_hour_ago,
+        )
+    ) or 0
+    if uploads_this_hour >= _MAX_UPLOADS_PER_HOUR:
+        raise HTTPException(
+            status_code=429,
+            detail=f"Upload limit reached: max {_MAX_UPLOADS_PER_HOUR} uploads per hour. Try again later.",
+            headers={"Retry-After": "3600"},
+        )
+
+    # ── Magic-byte validation (DEFAULT-DENY hardened check) ──────────────────
+    # This is the critical gate: rejects executables, scripts, HTML, and unknown types.
+    # Uses the hardened validator that was NOT previously called on this endpoint.
+    cat = category or "document"
+    validation = validate_upload_magic_bytes(
+        file_bytes, category=cat, filename=file.filename or ""
+    )
+    if not validation["valid"]:
+        if validation["is_dangerous"]:
+            logger.warning(
+                f"[SECURITY] Dangerous file upload blocked: user={current_user.id} "
+                f"file='{file.filename}' detected_mime={validation['detected_mime']}"
+            )
+            raise HTTPException(
+                status_code=415,
+                detail="This file type is not permitted and has been blocked for security reasons.",
+            )
+        raise HTTPException(
+            status_code=415,
+            detail=f"File type not allowed for category '{cat}': {validation['reason']}",
+        )
+
+    # Detect MIME type from content (for DB record accuracy)
     detected_mime = detect_mime_type(file_bytes, file.filename or "")
     safe_name = sanitize_filename(file.filename or "upload")
     ext = Path(safe_name).suffix.lower()
 
     # Generate storage path
-    storage_path = generate_storage_path(current_user.id, safe_name)
+    storage_path = generate_storage_path(str(current_user.id), safe_name)
 
     # Upload to storage
     await storage.upload(file_bytes, storage_path, detected_mime)
@@ -129,21 +183,21 @@ async def upload_file(
     # Create database record
     db_file = FileModel(
         id=str(uuid.uuid4()),
-        user_id=current_user.id,
+        user_id=str(current_user.id),
         original_filename=safe_name,
         stored_filename=os.path.basename(storage_path),
         storage_path=storage_path,
         mime_type=detected_mime,
         file_size=file_size,
         file_extension=ext,
-        status=FileStatus.UPLOADED,
+        status=FileStatus.UPLOADED.value,
         category=category,
     )
     db.add(db_file)
     await db.flush()
 
     # Update user storage usage
-    current_user.storage_used_bytes = (current_user.storage_used_bytes or 0) + file_size
+    current_user.storage_used_bytes = int(current_user.storage_used_bytes or 0) + file_size
     await db.flush()
 
     return {
@@ -202,7 +256,7 @@ async def list_files(
                 "tool_type": f.tool_type,
                 "is_output": f.is_output,
                 "created_at": f.created_at.isoformat() if f.created_at else None,
-                "download_url": storage.get_url(f.id, f.original_filename),
+                "download_url": storage.get_url(str(f.id), str(f.original_filename)),
             }
             for f in files
         ],
@@ -236,7 +290,7 @@ async def get_file(
         "category": f.category,
         "tool_type": f.tool_type,
         "created_at": f.created_at.isoformat() if f.created_at else None,
-        "download_url": storage.get_url(f.id, f.original_filename),
+        "download_url": storage.get_url(str(f.id), str(f.original_filename)),
     }
 
 
@@ -277,13 +331,13 @@ async def download_file(
     )
     if not has_access and token:
         from app.services.storage.storage_service import verify_signed_download_token
-        if verify_signed_download_token(file_id, token) or verify_signed_download_token(f.storage_path, token):
+        if verify_signed_download_token(file_id, token) or verify_signed_download_token(str(f.storage_path), token):
             has_access = True
 
     if not has_access:
         raise HTTPException(status_code=403, detail="Access denied")
 
-    file_bytes = await storage.download(f.storage_path)
+    file_bytes = await storage.download(str(f.storage_path))
 
     # Determine accurate download filename
     import re
@@ -316,8 +370,8 @@ async def download_file(
         canonical_ext = ext if ext.startswith('.') else f'.{ext}'
     elif f.mime_type and f.mime_type.lower() in MIME_EXT_MAP:
         canonical_ext = MIME_EXT_MAP[f.mime_type.lower()]
-    elif f.stored_filename and '.' in f.stored_filename:
-        canonical_ext = Path(f.stored_filename).suffix.lower()
+    elif f.stored_filename and '.' in str(f.stored_filename):
+        canonical_ext = Path(str(f.stored_filename)).suffix.lower()
 
     # Ensure dl_name ends with canonical extension if present
     if canonical_ext and not dl_name.lower().endswith(canonical_ext.lower()):
@@ -330,10 +384,14 @@ async def download_file(
         safe_ascii_name = f"download{canonical_ext or ''}"
     encoded_name = quote(dl_name, safe='')
 
-    if dl_name.isascii():
-        content_disp = f'attachment; filename="{safe_ascii_name}"'
-    else:
-        content_disp = f'attachment; filename="{safe_ascii_name}"; filename*=utf-8\'\'{encoded_name}'
+    import mimetypes
+    media_type = f.mime_type
+    if not media_type or media_type == "application/octet-stream":
+        guessed, _ = mimetypes.guess_type(dl_name)
+        media_type = guessed or "application/octet-stream"
+
+    # Always provide both ASCII quoted filename and RFC 5987 UTF-8 encoded filename
+    content_disp = f'attachment; filename="{safe_ascii_name}"; filename*=UTF-8\'\'{encoded_name}'
 
     headers = {
         "Content-Disposition": content_disp,
@@ -346,7 +404,7 @@ async def download_file(
 
     return Response(
         content=file_bytes,
-        media_type=f.mime_type or "application/octet-stream",
+        media_type=str(media_type or "application/octet-stream"),
         headers=headers,
     )
 
@@ -368,11 +426,11 @@ async def delete_file(
     if not f:
         raise HTTPException(status_code=404, detail="File not found")
 
-    f.status = FileStatus.DELETED
-    current_user.storage_used_bytes = max(0, (current_user.storage_used_bytes or 0) - f.file_size)
+    f.status = FileStatus.DELETED.value
+    current_user.storage_used_bytes = max(0, int(current_user.storage_used_bytes or 0) - int(f.file_size or 0))
 
     # Delete from storage
-    await storage.delete(f.storage_path)
+    await storage.delete(str(f.storage_path))
     await db.flush()
 
     return {"message": "File deleted"}

@@ -53,3 +53,29 @@ def cleanup_temporary_files_task():
     except Exception as exc:
         logger.error(f"Failed during cleanup_temporary_files_task: {exc}")
 
+
+@celery_app.task(bind=True, name="app.worker.tasks.dispatch_webhook_task", max_retries=5)
+def dispatch_webhook_task(self, user_id: str, event_type: str, payload_data: dict):
+    """
+    Celery task to dispatch a webhook notification asynchronously.
+    """
+    logger.info(f"Dispatching webhook for event {event_type} (User: {user_id})")
+    try:
+        from app.services.webhook_service import dispatch_webhook_sync
+        
+        # Get synchronous session for worker
+        from sqlalchemy import create_engine
+        from sqlalchemy.orm import sessionmaker
+        engine = create_engine(settings.sync_database_url)
+        SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+        db = SessionLocal()
+        
+        try:
+            dispatch_webhook_sync(db, user_id, event_type, payload_data)
+        finally:
+            db.close()
+            
+    except Exception as exc:
+        logger.error(f"Webhook dispatch failed: {exc}")
+        # Retry with exponential backoff
+        self.retry(exc=exc, countdown=2 ** self.request.retries)

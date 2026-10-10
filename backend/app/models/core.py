@@ -3,7 +3,9 @@ DocuFlow AI — Core Database Models
 """
 from datetime import datetime, timezone
 from enum import Enum
+from typing import Optional
 from sqlalchemy import Column, String, Integer, Float, Boolean, DateTime, Text, ForeignKey, Index
+from sqlalchemy.orm import Mapped, mapped_column
 from app.database import Base
 
 
@@ -21,6 +23,7 @@ class SubscriptionPlan(str, Enum):
 
 
 class FileStatus(str, Enum):
+    PENDING = "pending"
     UPLOADED = "uploaded"
     PROCESSING = "processing"
     COMPLETED = "completed"
@@ -50,21 +53,21 @@ class JobStatus(str, Enum):
 class User(Base):
     __tablename__ = "users"
 
-    id = Column(String(36), primary_key=True, index=True)
-    email = Column(String(255), unique=True, nullable=False, index=True)
-    username = Column(String(100), unique=True, nullable=False, index=True)
-    hashed_password = Column(String(255), nullable=False)
-    full_name = Column(String(255), nullable=True)
-    avatar_url = Column(Text, nullable=True)
-    role = Column(String(50), default=UserRole.USER.value, nullable=False)
-    plan = Column(String(50), default=SubscriptionPlan.FREE.value, nullable=False)
-    is_active = Column(Boolean, default=True)
-    is_email_verified = Column(Boolean, default=False)
-    storage_used_bytes = Column(Integer, default=0)
-    ai_requests_used = Column(Integer, default=0)
-    conversions_used = Column(Integer, default=0)
-    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
-    last_login_at = Column(DateTime, nullable=True)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, index=True)
+    email: Mapped[str] = mapped_column(String(255), unique=True, nullable=False, index=True)
+    username: Mapped[str] = mapped_column(String(100), unique=True, nullable=False, index=True)
+    hashed_password: Mapped[str] = mapped_column(String(255), nullable=False)
+    full_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    avatar_url: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    role: Mapped[str] = mapped_column(String(50), default=UserRole.USER.value, nullable=False)
+    plan: Mapped[str] = mapped_column(String(50), default=SubscriptionPlan.FREE.value, nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    is_email_verified: Mapped[bool] = mapped_column(Boolean, default=False)
+    storage_used_bytes: Mapped[int] = mapped_column(Integer, default=0)
+    ai_requests_used: Mapped[int] = mapped_column(Integer, default=0)
+    conversions_used: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
+    last_login_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
 
 
 class Session(Base):
@@ -88,26 +91,27 @@ class File(Base):
         Index("ix_files_user_created", "user_id", "created_at"),
     )
 
-    id = Column(String(36), primary_key=True, index=True)
-    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
-    original_filename = Column(String(255), nullable=False)
-    stored_filename = Column(String(255), nullable=False)
-    storage_path = Column(Text, nullable=False)
-    mime_type = Column(String(100), nullable=False)
-    file_size = Column(Integer, nullable=False)
-    file_extension = Column(String(20), nullable=False)
-    status = Column(String(50), default=FileStatus.COMPLETED.value, nullable=False)
-    tool_type = Column(String(50), nullable=True)
-    category = Column(String(50), nullable=True)
-    is_output = Column(Boolean, default=False)
-    parent_file_id = Column(String(36), ForeignKey("files.id", ondelete="SET NULL"), nullable=True)
-    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, index=True)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    original_filename: Mapped[str] = mapped_column(String(255), nullable=False)
+    stored_filename: Mapped[str] = mapped_column(String(255), nullable=False)
+    storage_path: Mapped[str] = mapped_column(Text, nullable=False)
+    mime_type: Mapped[str] = mapped_column(String(100), nullable=False)
+    file_size: Mapped[int] = mapped_column(Integer, nullable=False)
+    file_extension: Mapped[str] = mapped_column(String(20), nullable=False)
+    status: Mapped[str] = mapped_column(String(50), default=FileStatus.COMPLETED.value, nullable=False)
+    tool_type: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+    category: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+    is_output: Mapped[bool] = mapped_column(Boolean, default=False)
+    parent_file_id: Mapped[Optional[str]] = mapped_column(String(36), ForeignKey("files.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
 
 
 class Job(Base):
     __tablename__ = "jobs"
     __table_args__ = (
         Index("ix_jobs_user_status", "user_id", "status"),
+        Index("ix_jobs_user_created", "user_id", "created_at"),
     )
 
     id = Column(String(36), primary_key=True, index=True)
@@ -183,6 +187,7 @@ class AuditLog(Base):
     __tablename__ = "audit_logs"
     __table_args__ = (
         Index("ix_audit_logs_created", "created_at"),
+        Index("ix_audit_logs_user_created", "user_id", "created_at"),
     )
 
     id = Column(String(36), primary_key=True, index=True)
@@ -213,22 +218,22 @@ ProcessingJob = Job
 class PaymentTransaction(Base):
     __tablename__ = "payment_transactions"
 
-    id = Column(String(36), primary_key=True, index=True)
-    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
-    order_id = Column(String(100), unique=True, nullable=False, index=True)
-    transaction_id = Column(String(100), unique=True, nullable=False, index=True)
-    plan = Column(String(50), nullable=False)
-    amount = Column(Float, nullable=False)
-    currency = Column(String(10), default="INR")
-    payment_method = Column(String(50), nullable=False)  # upi, card, netbanking, wallet
-    payment_status = Column(String(50), default="success", nullable=False)
-    billing_name = Column(String(255), nullable=True)
-    billing_email = Column(String(255), nullable=True)
-    tax_amount = Column(Float, default=0.0)
-    bank_ref = Column(String(100), nullable=True)
-    receipt_url = Column(Text, nullable=True)
-    metadata_json = Column(Text, nullable=True)
-    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, index=True)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    order_id: Mapped[str] = mapped_column(String(100), unique=True, nullable=False, index=True)
+    transaction_id: Mapped[str] = mapped_column(String(100), unique=True, nullable=False, index=True)
+    plan: Mapped[str] = mapped_column(String(50), nullable=False)
+    amount: Mapped[float] = mapped_column(Float, nullable=False)
+    currency: Mapped[str] = mapped_column(String(10), default="INR")
+    payment_method: Mapped[str] = mapped_column(String(50), nullable=False)  # upi, card, netbanking, wallet
+    payment_status: Mapped[str] = mapped_column(String(50), default="success", nullable=False)
+    billing_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    billing_email: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    tax_amount: Mapped[float] = mapped_column(Float, default=0.0)
+    bank_ref: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    receipt_url: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    metadata_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
 
 
 class ApiKey(Base):

@@ -246,6 +246,22 @@ class TestConfigProductionSecretValidation:
                 sync_database_url="sqlite:///./test.db",
             )
 
+    def test_prod_mode_common_admin_password_raises(self):
+        """A commonly guessable first-admin password must be rejected in production."""
+        from app.config import Settings
+        import pydantic
+        with pytest.raises((ValueError, pydantic.ValidationError)):
+            Settings(
+                app_env="production",
+                app_secret_key="a" * 32,
+                jwt_secret="b" * 32,
+                first_admin_password="12345678",
+                ai_api_key="configured",
+                mongodb_url="mongodb://configured",
+                database_url="sqlite+aiosqlite:///./test.db",
+                sync_database_url="sqlite:///./test.db",
+            )
+
     def test_prod_mode_strong_secrets_ok(self):
         """In production mode strong secrets MUST pass validation."""
         from app.config import Settings
@@ -253,6 +269,9 @@ class TestConfigProductionSecretValidation:
             app_env="production",
             app_secret_key="a" * 32,
             jwt_secret="b" * 32,
+            first_admin_password="strong-test-password",
+            ai_api_key="configured",
+            mongodb_url="mongodb://configured",
             database_url="sqlite+aiosqlite:///./test.db",
             sync_database_url="sqlite:///./test.db",
         )

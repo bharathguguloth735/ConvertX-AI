@@ -25,11 +25,67 @@ class SummarizeRequest(BaseModel):
     model: Optional[str] = None
 
 
+class ChatHistoryItem(BaseModel):
+    role: str  # "user" | "assistant"
+    text: Optional[str] = None
+    content: Optional[str] = None
+
+
 class AskDocumentRequest(BaseModel):
     file_id: Optional[str] = None
     document_id: Optional[str] = None
     question: str
     model: Optional[str] = None
+    history: Optional[List[ChatHistoryItem]] = None
+
+
+def generate_dynamic_sample_questions(text: str, filename: str) -> List[str]:
+    """Generate 4-6 smart contextual questions based on document content."""
+    low_text = (filename + " " + text[:6000]).lower()
+
+    if any(k in low_text for k in ["policy", "regulation", "code of conduct", "employee", "handbook", "hr", "conduct"]):
+        return [
+            "What is the core summary and purpose of this document?",
+            "What are the critical employee obligations and compliance requirements?",
+            "What are the rules regarding data security, privacy, and confidentiality?",
+            "Identify any violations, disciplinary actions, or termination clauses.",
+            "What are the key policies on work hours, leave, or benefits?",
+        ]
+    elif any(k in low_text for k in ["invoice", "receipt", "billing", "bill to", "tax invoice", "purchase order"]):
+        return [
+            "What is the total amount due, tax calculation, and payment terms?",
+            "List all billed line items with quantities and unit prices.",
+            "Who is the issuing party and billing customer with contact details?",
+            "What are the critical payment due dates and banking details?",
+        ]
+    elif any(k in low_text for k in ["contract", "agreement", "lease", "nda", "terms of service", "legal"]):
+        return [
+            "What are the primary obligations and deliverables for each party?",
+            "What are the termination conditions, notice periods, and renewal terms?",
+            "Identify any liabilities, indemnities, warranties, or penalties.",
+            "What governing law and dispute resolution mechanisms apply?",
+        ]
+    elif any(k in low_text for k in ["resume", "curriculum vitae", "candidate", "experience", "education"]):
+        return [
+            "What are the candidate's core technical competencies and skills?",
+            "Summarize the candidate's professional work history and achievements.",
+            "What educational qualifications and certifications are listed?",
+            "Highlight candidate strengths and potential role recommendations.",
+        ]
+    elif any(k in low_text for k in ["financial", "balance sheet", "revenue", "profit", "cash flow", "audit"]):
+        return [
+            "What are the key financial numbers, revenue, and profit metrics?",
+            "What are the primary operational expenses or debt obligations?",
+            "Identify any major financial risks or regulatory disclosures.",
+            "Summarize the executive financial outlook and growth drivers.",
+        ]
+    else:
+        return [
+            "What is the core summary and primary objective of this document?",
+            "What are the critical dates, deadlines, obligations, or milestones?",
+            "Identify any potential risks, liabilities, or essential caveats.",
+            "Extract all key numbers, metrics, and actionable recommendations.",
+        ]
 
 
 class TranslateRequest(BaseModel):

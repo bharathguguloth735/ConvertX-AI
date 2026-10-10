@@ -100,7 +100,7 @@ class SocialMediaService:
         lock_key = f"lock:media_download:{url_hash}"
         cache_meta_key = f"cache:media_meta:{url_hash}"
 
-        client = _get_redis_client()
+        client = await _get_redis_client()
 
         # 1. Check Redis cache first
         if client:
