@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client'
 import * as Sentry from "@sentry/react";
 import App from './App.tsx'
 import './index.css'
+import './mobile/mobile.css'
 
 if (import.meta.env.VITE_SENTRY_DSN) {
   Sentry.init({

@@ -230,7 +230,7 @@ export const SocialMediaToolPage: React.FC<SocialMediaToolPageProps> = ({
   };
 
   return (
-    <div className="min-h-screen text-slate-900 pt-24 pb-16 px-4 sm:px-6 relative overflow-hidden">
+    <div className="min-h-screen text-slate-900 pt-20 pb-16 px-4 sm:px-6 relative overflow-hidden">
       {/* Dynamic Background Glows */}
       <div className="absolute top-0 left-1/4 w-96 h-96 bg-purple-500/5 rounded-full blur-3xl pointer-events-none" />
       <div className="absolute top-1/3 right-1/4 w-96 h-96 bg-pink-500/5 rounded-full blur-3xl pointer-events-none" />

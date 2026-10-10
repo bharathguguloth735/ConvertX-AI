@@ -1,4 +1,4 @@
-// DocuFlow AI — Robust File Downloader Utility
+// DocuFlow AI — Robust Native File Downloader Utility
 import { useAuthStore } from '@/store/authStore';
 import toast from 'react-hot-toast';
 
@@ -34,7 +34,7 @@ export function getDownloadUrlWithToken(url: string, preferredFilename?: string)
   let finalUrl = url;
 
   // If filename is not in path, append it for maximum URL-based resilience
-  if (cleanFilename && !finalUrl.includes(encodeURIComponent(cleanFilename))) {
+  if (cleanFilename) {
     const isDownloadEndpoint = finalUrl.includes('/api/files/download/');
     if (isDownloadEndpoint) {
       const parts = finalUrl.split('?');
@@ -42,7 +42,13 @@ export function getDownloadUrlWithToken(url: string, preferredFilename?: string)
       const query = parts[1] ? `?${parts[1]}` : '';
       const pathSegments = basePath.split('/');
       const lastSeg = pathSegments[pathSegments.length - 1];
-      if (lastSeg !== encodeURIComponent(cleanFilename) && lastSeg.length >= 30) {
+
+      // Check if last segment is a raw UUID (32 hex or 36 char with hyphens) without a filename
+      const isUUID =
+        /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(lastSeg) ||
+        /^[0-9a-fA-F]{32}$/.test(lastSeg);
+
+      if (isUUID) {
         finalUrl = `${basePath}/${encodeURIComponent(cleanFilename)}${query}`;
       }
     }
@@ -62,89 +68,66 @@ export function getDownloadUrlWithToken(url: string, preferredFilename?: string)
 }
 
 /**
- * Downloads a file safely by:
- * 1. Fetching the file into memory as a Blob.
- * 2. Creating an in-memory same-origin `blob:` URL.
- * 3. Setting the mandatory HTML5 `download` attribute on an anchor tag.
- * 4. Triggering the download and delaying object URL revocation by 60 seconds.
+ * Downloads a file cleanly and reliably by triggering a native browser download:
  * 
- * This is 100% resilient across Chromium, Microsoft Edge, Firefox, and Safari,
- * completely preventing browsers from stripping filenames or saving files as bare UUIDs.
+ * 1. For server URLs: Uses the authenticated finalUrl directly with HTML5 `download` attribute
+ *    and server `Content-Disposition` header. This completely avoids converting to an in-memory
+ *    Blob URL, which in Microsoft Edge / Chrome causes user activation loss and drops the filename,
+ *    resulting in downloads named as raw UUIDs without file extensions!
+ * 
+ * 2. For local `blob:` / `data:` URLs: Dispatches a native click on the offscreen anchor.
  */
-export async function downloadFile(
+export function downloadFile(
   url: string,
   preferredFilename?: string
-): Promise<void> {
+): void {
   const cleanFilename = sanitizeDownloadFilename(preferredFilename);
+  const finalUrl = getDownloadUrlWithToken(url, preferredFilename);
+  const toastId = 'download-progress';
 
-  // If already a local blob/data URL, trigger direct anchor download
+  // If already a local blob/data URL (e.g. client-side canvas, pdf-lib in memory)
   if (url.startsWith('data:') || url.startsWith('blob:')) {
     const a = document.createElement('a');
-    a.style.display = 'none';
+    a.style.position = 'fixed';
+    a.style.left = '-9999px';
+    a.style.top = '-9999px';
+    a.style.opacity = '0';
     a.href = url;
     if (cleanFilename) {
       a.setAttribute('download', cleanFilename);
+      a.download = cleanFilename;
     }
     document.body.appendChild(a);
     a.click();
     setTimeout(() => {
       if (document.body.contains(a)) document.body.removeChild(a);
-    }, 5000);
-    toast.success(`Downloading ${cleanFilename}...`, { id: 'download-progress', duration: 2500 });
+    }, 2000);
+    toast.success(`Downloading ${cleanFilename}...`, { id: toastId, duration: 2500 });
     return;
   }
 
-  const finalUrl = getDownloadUrlWithToken(url, preferredFilename);
-  const toastId = 'download-progress';
-  toast.loading(`Preparing ${cleanFilename}...`, { id: toastId });
-
-  try {
-    const response = await fetch(finalUrl, {
-      method: 'GET',
-      credentials: 'include',
-    });
-
-    if (!response.ok) {
-      throw new Error(`Server returned HTTP ${response.status}`);
-    }
-
-    const blob = await response.blob();
-    const blobUrl = window.URL.createObjectURL(blob);
-
-    const a = document.createElement('a');
-    a.style.display = 'none';
-    a.href = blobUrl;
+  // For server URLs: trigger native browser download directly and synchronously.
+  // This preserves the active user gesture in Chromium/Edge, delegates to the server's
+  // Content-Disposition header, and completely eliminates the bug where Edge renames
+  // downloaded files to temporary in-memory blob UUIDs without an extension!
+  const a = document.createElement('a');
+  a.style.position = 'fixed';
+  a.style.left = '-9999px';
+  a.style.top = '-9999px';
+  a.style.opacity = '0';
+  a.href = finalUrl;
+  if (cleanFilename) {
+    a.setAttribute('download', cleanFilename);
     a.download = cleanFilename;
-    document.body.appendChild(a);
-    a.click();
-
-    toast.success(`Downloaded ${cleanFilename}`, { id: toastId, duration: 3000 });
-
-    // Delay revocation by 60 seconds so Chrome has ample time to complete disk write
-    setTimeout(() => {
-      if (document.body.contains(a)) {
-        document.body.removeChild(a);
-      }
-      window.URL.revokeObjectURL(blobUrl);
-    }, 60000);
-  } catch (err: unknown) {
-    console.warn('In-memory blob download failed, falling back to direct navigation:', err);
-    // Fallback: direct browser navigation
-    const a = document.createElement('a');
-    a.style.display = 'none';
-    a.href = finalUrl;
-    if (cleanFilename) {
-      a.setAttribute('download', cleanFilename);
-    }
-    a.target = '_blank';
-    a.rel = 'noopener noreferrer';
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(() => {
-      if (document.body.contains(a)) {
-        document.body.removeChild(a);
-      }
-    }, 5000);
-    toast.success(`Downloading ${cleanFilename}...`, { id: toastId, duration: 2500 });
   }
+  document.body.appendChild(a);
+  a.click();
+
+  setTimeout(() => {
+    if (document.body.contains(a)) {
+      document.body.removeChild(a);
+    }
+  }, 2000);
+
+  toast.success(`Downloading ${cleanFilename}...`, { id: toastId, duration: 2500 });
 }

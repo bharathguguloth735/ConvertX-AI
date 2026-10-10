@@ -101,36 +101,40 @@ export const RotatePreviewControls: React.FC<RotatePreviewControlsProps> = ({
       subtext: '90° Left',
       deg: 270,
       icon: RotateCcw,
-      activeClass: 'bg-indigo-600 text-white border-indigo-500 ring-2 ring-indigo-400/40 shadow-lg',
-      inactiveClass: 'bg-slate-800/80 text-slate-300 border-slate-700 hover:border-indigo-400/50 hover:bg-slate-800',
-      iconColor: 'text-indigo-400',
+      activeClass: 'bg-indigo-600 text-white border-indigo-600 ring-2 ring-indigo-500/20 shadow-md',
+      inactiveClass: 'bg-white text-slate-800 border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/40 hover:text-indigo-900 shadow-2xs',
+      iconContainerActive: 'bg-white/20 text-white',
+      iconContainerInactive: 'bg-indigo-50 text-indigo-600 border border-indigo-100',
     },
     {
       label: 'Rotate Right',
       subtext: '90° Right',
       deg: 90,
       icon: RotateCw,
-      activeClass: 'bg-blue-600 text-white border-blue-500 ring-2 ring-blue-400/40 shadow-lg',
-      inactiveClass: 'bg-slate-800/80 text-slate-300 border-slate-700 hover:border-blue-400/50 hover:bg-slate-800',
-      iconColor: 'text-blue-400',
+      activeClass: 'bg-brand-600 text-white border-brand-600 ring-2 ring-brand-500/20 shadow-md',
+      inactiveClass: 'bg-white text-slate-800 border-slate-200 hover:border-brand-300 hover:bg-brand-50/40 hover:text-brand-900 shadow-2xs',
+      iconContainerActive: 'bg-white/20 text-white',
+      iconContainerInactive: 'bg-blue-50 text-brand-600 border border-brand-100',
     },
     {
       label: 'Up & Down',
       subtext: '180° Flip',
       deg: 180,
       icon: ArrowUpDown,
-      activeClass: 'bg-amber-600 text-white border-amber-500 ring-2 ring-amber-400/40 shadow-lg',
-      inactiveClass: 'bg-slate-800/80 text-slate-300 border-slate-700 hover:border-amber-400/50 hover:bg-slate-800',
-      iconColor: 'text-amber-400',
+      activeClass: 'bg-amber-600 text-white border-amber-600 ring-2 ring-amber-500/20 shadow-md',
+      inactiveClass: 'bg-white text-slate-800 border-slate-200 hover:border-amber-300 hover:bg-amber-50/40 hover:text-amber-900 shadow-2xs',
+      iconContainerActive: 'bg-white/20 text-white',
+      iconContainerInactive: 'bg-amber-50 text-amber-600 border border-amber-100',
     },
     {
       label: 'Original',
       subtext: '0° Normal',
       deg: 0,
       icon: RefreshCw,
-      activeClass: 'bg-emerald-600 text-white border-emerald-500 ring-2 ring-emerald-400/40 shadow-lg',
-      inactiveClass: 'bg-slate-800/80 text-slate-300 border-slate-700 hover:border-emerald-400/50 hover:bg-slate-800',
-      iconColor: 'text-emerald-400',
+      activeClass: 'bg-emerald-600 text-white border-emerald-600 ring-2 ring-emerald-500/20 shadow-md',
+      inactiveClass: 'bg-white text-slate-800 border-slate-200 hover:border-emerald-300 hover:bg-emerald-50/40 hover:text-emerald-900 shadow-2xs',
+      iconContainerActive: 'bg-white/20 text-white',
+      iconContainerInactive: 'bg-emerald-50 text-emerald-600 border border-emerald-100',
     },
   ];
 
@@ -266,17 +270,19 @@ export const RotatePreviewControls: React.FC<RotatePreviewControlsProps> = ({
               key={opt.label}
               type="button"
               onClick={() => setAngle(opt.deg)}
-              className={`flex flex-col items-center justify-center p-3 rounded-xl border text-center transition-all duration-200 cursor-pointer ${
+              className={`flex flex-col items-center justify-center p-3 sm:p-3.5 rounded-2xl border text-center transition-all duration-200 cursor-pointer ${
                 isSelected ? opt.activeClass : opt.inactiveClass
               }`}
             >
-              <div className="mb-1">
-                <Icon className={`w-5 h-5 ${isSelected ? 'text-white' : opt.iconColor}`} />
+              <div className={`p-2 rounded-xl mb-1.5 transition-colors ${isSelected ? opt.iconContainerActive : opt.iconContainerInactive}`}>
+                <Icon className="w-5 h-5" />
               </div>
-              <span className="text-xs sm:text-sm font-bold tracking-tight">{opt.label}</span>
+              <span className={`text-xs sm:text-sm font-bold tracking-tight ${isSelected ? 'text-white' : 'text-slate-900'}`}>
+                {opt.label}
+              </span>
               <span
                 className={`text-[10px] font-medium mt-0.5 ${
-                  isSelected ? 'text-white/80' : 'text-slate-400'
+                  isSelected ? 'text-white/80' : 'text-slate-500'
                 }`}
               >
                 {opt.subtext}

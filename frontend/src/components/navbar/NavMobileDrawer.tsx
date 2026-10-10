@@ -52,13 +52,6 @@ export const NavMobileDrawer: React.FC<NavMobileDrawerProps> = ({
           >
             Home
           </Link>
-          <Link
-            to="/tools"
-            className="block py-2.5 px-3 rounded-lg text-slate-700 hover:text-slate-900 hover:bg-slate-100 font-medium text-sm"
-            onClick={onClose}
-          >
-            All Tools
-          </Link>
 
           {/* Mobile Convert to PDF Accordion */}
           <div>
@@ -337,14 +330,9 @@ export const NavMobileDrawer: React.FC<NavMobileDrawerProps> = ({
                 </button>
               </>
             ) : (
-              <>
-                <Link to="/about" onClick={onClose} className="btn-secondary text-center py-2.5">
-                  About Us
-                </Link>
-                <Link to="/register" onClick={onClose} className="btn-primary text-center py-2.5">
-                  Get Started Free
-                </Link>
-              </>
+              <Link to="/register" onClick={onClose} className="btn-primary text-center py-2.5">
+                Get Started Free
+              </Link>
             )}
           </div>
         </motion.div>

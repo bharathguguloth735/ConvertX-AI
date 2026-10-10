@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion } from 'framer-motion';
-import { ShieldCheck, Zap, Sparkles, FileCheck, Star } from 'lucide-react';
+import { ShieldCheck, Zap, Sparkles, FileCheck } from 'lucide-react';
 import fileConverterImg from '@/assets/all_file_converter.webp';
 
 /**
@@ -39,7 +39,7 @@ export const AuthSideShowcase: React.FC = () => {
       </p>
 
       {/* Feature Highlights (2x2 Grid) */}
-      <div className="grid grid-cols-2 gap-2.5 w-full max-w-md mb-4 text-left">
+      <div className="grid grid-cols-2 gap-2.5 w-full max-w-md mb-2 text-left">
         <div className="flex items-center gap-2 p-2.5 rounded-xl bg-purple-50/70 border border-purple-100/80 shadow-xs">
           <div className="w-7 h-7 rounded-lg bg-purple-600/10 text-purple-600 flex items-center justify-center flex-shrink-0">
             <Zap className="w-3.5 h-3.5" />
@@ -79,16 +79,6 @@ export const AuthSideShowcase: React.FC = () => {
             <p className="text-[10px] text-slate-500">Crystal-clear results</p>
           </div>
         </div>
-      </div>
-
-      {/* Social Proof Star Rating */}
-      <div className="flex items-center gap-2 text-xs font-semibold text-slate-600 bg-slate-100/80 px-3.5 py-1.5 rounded-full">
-        <div className="flex text-amber-400">
-          {[...Array(5)].map((_, i) => (
-            <Star key={i} className="w-3 h-3 fill-current" />
-          ))}
-        </div>
-        <span className="text-[11px]">4.9 / 5 • Loved by 200,000+ creators</span>
       </div>
     </div>
   );

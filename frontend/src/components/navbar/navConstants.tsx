@@ -45,15 +45,12 @@ export const EDIT_PDF_TOOLS = [
   { title: 'Add page numbers', to: '/tools/pdf/add-page-numbers', iconKey: 'numbers' },
   { title: 'Add watermark', to: '/tools/pdf/watermark', iconKey: 'watermark' },
   { title: 'Crop PDF', to: '/tools/pdf/crop', iconKey: 'crop' },
-  { title: 'Edit PDF', to: '/tools/pdf/sign', iconKey: 'edit' },
-  { title: 'PDF Forms', to: '/tools/pdf/forms', iconKey: 'forms' },
+  { title: 'Edit PDF', to: '/tools/pdf/edit', iconKey: 'edit' },
 ];
 
 export const SECURITY_PDF_TOOLS = [
   { title: 'Unlock PDF', to: '/tools/pdf/unlock', iconKey: 'unlock' },
   { title: 'Protect PDF', to: '/tools/pdf/protect', iconKey: 'protect' },
-  { title: 'Sign PDF', to: '/tools/pdf/sign', iconKey: 'sign' },
-  { title: 'Redact PDF', to: '/tools/pdf/redact', iconKey: 'redact' },
   { title: 'Compare PDF', to: '/tools/pdf/compare', iconKey: 'compare' },
 ];
 

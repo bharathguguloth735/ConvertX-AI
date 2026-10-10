@@ -47,14 +47,11 @@ export const ALL_TOOLS: ToolCard[] = [
   { id: 'pdf-add-page-numbers', title: 'Add page numbers', description: 'Add page numbers to your PDF documents or images with custom styling', icon: '🔢', category: 'pdf', acceptedFormats: ['pdf', 'jpg', 'jpeg', 'png', 'webp'], route: '/tools/pdf/add-page-numbers' },
   { id: 'pdf-watermark', title: 'Add watermark', description: 'Add text or image watermarks to PDF pages', icon: '💧', category: 'pdf', acceptedFormats: ['pdf'], route: '/tools/pdf/watermark' },
   { id: 'pdf-crop', title: 'Crop PDF', description: 'Crop PDF page margins and trim borders', icon: '✂️', category: 'pdf', acceptedFormats: ['pdf', 'jpg', 'jpeg', 'png', 'webp'], route: '/tools/pdf/crop' },
-  { id: 'pdf-edit', title: 'Edit PDF', description: 'Add annotations, signatures, and edit PDF files', icon: '✏️', category: 'pdf', acceptedFormats: ['pdf'], route: '/tools/pdf/sign' },
-  { id: 'pdf-forms', title: 'PDF Forms', description: 'Fill and manage interactive PDF forms', icon: '📋', category: 'pdf', acceptedFormats: ['pdf'], route: '/tools/pdf/forms' },
+  { id: 'pdf-edit', title: 'Edit PDF', description: 'Add annotations, signatures, and edit PDF files', icon: '✏️', category: 'pdf', acceptedFormats: ['pdf'], route: '/tools/pdf/edit' },
 
   // 6. Security & Privacy
   { id: 'pdf-unlock', title: 'Unlock PDF', description: 'Remove password encryption and restrictions from a PDF', icon: '🔓', category: 'pdf', acceptedFormats: ['pdf'], route: '/tools/pdf/unlock' },
   { id: 'pdf-protect', title: 'Protect PDF', description: 'Add a password and strong encryption to protect your PDF', icon: '🔒', category: 'pdf', acceptedFormats: ['pdf'], route: '/tools/pdf/protect' },
-  { id: 'pdf-sign', title: 'Sign & Fill PDF', description: 'Draw, type, or upload signatures and fill interactive PDF forms with cryptographic security', icon: '✍️', category: 'pdf', acceptedFormats: ['pdf'], route: '/tools/pdf/sign', isNew: true },
-  { id: 'pdf-redact', title: 'Redact & Mask PII', description: 'Detect and permanently burn out credit cards, SSN, PAN, Aadhaar, and sensitive data', icon: '🛡️', category: 'pdf', acceptedFormats: ['pdf'], route: '/tools/pdf/redact', isNew: true },
   { id: 'pdf-compare', title: 'Compare PDF', description: 'Compare two PDF documents side-by-side to highlight differences', icon: '📖', category: 'pdf', acceptedFormats: ['pdf'], route: '/tools/pdf/compare' },
 
   // Additional PDF Operations & Enterprise Tools
@@ -229,11 +226,11 @@ export const getFilteredToolsByPill = (tools: ToolCard[], categoryId: string): T
       );
     case 'edit':
       return tools.filter((t) =>
-        ['pdf-sign', 'pdf-watermark', 'pdf-add-pages', 'pdf-add-page-numbers'].includes(t.id)
+        ['pdf-edit', 'pdf-watermark', 'pdf-add-pages', 'pdf-add-page-numbers'].includes(t.id)
       );
     case 'security':
       return tools.filter((t) =>
-        ['pdf-sign', 'pdf-redact', 'pdf-protect', 'pdf-unlock'].includes(t.id)
+        ['pdf-protect', 'pdf-unlock'].includes(t.id)
       );
     case 'intelligence':
     case 'ai':

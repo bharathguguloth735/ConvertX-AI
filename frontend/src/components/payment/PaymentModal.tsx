@@ -39,8 +39,8 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
   const [activeTab, setActiveTab] = useState<'upi' | 'card' | 'netbanking' | 'wallet'>('upi');
   
   // Billing details
-  const [billingName, setBillingName] = useState(user?.full_name || user?.username || 'Bharath G');
-  const [billingEmail, setBillingEmail] = useState(user?.email || 'bharath@example.com');
+  const [billingName, setBillingName] = useState(user?.full_name || user?.username || 'Account user');
+  const [billingEmail, setBillingEmail] = useState(user?.email || '');
   const [billingPhone, setBillingPhone] = useState('+91 98765 43210');
   
   // UPI fields

@@ -21,35 +21,21 @@ describe('downloadHelper utility', () => {
     expect(result).toContain('/api/files/download/12345678901234567890123456789012/my%20report.pdf');
   });
 
-  it('downloads file via in-memory Blob and creates object URL', async () => {
+  it('triggers direct native browser download for server URLs', async () => {
     const { downloadFile } = await import('../downloadHelper');
-    const mockBlob = new Blob(['sample-zip-data'], { type: 'application/zip' });
-
-    // Mock fetch
-    globalThis.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      status: 200,
-      blob: vi.fn().mockResolvedValue(mockBlob),
-    }) as unknown as typeof fetch;
-
-    // Mock createObjectURL
-    window.URL.createObjectURL = vi.fn().mockReturnValue('blob:http://localhost:5175/mock-guid');
-    window.URL.revokeObjectURL = vi.fn();
-
     const appendChildSpy = vi.spyOn(document.body, 'appendChild');
+    let clickedHref = '';
     let clickedDownloadAttr = '';
     const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      clickedHref = this.href;
       clickedDownloadAttr = this.getAttribute('download') || this.download;
     });
 
-    await downloadFile('/api/files/download/abc-uuid', 'ConvertX_Batch_123.zip');
+    downloadFile('/api/files/download/abc-uuid', 'ConvertX_Batch_123.zip');
 
-    expect(globalThis.fetch).toHaveBeenCalledWith(
-      expect.stringContaining('/api/files/download/abc-uuid'),
-      expect.objectContaining({ method: 'GET' })
-    );
-    expect(window.URL.createObjectURL).toHaveBeenCalledWith(mockBlob);
+    expect(appendChildSpy).toHaveBeenCalled();
     expect(clickedDownloadAttr).toBe('ConvertX_Batch_123.zip');
+    expect(clickedHref).toContain('/api/files/download/abc-uuid');
 
     appendChildSpy.mockRestore();
     clickSpy.mockRestore();

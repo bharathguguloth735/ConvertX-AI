@@ -139,12 +139,12 @@ export const PDFOrganizeStudioPage: React.FC = () => {
     );
   };
 
-  const deletePage = (index: number) => {
+  const deletePage = (pageId: string) => {
     if (pages.length <= 1) {
       toast.error('PDF must have at least one page');
       return;
     }
-    setPages((prev) => prev.filter((_, i) => i !== index));
+    setPages((prev) => prev.filter((page) => page.id !== pageId));
     toast.success('Page removed from document');
   };
 
@@ -392,9 +392,14 @@ export const PDFOrganizeStudioPage: React.FC = () => {
                     </span>
                     <button
                       type="button"
-                      onClick={() => deletePage(idx)}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        deletePage(p.id);
+                      }}
                       className="text-slate-400 hover:text-rose-600 p-1 rounded-lg hover:bg-rose-50 transition-colors cursor-pointer"
                       title="Delete page"
+                      aria-label={`Delete page ${idx + 1}`}
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>

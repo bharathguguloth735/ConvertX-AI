@@ -329,14 +329,18 @@ export const DocumentSummaryView: React.FC<DocumentSummaryViewProps> = ({
         )}
 
         {/* Suggested Questions */}
-        <div className="pt-2">
+        <div className="pt-2" onClick={(e) => e.stopPropagation()}>
           <p className="text-[11px] font-semibold text-slate-400 mb-2">Suggested questions:</p>
           <div className="flex flex-wrap gap-1.5">
             {suggestedQuestions.map((q, i) => (
               <button
                 key={i}
-                onClick={() => handleAsk(q)}
-                className="text-xs px-3 py-1 rounded-full bg-slate-100 hover:bg-purple-50 text-slate-700 hover:text-purple-700 border border-slate-200 transition-colors"
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleAsk(q);
+                }}
+                className="text-xs px-3 py-1 rounded-full bg-slate-100 hover:bg-purple-50 text-slate-700 hover:text-purple-700 border border-slate-200 transition-colors cursor-pointer"
               >
                 {q}
               </button>
@@ -346,28 +350,42 @@ export const DocumentSummaryView: React.FC<DocumentSummaryViewProps> = ({
       </div>
 
       {/* Bottom Floating Input Bar */}
-      <div className={`p-4 sm:p-6 border-t ${theme === 'dark' ? 'border-white/10 bg-[#0A0D14]' : 'border-slate-200 bg-white'}`}>
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className={`p-4 sm:p-6 border-t ${theme === 'dark' ? 'border-white/10 bg-[#0A0D14]' : 'border-slate-200 bg-white'}`}
+      >
         <form
           onSubmit={(e) => {
             e.preventDefault();
+            e.stopPropagation();
             handleAsk();
           }}
           className="relative flex items-center"
+          onClick={(e) => e.stopPropagation()}
         >
           <input
             type="text"
             value={inputQuestion}
             onChange={(e) => setInputQuestion(e.target.value)}
+            onKeyDown={(e) => {
+              e.stopPropagation();
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                handleAsk();
+              }
+            }}
+            onClick={(e) => e.stopPropagation()}
             placeholder="Ask anything about this document..."
             disabled={isAsking}
             className={`w-full text-sm sm:text-base rounded-full pl-5 pr-14 py-3.5 border-2 outline-none shadow-sm transition-all ${theme === 'dark' ? 'bg-[#111726] text-white border-purple-500/30 focus:border-purple-500 placeholder:text-slate-500' : 'bg-white text-slate-900 border-purple-200 focus:border-purple-500 placeholder:text-slate-400'}`}
           />
           <button
             type="submit"
+            onClick={(e) => e.stopPropagation()}
             disabled={!inputQuestion.trim() || isAsking}
             className={`absolute right-2 w-10 h-10 rounded-full flex items-center justify-center transition-all ${
               inputQuestion.trim() && !isAsking
-                ? 'bg-purple-600 hover:bg-purple-500 text-white shadow-md scale-100'
+                ? 'bg-purple-600 hover:bg-purple-500 text-white shadow-md scale-100 cursor-pointer'
                 : 'bg-purple-100 text-purple-300 cursor-not-allowed scale-95'
             }`}
             title="Send Question"

@@ -435,7 +435,7 @@ const FileToolPage: React.FC<FileToolPageProps> = ({
   };
 
   return (
-    <div className="min-h-screen pt-24 sm:pt-28 lg:pt-32 pb-16 sm:pb-20 px-3 sm:px-4 lg:px-8 relative z-10 text-slate-900 overflow-x-hidden">
+    <div className="min-h-screen pt-20 pb-16 sm:pb-20 px-3 sm:px-4 lg:px-8 relative z-10 text-slate-900 overflow-x-hidden">
       <div className="max-w-7xl mx-auto space-y-6">
         {/* ── 1. FAST-ACCESS TOP COMMAND BAR ────────────────────────────────────── */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200/80">
@@ -516,7 +516,7 @@ const FileToolPage: React.FC<FileToolPageProps> = ({
           />
         ) : (
           /* ── 3B. HORIZONTAL 2-COLUMN STUDIO WORKBENCH (FILE LOADED) ── */
-          <div className="workbench-grid">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
 
             {/* LEFT COLUMN (CANVAS & DOCUMENT STAGE) */}
             <ToolPreviewStage

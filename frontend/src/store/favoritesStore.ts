@@ -16,7 +16,7 @@ const DEFAULT_FAVORITES = [
   'pdf-compress',
   'word-to-pdf',
   'image-convert',
-  'pdf-sign',
+  'pdf-edit',
   'batch-converter',
 ];
 

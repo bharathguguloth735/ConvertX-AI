@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronDown, ArrowRight } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -8,6 +8,7 @@ import {
   IMAGE_OPTIMIZE_TOOLS,
   ImageSquareIcon,
 } from './navConstants';
+import { DropdownPortal } from './DropdownPortal';
 
 interface ImageToolsDropdownProps {
   isOpen: boolean;
@@ -28,6 +29,8 @@ export const ImageToolsDropdown: React.FC<ImageToolsDropdownProps> = ({
   dropdownRef,
   currentPath,
 }) => {
+  const buttonRef = useRef<HTMLButtonElement>(null);
+
   const isActive =
     isOpen ||
     (currentPath.startsWith('/tools/image') && !currentPath.includes('/pdf/'));
@@ -40,6 +43,7 @@ export const ImageToolsDropdown: React.FC<ImageToolsDropdownProps> = ({
       onMouseLeave={onMouseLeave}
     >
       <button
+        ref={buttonRef}
         onClick={onToggle}
         className={`inline-flex items-center gap-1.5 py-1 px-2.5 rounded-lg transition-colors cursor-pointer ${
           isActive
@@ -55,17 +59,24 @@ export const ImageToolsDropdown: React.FC<ImageToolsDropdownProps> = ({
         />
       </button>
 
-      <AnimatePresence>
-        {isOpen && (
-          <motion.div
-            initial={{ opacity: 0, y: 8, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 8, scale: 0.98 }}
-            transition={{ duration: 0.15, ease: 'easeOut' }}
-            className="absolute top-full -right-20 lg:-right-28 mt-2 w-[720px] max-w-[92vw] bg-white rounded-2xl shadow-2xl border border-slate-200/80 p-6 z-50 text-slate-900"
-          >
-            {/* Subtle top indicator pip pointing directly to Image Converter button */}
-            <div className="absolute -top-2 right-28 lg:right-36 w-4 h-4 bg-white border-t border-l border-slate-200/80 transform rotate-45" />
+      <DropdownPortal
+        anchorRef={buttonRef as React.RefObject<HTMLElement>}
+        isOpen={isOpen}
+        align="right"
+        onMouseEnter={onMouseEnter}
+        onMouseLeave={onMouseLeave}
+      >
+        <AnimatePresence>
+          {isOpen && (
+            <motion.div
+              initial={{ opacity: 0, y: 6, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 6, scale: 0.98 }}
+              transition={{ duration: 0.15, ease: 'easeOut' }}
+              className="mt-2 w-[720px] max-w-[92vw] bg-white rounded-2xl shadow-2xl border border-slate-200/80 p-6 text-slate-900"
+            >
+              {/* Caret */}
+              <div className="absolute -top-2 right-24 w-4 h-4 bg-white border-t border-l border-slate-200/80 transform rotate-45" />
 
             <div className="relative z-10">
               <div className="grid grid-cols-3 gap-6">
@@ -192,9 +203,10 @@ export const ImageToolsDropdown: React.FC<ImageToolsDropdownProps> = ({
                 </Link>
               </div>
             </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </DropdownPortal>
     </div>
   );
 };

@@ -149,7 +149,7 @@ export const VideoMergerTool: React.FC = () => {
   const totalSizeMb = files.reduce((acc, f) => acc + f.size, 0) / (1024 * 1024);
 
   return (
-    <div className="min-h-screen pt-28 sm:pt-32 pb-20 px-4 sm:px-6 relative z-10 text-slate-900 bg-slate-50/50">
+    <div className="min-h-screen pt-20 pb-20 px-4 sm:px-6 relative z-10 text-slate-900 bg-slate-50/50">
       <div className="max-w-7xl mx-auto space-y-6">
         {/* Navigation & Header Status Bar */}
         <div className="flex flex-wrap items-center justify-between gap-4">

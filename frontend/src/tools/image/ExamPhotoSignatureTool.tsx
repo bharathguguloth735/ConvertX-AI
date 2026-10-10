@@ -315,7 +315,7 @@ const ExamPhotoSignatureTool: React.FC = () => {
   // the dropzone <input> stable across re-renders and avoid unmount bugs.
 
   return (
-    <div className="min-h-screen pt-24 pb-16 px-4 sm:px-6 relative z-10">
+    <div className="min-h-screen pt-20 pb-16 px-4 sm:px-6 relative z-10">
       <div className="max-w-5xl mx-auto space-y-8">
 
         {/* Top Navigation */}
@@ -589,7 +589,7 @@ const ExamPhotoSignatureTool: React.FC = () => {
                             <label className="text-xs font-semibold text-slate-700 mb-1.5 block">Candidate Full Name</label>
                             <input
                               type="text"
-                              placeholder="e.g. BHARATH GUGULOTH"
+                              placeholder="e.g. Candidate full name"
                               value={candidateName}
                               onChange={e => setCandidateName(e.target.value)}
                               className="w-full bg-slate-50 border border-slate-300 rounded-xl py-2.5 px-3 text-sm text-slate-900 font-semibold focus:border-indigo-600 focus:bg-white focus:outline-none"

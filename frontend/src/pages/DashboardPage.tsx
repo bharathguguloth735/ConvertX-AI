@@ -540,9 +540,52 @@ export const MyFilesPage: React.FC = () => {
 
       <div className="bg-white rounded-2xl overflow-hidden border border-slate-200 shadow-xs">
         {isLoading ? (
-          <div className="py-12 text-center text-slate-500">
-            <RefreshCw className="w-8 h-8 mx-auto mb-3 animate-spin opacity-30" />
-            Loading files...
+          <div className="overflow-x-auto">
+            <table className="data-table text-xs w-full">
+              <thead>
+                <tr className="border-b border-slate-200 text-slate-600 font-bold">
+                  <th>Filename</th>
+                  <th className="hidden md:table-cell">Type</th>
+                  <th className="hidden sm:table-cell">Size</th>
+                  <th>Status</th>
+                  <th className="hidden sm:table-cell">Date</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {[...Array(5)].map((_, i) => (
+                  <tr key={i} className="animate-pulse">
+                    <td className="py-3 px-4">
+                      <div className="flex items-center gap-2">
+                        <div className="w-8 h-8 bg-slate-200 rounded-lg"></div>
+                        <div className="flex flex-col gap-1">
+                          <div className="w-32 h-3 bg-slate-200 rounded"></div>
+                          <div className="w-16 h-2 bg-slate-100 rounded"></div>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="hidden md:table-cell py-3 px-4">
+                      <div className="w-12 h-3 bg-slate-200 rounded"></div>
+                    </td>
+                    <td className="hidden sm:table-cell py-3 px-4">
+                      <div className="w-10 h-3 bg-slate-200 rounded"></div>
+                    </td>
+                    <td className="py-3 px-4">
+                      <div className="w-16 h-5 bg-slate-200 rounded-full"></div>
+                    </td>
+                    <td className="hidden sm:table-cell py-3 px-4">
+                      <div className="w-20 h-3 bg-slate-200 rounded"></div>
+                    </td>
+                    <td className="py-3 px-4">
+                      <div className="flex gap-1">
+                        <div className="w-6 h-6 bg-slate-200 rounded"></div>
+                        <div className="w-6 h-6 bg-slate-200 rounded"></div>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         ) : data?.items?.length ? (
           <>

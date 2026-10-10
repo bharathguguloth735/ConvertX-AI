@@ -666,9 +666,14 @@ function Table({ headers, children }: { headers: string[]; children: React.React
 
 function Loading() {
   return (
-    <div className="py-20 text-center text-slate-500 font-medium">
-      <RefreshCw className="w-7 h-7 animate-spin mx-auto mb-3 text-brand-500" />
-      Loading administrative telemetry…
+    <div className="space-y-4 py-6 w-full animate-pulse">
+      <div className="flex gap-4">
+        <div className="h-24 bg-slate-200 rounded-2xl w-1/4 shadow-sm border border-slate-100"></div>
+        <div className="h-24 bg-slate-200 rounded-2xl w-1/4 shadow-sm border border-slate-100"></div>
+        <div className="h-24 bg-slate-200 rounded-2xl w-1/4 shadow-sm border border-slate-100"></div>
+        <div className="h-24 bg-slate-200 rounded-2xl w-1/4 shadow-sm border border-slate-100"></div>
+      </div>
+      <div className="h-[400px] bg-slate-200 rounded-2xl w-full shadow-sm border border-slate-100 mt-4"></div>
     </div>
   );
 }

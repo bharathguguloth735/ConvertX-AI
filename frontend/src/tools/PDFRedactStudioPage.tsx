@@ -91,22 +91,21 @@ export const PDFRedactStudioPage: React.FC = () => {
       ctx.fillStyle = '#334155';
 
       const lines = [
-        'Patient Full Name: Bharath G. (Age: 32)',
-        'Primary Email Address: bharath.care@healthcorp-medical.com',
-        'Direct Phone / Mobile: +1 (415) 555-2671',
-        'Indian Aadhaar Identification: 3456 7890 1234',
-        'National Tax Identifier (PAN): ABCDE1234F',
-        'Social Security Number (SSN): 456-78-9012',
-        'Billing Credit Card: 4532 8912 3456 7890 (Exp: 08/29)',
-        'Home IP Address: 192.168.1.104',
+        'Patient Full Name: [redacted name]',
+        'Primary Email Address: [redacted email]',
+        'Direct Phone / Mobile: [redacted phone]',
+        'Government ID: [redacted identifier]',
+        'Tax Identifier: [redacted tax id]',
+        'Billing Reference: [redacted account details]',
+        'Home IP Address: [redacted]',
         '',
         'Clinical Summary:',
-        'The patient attended an annual diagnostic consultation. All vitals were within normal',
-        'tolerances. Blood panels and biochemical biomarkers revealed optimal cardiovascular metrics.',
+        'The patient attended a diagnostic consultation. Key vitals and biomarker results were reviewed.',
+        'The record is representative sample data generated for privacy testing and redaction workflows.',
         '',
         'Billing Details:',
-        'Consultation Fee: $450.00 (Paid via Credit Card ending in 7890).',
-        'Invoice Reference: MED-2026-0911-0042',
+        'Consultation Fee: [redacted amount]',
+        'Invoice Reference: [redacted invoice id]',
       ];
 
       let y = 160;

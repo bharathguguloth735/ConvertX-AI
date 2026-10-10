@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronDown } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -13,6 +13,7 @@ import {
   CategorySquareIcon,
   ConvertBadgeIcon,
 } from './navConstants';
+import { DropdownPortal } from './DropdownPortal';
 
 interface PdfStudioDropdownProps {
   isOpen: boolean;
@@ -33,6 +34,8 @@ export const PdfStudioDropdown: React.FC<PdfStudioDropdownProps> = ({
   dropdownRef,
   currentPath,
 }) => {
+  const buttonRef = useRef<HTMLButtonElement>(null);
+
   const isActive =
     isOpen ||
     (currentPath.startsWith('/tools/pdf') && !currentPath.includes('/pdf/convert'));
@@ -45,6 +48,7 @@ export const PdfStudioDropdown: React.FC<PdfStudioDropdownProps> = ({
       onMouseLeave={onMouseLeave}
     >
       <button
+        ref={buttonRef}
         onClick={onToggle}
         className={`inline-flex items-center gap-1.5 py-1 px-2.5 rounded-lg transition-colors cursor-pointer ${
           isActive
@@ -63,18 +67,25 @@ export const PdfStudioDropdown: React.FC<PdfStudioDropdownProps> = ({
         />
       </button>
 
-      <AnimatePresence>
-        {isOpen && (
-          <motion.div
-            initial={{ opacity: 0, y: 8, x: '-52%', scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, x: '-52%', scale: 1 }}
-            exit={{ opacity: 0, y: 6, x: '-52%', scale: 0.98 }}
-            transition={{ duration: 0.18, ease: 'easeOut' }}
-            className="absolute top-full left-1/2 pt-3 z-50 pointer-events-auto"
-          >
-            <div className="absolute -top-1.5 left-[52%] -translate-x-1/2 w-4 h-4 bg-white rotate-45 border-t border-l border-slate-200/90 shadow-xs z-10" />
+      <DropdownPortal
+        anchorRef={buttonRef as React.RefObject<HTMLElement>}
+        isOpen={isOpen}
+        align="center"
+        onMouseEnter={onMouseEnter}
+        onMouseLeave={onMouseLeave}
+      >
+        <AnimatePresence>
+          {isOpen && (
+            <motion.div
+              initial={{ opacity: 0, y: 6, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 4, scale: 0.98 }}
+              transition={{ duration: 0.18, ease: 'easeOut' }}
+              className="pt-3 pointer-events-auto"
+            >
+              <div className="absolute -top-1.5 left-1/2 -translate-x-1/2 w-4 h-4 bg-white rotate-45 border-t border-l border-slate-200/90 shadow-xs" />
 
-            <div className="relative bg-white rounded-2xl shadow-[0_25px_70px_-15px_rgba(0,0,0,0.35)] border border-slate-200/90 p-7 w-[1040px] max-w-[95vw] text-slate-800">
+              <div className="relative bg-white rounded-2xl shadow-[0_25px_70px_-15px_rgba(0,0,0,0.35)] border border-slate-200/90 p-7 w-[1040px] max-w-[95vw] text-slate-800">
               <div className="grid grid-cols-6 gap-6">
                 {/* 1. MANAGE & ORGANIZE */}
                 <div>
@@ -236,10 +247,11 @@ export const PdfStudioDropdown: React.FC<PdfStudioDropdownProps> = ({
                   ))}
                 </div>
               </div>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </DropdownPortal>
     </div>
   );
 };

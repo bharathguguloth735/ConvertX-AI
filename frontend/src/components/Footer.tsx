@@ -1,66 +1,87 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Zap, Lock, Shield, Heart } from 'lucide-react';
-import { AnimatedVisitorCounter } from './AnimatedVisitorCounter';
+import { Zap } from 'lucide-react';
+import { useLiveViewers } from '@/hooks/useLiveViewers';
 
-interface FooterItem {
+interface FooterLink {
   label: string;
   to: string;
 }
 
-interface FooterColumn {
+interface FooterSection {
+  id: string;
   title: string;
-  links: FooterItem[];
+  links: FooterLink[];
 }
 
-const FOOTER_SECTIONS: FooterColumn[] = [
+const FOOTER_SECTIONS: FooterSection[] = [
   {
-    title: 'Tools',
+    id: 'about',
+    title: 'About DocuFlowAI',
     links: [
-      { label: 'PDF Tools', to: '/tools?category=pdf' },
-      { label: 'Image Tools', to: '/tools?category=image' },
-      { label: 'Audio Tools', to: '/tools?category=audio' },
-      { label: 'Video Tools', to: '/tools?category=video' },
-      { label: 'OCR', to: '/tools/ocr' },
+      { label: 'About Us', to: '/about' },
+      { label: 'Our Mission', to: '/about#mission' },
+      { label: 'Security & Privacy', to: '/privacy' },
+      { label: 'Contact Us', to: '/contact' },
     ],
   },
   {
-    title: 'AI Features',
+    id: 'help',
+    title: 'Help Center',
     links: [
-      { label: 'Ask Document', to: '/tools/ai/ask-document' },
-      { label: 'Invoice AI', to: '/tools/ai/invoice' },
-      { label: 'Resume AI', to: '/tools/ai/resume' },
-      { label: 'Summarizer', to: '/tools/ai/summarize' },
-      { label: 'Translator', to: '/tools/ai/translate' },
+      { label: 'Help & Support', to: '/help-support' },
+      { label: 'FAQs', to: '/faqs' },
+      { label: 'Getting Started', to: '/getting-started' },
+      { label: 'Troubleshooting', to: '/troubleshooting' },
     ],
   },
   {
-    title: 'Company',
+    id: 'resources',
+    title: 'Resources',
     links: [
-      { label: 'Home', to: '/' },
-      { label: 'About', to: '/about' },
+      { label: 'Documentation', to: '/docs' },
       { label: 'Blog', to: '/blog' },
-      { label: 'Pricing', to: '/pricing' },
-      { label: 'Contact', to: '/contact' },
-      { label: 'API Docs', to: '/docs' },
+      { label: 'Tutorials', to: '/tutorials' },
+      { label: 'API Documentation', to: '/docs/api' },
     ],
   },
   {
-    title: 'Legal',
+    id: 'partners',
+    title: 'Partner Programs',
     links: [
-      { label: 'Privacy Policy', to: '/privacy' },
-      { label: 'Terms of Service', to: '/terms' },
-      { label: 'Refund Policy', to: '/refund' },
-      { label: 'Cookie Policy', to: '/cookies' },
-      { label: 'Accessibility', to: '/accessibility' },
+      { label: 'Affiliate Program', to: '/affiliate' },
+      { label: 'Developer Program', to: '/developers' },
+      { label: 'Business Partnership', to: '/partners' },
+    ],
+  },
+  {
+    id: 'account',
+    title: 'Account',
+    links: [
+      { label: 'My Files', to: '/dashboard/files' },
+      { label: 'Account Settings', to: '/dashboard/settings' },
+      { label: 'Notifications', to: '/dashboard/settings#notifications' },
+      { label: 'Favorites', to: '/dashboard/favorites' },
+      { label: 'History', to: '/dashboard/history' },
+    ],
+  },
+  {
+    id: 'subscription',
+    title: 'Subscription',
+    links: [
+      { label: 'Plans', to: '/pricing' },
+      { label: 'Billing', to: '/billing' },
+      { label: 'Invoices', to: '/billing/invoices' },
+      { label: 'Manage Subscription', to: '/subscription' },
     ],
   },
 ];
 
 export const Footer: React.FC = () => {
   const location = useLocation();
+  const [openSections, setOpenSections] = useState<Record<string, boolean>>({});
+  const { totalViews } = useLiveViewers();
 
-  // Do not render footer on dashboard or standalone auth pages
   if (
     location.pathname.startsWith('/dashboard') ||
     location.pathname === '/login' ||
@@ -72,83 +93,98 @@ export const Footer: React.FC = () => {
     return null;
   }
 
+  const toggleSection = (id: string) => {
+    setOpenSections((prev) => ({
+      ...prev,
+      [id]: !prev[id],
+    }));
+  };
+
+  const visitorValue = Math.max(1, totalViews || 4795225).toLocaleString();
+
   return (
-    <footer className="border-t border-slate-200/90 py-10 sm:py-12 px-4 bg-white/80 backdrop-blur-md relative z-20 overflow-x-hidden">
-      <div className="max-w-7xl mx-auto">
-        {/* Responsive footer grid: 2-col on mobile → 6-col on md */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-6 sm:gap-8 mb-10 sm:mb-12">
-          {/* Brand Info — spans 2 cols on mobile, 2 cols on md */}
-          <div className="col-span-2 sm:col-span-3 md:col-span-2">
-            <Link to="/" className="flex items-center gap-2 mb-4 group w-fit">
-              <div className="w-8 h-8 flex-shrink-0 rounded-lg bg-gradient-to-br from-brand-500 to-accent-500 flex items-center justify-center shadow-sm group-hover:scale-105 transition-transform">
-                <Zap className="w-4 h-4 text-white" fill="white" />
+    <footer className="w-full bg-white text-slate-900">
+      <div className="mx-auto w-full max-w-[1200px] px-5 sm:px-8 lg:px-12">
+        <div className="pt-6 pb-3">
+          <div className="flex items-center gap-3 mb-4">
+            <div className="flex h-12 w-12 items-center justify-center rounded-[14px] bg-gradient-to-br from-indigo-500 via-blue-500 to-violet-500 shadow-md">
+              <Zap className="h-6 w-6 text-white" fill="white" />
+            </div>
+            <h3 className="text-[2rem] sm:text-[2.2rem] font-black tracking-[-0.04em] text-slate-900 leading-none">
+              DocuFlow AI
+            </h3>
+          </div>
+
+          <p className="text-[1.08rem] sm:text-[1.3rem] font-medium leading-snug text-slate-900 tracking-[-0.02em]">
+            Convert • Edit • Cut • Compress • Understand.<br />
+            The all-in-one AI document platform.
+          </p>
+
+          <div className="mt-6 rounded-[18px] bg-[#1f61ff] px-4 py-3 sm:px-5 sm:py-4 shadow-md">
+            <div className="flex items-center gap-3 text-white">
+              <span className="text-[1.3rem] sm:text-[1.6rem] font-medium tracking-[-0.02em]">Visitor:</span>
+              <span className="rounded-md bg-black/80 px-3 py-1 font-mono text-[1.15rem] sm:text-[1.4rem] font-bold tracking-tight text-white shadow-inner">
+                {visitorValue}
+              </span>
+            </div>
+          </div>
+
+          {FOOTER_SECTIONS.map((section) => {
+            const isOpen = !!openSections[section.id];
+            const panelId = `footer-panel-${section.id}`;
+
+            return (
+              <div key={section.id} className="w-full border-b border-slate-200 last:border-b-0 mt-2">
+                <div className="flex items-center justify-between min-h-[58px] sm:min-h-[64px]">
+                  <button
+                    type="button"
+                    className="flex-1 text-left py-3 pr-3 text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:ring-offset-2 focus-visible:ring-offset-white rounded-md"
+                    onClick={() => toggleSection(section.id)}
+                    aria-expanded={isOpen}
+                    aria-controls={panelId}
+                  >
+                    <span className="block text-[1.2rem] sm:text-[1.35rem] md:text-[1.5rem] font-medium leading-none tracking-[-0.02em]">
+                      {section.title}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className="flex h-10 w-10 items-center justify-center rounded-md text-slate-700 transition-colors hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:ring-offset-2 focus-visible:ring-offset-white"
+                    onClick={() => toggleSection(section.id)}
+                    aria-label={isOpen ? `Collapse ${section.title}` : `Expand ${section.title}`}
+                    aria-expanded={isOpen}
+                    aria-controls={panelId}
+                  >
+                    <span className="block text-3xl leading-none select-none font-light">
+                      {isOpen ? '−' : '+'}
+                    </span>
+                  </button>
+                </div>
+
+                <div
+                  id={panelId}
+                  className={`overflow-hidden transition-all duration-300 ease-in-out ${
+                    isOpen ? 'max-h-[500px] opacity-100' : 'max-h-0 opacity-0'
+                  }`}
+                  aria-hidden={!isOpen}
+                >
+                  <ul className="pb-5 pt-1 space-y-3">
+                    {section.links.map((item) => (
+                      <li key={item.label}>
+                        <Link
+                          to={item.to}
+                          className="block text-base sm:text-lg text-slate-600 hover:text-slate-900 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 rounded-md px-1 py-1"
+                        >
+                          {item.label}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               </div>
-              <span className="font-black text-lg text-slate-900">
-                DocuFlow <span className="gradient-text">AI</span>
-              </span>
-            </Link>
-            <p className="text-slate-500 text-sm leading-relaxed max-w-xs">
-              Convert • Edit • Cut • Compress • Understand. The all-in-one AI document platform.
-            </p>
-            <div className="mt-5">
-              <AnimatedVisitorCounter />
-            </div>
-          </div>
-
-          {/* Navigation Columns */}
-          {FOOTER_SECTIONS.map((col) => (
-            <div key={col.title} className="min-w-0">
-              <h4 className="font-semibold text-slate-900 mb-3 text-sm tracking-wide">{col.title}</h4>
-              <ul className="space-y-2">
-                {col.links.map((item) => (
-                  <li key={item.label}>
-                    <Link
-                      to={item.to}
-                      className="text-slate-500 text-sm hover:text-blue-600 transition-colors duration-150 inline-block py-0.5 hover:translate-x-0.5 transform"
-                    >
-                      {item.label}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
-        </div>
-
-        {/* Bottom Bar */}
-        <div className="border-t border-slate-200 pt-6 flex flex-col md:flex-row items-center justify-between gap-4 text-slate-500 text-sm">
-          <div className="flex flex-col sm:flex-row items-center gap-3 text-center sm:text-left">
-            <p className="whitespace-nowrap">© {new Date().getFullYear()} DocuFlow AI. All rights reserved.</p>
-            <span className="hidden sm:inline text-slate-300">•</span>
-            <div
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-orange-50 via-white to-emerald-50 border border-slate-200/90 text-slate-700 text-xs font-semibold shadow-2xs hover:shadow-xs hover:border-rose-300 transition-all cursor-default group whitespace-nowrap"
-              title="Crafted with Love from India 🇮🇳"
-            >
-              <span className="text-slate-600">Made with</span>
-              <Heart className="w-3.5 h-3.5 text-rose-500 fill-rose-500 animate-pulse group-hover:scale-125 transition-transform inline-block" />
-              <span className="bg-gradient-to-r from-orange-600 via-slate-800 to-emerald-600 bg-clip-text text-transparent font-bold">
-                in India
-              </span>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-5 text-xs text-slate-500">
-            <div className="flex items-center gap-1.5">
-              <Lock className="w-3.5 h-3.5 text-blue-600 flex-shrink-0" />
-              <span>Enterprise-grade security</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <Shield className="w-3.5 h-3.5 text-purple-600 flex-shrink-0" />
-              <span>SOC2 ready architecture</span>
-            </div>
-            <button
-              onClick={() => { localStorage.removeItem('docuflow_cookie_consent'); window.location.reload(); }}
-              className="flex items-center gap-1.5 hover:text-indigo-600 transition-colors min-h-[44px] sm:min-h-0"
-              aria-label="Manage cookie settings"
-            >
-              <span>🍪 Cookie Settings</span>
-            </button>
-          </div>
+            );
+          })}
         </div>
       </div>
     </footer>

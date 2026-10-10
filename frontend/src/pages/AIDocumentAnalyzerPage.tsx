@@ -1,6 +1,6 @@
 // DocuFlow AI — Split-View AI Document Analyser & Q&A Assistant
 import React, { useState, useEffect, useRef } from 'react';
-import { useLocation } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { useDropzone } from 'react-dropzone';
 import {
   Upload,
@@ -9,16 +9,18 @@ import {
   Check,
   ZoomIn,
   ZoomOut,
-  FileUp,
   Loader2,
   Sun,
   Moon,
   ChevronDown,
+  Sliders,
+  Info,
 } from 'lucide-react';
 import apiClient, { uploadWithProgress, streamSSE } from '@/api/client';
 import toast from 'react-hot-toast';
+import { useAuthStore } from '@/store/authStore';
 import { BackToToolsButton } from '@/components/BackToToolsButton';
-import { EmptyStateView } from '../components/ai/EmptyStateView';
+import { ToolDropZone } from '@/tools/common/ToolDropZone';
 import { DocumentSummaryView } from '../components/ai/DocumentSummaryView';
 
 export interface Message {
@@ -98,8 +100,10 @@ export const AI_MODELS: AIModel[] = [
 
 export const AIDocumentAnalyzerPage: React.FC<{ initialMode?: 'summarize' | 'chat' }> = () => {
   const location = useLocation();
+  const { isAuthenticated } = useAuthStore();
   const [analyzedDoc, setAnalyzedDoc] = useState<AnalyzedDoc | null>(null);
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [inputQuestion, setInputQuestion] = useState<string>('');
   const [isAsking, setIsAsking] = useState<boolean>(false);
@@ -123,6 +127,7 @@ export const AIDocumentAnalyzerPage: React.FC<{ initialMode?: 'summarize' | 'cha
   }, [analyzedDoc?.fileUrl]);
 
   const processUploadedFile = async (file: File) => {
+    setSelectedFile(file);
     setIsProcessing(true);
     try {
       const fd = new FormData();
@@ -201,8 +206,9 @@ export const AIDocumentAnalyzerPage: React.FC<{ initialMode?: 'summarize' | 'cha
       'text/plain': ['.txt'],
       'application/vnd.openxmlformats-officedocument.wordprocessingml.document': ['.docx'],
     },
-    noClick: true,
     maxFiles: 1,
+    noClick: !!analyzedDoc,
+    noKeyboard: !!analyzedDoc,
   });
 
   const handleAsk = async (customPrompt?: string) => {
@@ -304,6 +310,150 @@ export const AIDocumentAnalyzerPage: React.FC<{ initialMode?: 'summarize' | 'cha
 
   const activeModel = AI_MODELS.find(m => m.id === selectedModel) || AI_MODELS[0];
 
+  if (!analyzedDoc) {
+    return (
+      <div className="min-h-screen pt-20 pb-16 px-3 sm:px-4 lg:px-8 relative z-10 text-slate-900 overflow-x-hidden">
+        <div className="max-w-7xl mx-auto space-y-6">
+          {/* Navigation & Header Status */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200/80">
+            <div className="flex items-center gap-3">
+              <BackToToolsButton defaultCategory="ai" />
+              <div className="h-5 w-px bg-slate-200 hidden sm:block" />
+              <div className="flex items-center gap-2 text-xs font-mono text-slate-500">
+                <span className="font-semibold text-slate-700">AI Document Analyser</span>
+                <span>•</span>
+                <span className="text-slate-400">Interactive Intelligence Studio</span>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 text-xs font-semibold px-3 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200 shadow-2xs">
+              <Sparkles className="w-3.5 h-3.5 text-blue-600" />
+              <span>Interactive Split-View AI</span>
+            </div>
+          </div>
+
+          {/* Guest Mode Banner */}
+          {!isAuthenticated && (
+            <div className="rounded-xl px-4 py-2.5 bg-gradient-to-r from-blue-50/90 via-indigo-50/70 to-slate-50 border border-blue-200/80 flex items-center justify-between gap-3 text-xs sm:text-sm text-slate-700 shadow-2xs">
+              <div className="flex items-center gap-2 min-w-0">
+                <Info className="w-4 h-4 text-blue-600 flex-shrink-0" />
+                <p className="truncate">
+                  <span className="font-semibold text-slate-900">Guest Mode:</span> Files are processed privately.{' '}
+                  <Link to="/login" className="font-bold text-blue-600 hover:underline">Login</Link> or{' '}
+                  <Link to="/register" className="font-bold text-blue-600 hover:underline">Create Account</Link> to save to dashboard history.
+                </p>
+              </div>
+            </div>
+          )}
+
+          {/* Horizontal 2-Column Studio Workbench */}
+          <ToolDropZone
+            title="AI Document Analyser"
+            description="Split-view document reader, automatic summarizer and Q&A assistant."
+            icon={<Sparkles className="w-7 h-7 text-blue-600" />}
+            acceptedFormats={['pdf', 'docx', 'txt', 'png', 'jpg', 'webp']}
+            maxSizeMB={50}
+            getRootProps={getRootProps}
+            getInputProps={getInputProps}
+            isDragActive={isDragActive}
+            selectedFile={selectedFile}
+            uploadedFileName={selectedFile?.name}
+            uploadedFileSize={selectedFile?.size}
+            isUploading={isProcessing}
+            uploadStatusText={`Analyzing document with ${activeModel.name}...`}
+            onClearFile={() => {
+              setSelectedFile(null);
+              setAnalyzedDoc(null);
+            }}
+            extraFieldsNode={
+              <div className="space-y-4">
+                <div className="flex items-center justify-between text-xs font-bold text-slate-700 uppercase tracking-wider">
+                  <span className="flex items-center gap-1.5">
+                    <Sliders className="w-3.5 h-3.5 text-brand-600" />
+                    <span>Parameters & Options</span>
+                  </span>
+                </div>
+
+                <div className="rounded-2xl p-4 bg-slate-50/70 border border-slate-200/80 space-y-4">
+                  {isProcessing ? (
+                    <div className="flex flex-col items-center justify-center p-6 text-center space-y-3 bg-white rounded-xl border border-blue-100 shadow-2xs">
+                      <Loader2 className="w-8 h-8 text-blue-600 animate-spin" />
+                      <div>
+                        <p className="font-bold text-slate-900 text-sm">Analyzing Document with AI...</p>
+                        <p className="text-xs text-slate-500 mt-0.5">Synthesizing summaries & vector context with {activeModel.name}</p>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <div>
+                        <div className="flex items-center justify-between mb-2">
+                          <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
+                            Select AI Engine
+                          </label>
+                          <span className="text-[10px] font-semibold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full border border-blue-200/60">
+                            Active: {activeModel.name}
+                          </span>
+                        </div>
+
+                        <div className="space-y-2">
+                          {AI_MODELS.map((m) => {
+                            const isActive = selectedModel === m.id;
+                            return (
+                              <button
+                                key={m.id}
+                                type="button"
+                                onClick={() => {
+                                  setSelectedModel(m.id);
+                                  toast.success(`Active AI Model set to ${m.name}`);
+                                }}
+                                className={`w-full text-left p-2.5 rounded-xl border transition-all flex items-start gap-2.5 cursor-pointer ${
+                                  isActive
+                                    ? 'bg-blue-50/90 border-blue-500 shadow-2xs ring-2 ring-blue-500/20'
+                                    : 'bg-white border-slate-200/80 hover:border-slate-300 hover:bg-slate-50'
+                                }`}
+                              >
+                                <span className="text-base mt-0.5">{m.icon}</span>
+                                <div className="flex-1 min-w-0">
+                                  <div className="flex items-center justify-between gap-1">
+                                    <span className={`text-xs font-bold ${isActive ? 'text-blue-900' : 'text-slate-900'} truncate`}>
+                                      {m.name}
+                                    </span>
+                                    <span className="text-[9px] px-1.5 py-0.2 rounded font-semibold bg-slate-100 text-slate-700 shrink-0">
+                                      {m.speed}
+                                    </span>
+                                  </div>
+                                  <p className="text-[10px] text-slate-500 line-clamp-1 mt-0.5 leading-snug">
+                                    {m.desc}
+                                  </p>
+                                </div>
+                                {isActive && <Check className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <div className="pt-2 border-t border-slate-200 text-xs text-slate-500 space-y-1.5">
+                        <div className="flex justify-between">
+                          <span className="text-slate-400">Analysis Features:</span>
+                          <span className="font-semibold text-blue-700">Split-View Reader • Summaries • Q&A</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-slate-400">Max Context Window:</span>
+                          <span className="font-semibold text-slate-800">{activeModel.context} tokens</span>
+                        </div>
+                      </div>
+                    </>
+                  )}
+                </div>
+              </div>
+            }
+          />
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className={`flex-1 flex flex-col pt-16 transition-colors duration-300 ${theme === 'dark' ? 'bg-[#090D16] text-slate-100' : 'bg-[#F8FAFC] text-slate-900'}`}>
       {/* Top Header Bar */}
@@ -327,6 +477,20 @@ export const AIDocumentAnalyzerPage: React.FC<{ initialMode?: 'summarize' | 'cha
         </div>
 
         <div className="flex items-center gap-2">
+          {/* Upload New Document Button */}
+          <button
+            onClick={() => {
+              setAnalyzedDoc(null);
+              setSelectedFile(null);
+              setMessages([]);
+            }}
+            className={`flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-xl border transition-all cursor-pointer ${theme === 'dark' ? 'bg-blue-600/20 border-blue-500/40 text-blue-300 hover:bg-blue-600/30' : 'bg-blue-50 border-blue-200 text-blue-700 hover:bg-blue-100'}`}
+            title="Upload another document"
+          >
+            <Upload className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Upload Another</span>
+          </button>
+
           {/* Model Selector Dropdown */}
           <div className="relative">
             <button
@@ -415,8 +579,11 @@ export const AIDocumentAnalyzerPage: React.FC<{ initialMode?: 'summarize' | 'cha
           </div>
         )}
 
-        {/* ─── LEFT PANEL: DOCUMENT PREVIEW OR UPLOAD ──────────────────────────── */}
-        <div className={`border-r flex flex-col h-[calc(100vh-7.5rem)] overflow-hidden transition-colors duration-300 ${theme === 'dark' ? 'border-slate-800 bg-[#0B0F1A]' : 'border-slate-200/80 bg-[#F1F5F9]'}`}>
+        {/* ─── LEFT PANEL: DOCUMENT PREVIEW OR LOADER ──────────────────────────── */}
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className={`border-r flex flex-col h-[calc(100vh-7.5rem)] overflow-hidden transition-colors duration-300 ${theme === 'dark' ? 'border-slate-800 bg-[#0B0F1A]' : 'border-slate-200/80 bg-[#F1F5F9]'}`}
+        >
           {/* Document Canvas Toolbar */}
           <div className={`h-10 border-b px-4 flex items-center justify-between text-xs transition-colors duration-300 ${theme === 'dark' ? 'bg-[#0E1322] border-slate-800 text-slate-400' : 'bg-white border-slate-200/80 text-slate-600'}`}>
             <div className="flex items-center gap-2 truncate">
@@ -494,42 +661,15 @@ export const AIDocumentAnalyzerPage: React.FC<{ initialMode?: 'summarize' | 'cha
                   />
                 )}
               </div>
-            ) : (
-              <div className={`text-center space-y-5 max-w-sm w-full p-8 rounded-2xl border transition-all ${theme === 'dark' ? 'border-slate-800 bg-[#111726] shadow-xl shadow-black/40' : 'border-slate-200/90 bg-white shadow-[0_10px_30px_-5px_rgba(0,0,0,0.06)] hover:shadow-[0_16px_36px_-6px_rgba(59,91,252,0.1)] hover:border-blue-400'}`}>
-                <div className="w-14 h-14 rounded-2xl bg-blue-50 border border-blue-200/80 flex items-center justify-center mx-auto text-blue-600 shadow-xs">
-                  <FileUp className="w-7 h-7" />
-                </div>
-                <div>
-                  <h3 className={`font-bold text-lg tracking-tight ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>Select or Drop a Document</h3>
-                  <p className="text-xs text-slate-500 mt-1.5 leading-relaxed max-w-xs mx-auto">
-                    Upload any PDF, Word doc, receipt, contract, or image for instant AI extraction and interactive Q&A.
-                  </p>
-                </div>
-                <div className="pt-1">
-                  <button
-                    onClick={() => fileInputRef.current?.click()}
-                    className="bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold py-2.5 px-6 rounded-xl shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all cursor-pointer inline-flex items-center gap-2"
-                  >
-                    <Upload className="w-4 h-4" />
-                    <span>Choose Document</span>
-                  </button>
-                </div>
-                <div className="flex items-center justify-center gap-2.5 text-[11px] text-slate-400 pt-3 border-t border-slate-100">
-                  <span className="font-semibold text-slate-600">PDF</span>
-                  <span>•</span>
-                  <span className="font-semibold text-slate-600">DOCX</span>
-                  <span>•</span>
-                  <span className="font-semibold text-slate-600">TXT</span>
-                  <span>•</span>
-                  <span className="font-semibold text-slate-600">PNG / JPG</span>
-                </div>
-              </div>
-            )}
+            ) : null}
           </div>
         </div>
 
         {/* ─── RIGHT PANEL: AI INTELLIGENCE & CHAT ─────────────────────────────── */}
-        <div className={`flex flex-col h-[calc(100vh-7.5rem)] overflow-hidden transition-colors duration-300 ${theme === 'dark' ? 'bg-[#0E1322] text-slate-100' : 'bg-white text-slate-900'}`}>
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className={`flex flex-col h-[calc(100vh-7.5rem)] overflow-hidden transition-colors duration-300 ${theme === 'dark' ? 'bg-[#0E1322] text-slate-100' : 'bg-white text-slate-900'}`}
+        >
           {analyzedDoc ? (
             <DocumentSummaryView
               analyzedDoc={analyzedDoc}
@@ -548,14 +688,11 @@ export const AIDocumentAnalyzerPage: React.FC<{ initialMode?: 'summarize' | 'cha
               messagesEndRef={messagesEndRef}
             />
           ) : (
-            <EmptyStateView
-              theme={theme}
-              fileInputRef={fileInputRef}
-              processUploadedFile={processUploadedFile}
-              selectedModel={selectedModel}
-              setSelectedModel={setSelectedModel}
-              AI_MODELS={AI_MODELS}
-            />
+            <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-3">
+              <Loader2 className="w-8 h-8 text-blue-600 animate-spin" />
+              <p className="font-bold text-slate-800 text-sm">Processing Document Intelligence...</p>
+              <p className="text-xs text-slate-500">Summary and Q&A will appear here once analysis completes.</p>
+            </div>
           )}
         </div>
       </div>

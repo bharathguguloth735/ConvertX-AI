@@ -161,7 +161,7 @@ export const PDFMergerTool: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen pt-28 sm:pt-32 pb-20 px-4 sm:px-6 lg:px-8 relative z-10 text-slate-900">
+    <div className="min-h-screen pt-20 pb-20 px-4 sm:px-6 lg:px-8 relative z-10 text-slate-900">
       <div className="max-w-7xl mx-auto space-y-6">
         
         {/* Top Command Bar */}

@@ -316,7 +316,7 @@ export const BatchConverterPage: React.FC = () => {
   const totalQueueSize = items.reduce((acc, it) => acc + it.size, 0);
 
   return (
-    <div className="min-h-screen text-slate-900 pb-20 pt-24 px-4 sm:px-6 lg:px-8 relative z-10">
+    <div className="min-h-screen text-slate-900 pb-20 pt-20 px-4 sm:px-6 lg:px-8 relative z-10">
       {/* Top Navigation & Status Bar */}
       <div className="max-w-7xl mx-auto mb-6">
         <div className="flex items-center justify-between">
@@ -422,31 +422,38 @@ export const BatchConverterPage: React.FC = () => {
               })}
             </div>
 
-            {/* Quality Slider for Image Compress */}
+            {/* Compression Presets for Batch Image Compress */}
             {selectedOp === 'image_compress' && (
               <div className="mt-4 pt-4 border-t border-slate-200">
-                <div className="flex justify-between items-center mb-2">
+                <div className="flex justify-between items-center mb-2.5">
                   <label className="text-xs font-semibold text-slate-700 flex items-center space-x-1.5">
                     <Sliders className="w-3.5 h-3.5 text-indigo-600" />
-                    <span>Compression Quality</span>
+                    <span>Compression Level</span>
                   </label>
                   <span className="text-xs font-bold text-indigo-700 bg-indigo-50 px-2.5 py-0.5 rounded-full border border-indigo-200">
-                    {quality}%
+                    {quality}% Quality
                   </span>
                 </div>
-                <input
-                  type="range"
-                  min="20"
-                  max="95"
-                  step="5"
-                  value={quality}
-                  onChange={(e) => setQuality(parseInt(e.target.value))}
-                  className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-indigo-600"
-                />
-                <div className="flex justify-between text-[10px] text-slate-400 font-medium mt-1">
-                  <span>Smallest Size</span>
-                  <span>Balanced (80%)</span>
-                  <span>Highest Quality</span>
+                <div className="grid grid-cols-3 gap-2">
+                  {[
+                    { q: 60, label: 'Small File', sub: '60% • Max savings' },
+                    { q: 75, label: 'Balanced', sub: '75% • Recommended' },
+                    { q: 90, label: 'High Quality', sub: '90% • Crisp photo' },
+                  ].map((p) => (
+                    <button
+                      key={p.q}
+                      type="button"
+                      onClick={() => setQuality(p.q)}
+                      className={`p-2.5 rounded-xl border text-center transition-all cursor-pointer ${
+                        quality === p.q
+                          ? 'bg-indigo-50 border-indigo-500 text-indigo-900 ring-2 ring-indigo-500/20 shadow-2xs'
+                          : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300 hover:bg-slate-50'
+                      }`}
+                    >
+                      <div className="text-xs font-bold">{p.label}</div>
+                      <div className="text-[10px] text-slate-400 mt-0.5">{p.sub}</div>
+                    </button>
+                  ))}
                 </div>
               </div>
             )}

@@ -94,22 +94,30 @@ export const VideoCompressTool: React.FC = () => {
       }}
       extraFields={
         <div className="space-y-3">
-          <div className="flex items-center justify-between">
-            <label className="text-xs font-bold text-slate-700 uppercase tracking-wider">Compression Level (CRF)</label>
-            <span className="text-brand-600 font-mono font-bold text-xs bg-brand-50 border border-brand-200 px-2 py-0.5 rounded-lg">{crf}</span>
+          <div className="flex items-center justify-between pb-1 border-b border-slate-100">
+            <label className="text-xs font-bold text-slate-700 uppercase tracking-wider">Compression Level</label>
+            <span className="text-brand-600 font-mono font-bold text-xs bg-brand-50 border border-brand-200 px-2 py-0.5 rounded-lg">CRF {crf}</span>
           </div>
-          <input
-            id="video-crf-slider"
-            type="range"
-            min={18}
-            max={36}
-            value={crf}
-            onChange={e => setCrf(Number(e.target.value))}
-            className="w-full accent-brand-500"
-          />
-          <div className="flex justify-between text-xs text-slate-500 font-medium">
-            <span>Higher Quality</span>
-            <span>Smaller Size</span>
+          <div className="space-y-2">
+            {[
+              { crfVal: 23, label: 'High Quality', desc: 'CRF 23 • Minimal compression, crisp clarity' },
+              { crfVal: 28, label: 'Balanced (Recommended)', desc: 'CRF 28 • Ideal balance of size and visual quality' },
+              { crfVal: 32, label: 'Maximum Compression', desc: 'CRF 32 • Smallest video file for fast messaging' },
+            ].map((preset) => (
+              <button
+                key={preset.crfVal}
+                type="button"
+                onClick={() => setCrf(preset.crfVal)}
+                className={`w-full p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                  crf === preset.crfVal
+                    ? 'bg-brand-50 border-brand-500 text-brand-800 ring-2 ring-brand-500/20 shadow-2xs'
+                    : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300 hover:bg-slate-50'
+                }`}
+              >
+                <div className="text-xs font-bold">{preset.label}</div>
+                <div className="text-[11px] text-slate-500 mt-0.5">{preset.desc}</div>
+              </button>
+            ))}
           </div>
         </div>
       }
@@ -172,22 +180,30 @@ export const VideoToGifTool: React.FC = () => {
       }}
       extraFields={
         <div className="space-y-3">
-          <div className="flex items-center justify-between">
-            <label className="text-xs font-bold text-slate-700 uppercase tracking-wider">Frame Rate (FPS)</label>
-            <span className="text-brand-600 font-mono font-bold text-xs bg-brand-50 border border-brand-200 px-2 py-0.5 rounded-lg">{fps} fps</span>
+          <div className="flex items-center justify-between pb-1 border-b border-slate-100">
+            <label className="text-xs font-bold text-slate-700 uppercase tracking-wider">Animation Frame Rate</label>
+            <span className="text-brand-600 font-mono font-bold text-xs bg-brand-50 border border-brand-200 px-2 py-0.5 rounded-lg">{fps} FPS</span>
           </div>
-          <input
-            id="gif-fps-slider"
-            type="range"
-            min={5}
-            max={30}
-            value={fps}
-            onChange={e => setFps(Number(e.target.value))}
-            className="w-full accent-brand-500"
-          />
-          <div className="flex justify-between text-xs text-slate-500 font-medium">
-            <span>Smaller File</span>
-            <span>Smoother Animation</span>
+          <div className="grid grid-cols-3 gap-2">
+            {[
+              { val: 10, label: '10 FPS', hint: 'Small size' },
+              { val: 15, label: '15 FPS', hint: 'Standard' },
+              { val: 24, label: '24 FPS', hint: 'Smooth' },
+            ].map((preset) => (
+              <button
+                key={preset.val}
+                type="button"
+                onClick={() => setFps(preset.val)}
+                className={`p-2.5 rounded-xl border text-center transition-all cursor-pointer ${
+                  fps === preset.val
+                    ? 'bg-brand-50 border-brand-500 text-brand-800 ring-2 ring-brand-500/20 shadow-2xs'
+                    : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300 hover:bg-slate-50'
+                }`}
+              >
+                <div className="text-xs font-bold font-mono">{preset.label}</div>
+                <div className="text-[10px] text-slate-400 mt-0.5">{preset.hint}</div>
+              </button>
+            ))}
           </div>
         </div>
       }

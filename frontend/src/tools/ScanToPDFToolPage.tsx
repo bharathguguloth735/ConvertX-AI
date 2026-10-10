@@ -165,8 +165,8 @@ export const ScanToPDFToolPage: React.FC = () => {
   };
 
   // Delete page
-  const deletePage = (index: number) => {
-    setPages((prev) => prev.filter((_, i) => i !== index));
+  const deletePage = (pageId: string) => {
+    setPages((prev) => prev.filter((page) => page.id !== pageId));
     toast.success('Page deleted');
   };
 
@@ -458,9 +458,14 @@ export const ScanToPDFToolPage: React.FC = () => {
                         </span>
                         <button
                           type="button"
-                          onClick={() => deletePage(idx)}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            deletePage(p.id);
+                          }}
                           className="text-slate-400 hover:text-rose-600 p-1 rounded-lg hover:bg-rose-50 transition-colors cursor-pointer"
                           title="Delete page"
+                          aria-label={`Delete page ${idx + 1}`}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>

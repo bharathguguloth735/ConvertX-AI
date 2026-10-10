@@ -52,19 +52,19 @@ const VideoConverterTool = React.lazy(() => import('@/tools/video/VideoTools').t
 const VideoToGifTool = React.lazy(() => import('@/tools/video/VideoTools').then(m => ({ default: m.VideoToGifTool })));
 
 const PDFSignatureStudioPage = React.lazy(() => import('@/tools/PDFSignatureStudioPage').then(m => ({ default: m.PDFSignatureStudioPage })));
-const PDFRedactStudioPage = React.lazy(() => import('@/tools/PDFRedactStudioPage').then(m => ({ default: m.PDFRedactStudioPage })));
 const BatchConverterPage = React.lazy(() => import('@/tools/BatchConverterPage').then(m => ({ default: m.BatchConverterPage })));
 const PDFOrganizeStudioPage = React.lazy(() => import('@/tools/PDFOrganizeStudioPage'));
 const ScanToPDFToolPage = React.lazy(() => import('@/tools/ScanToPDFToolPage'));
+const PDFCompareTool = React.lazy(() => import('@/tools/PDFCompareTool').then(m => ({ default: m.PDFCompareTool })));
 const ExamPhotoSignatureTool = React.lazy(() => import('@/tools/image/ExamPhotoSignatureTool'));
 
-const InvoiceAIPage = React.lazy(() => import('@/pages/AIToolsPages').then(m => ({ default: m.InvoiceAIPage })));
-const ResumeAIPage = React.lazy(() => import('@/pages/AIToolsPages').then(m => ({ default: m.ResumeAIPage })));
-const AITranslatorPage = React.lazy(() => import('@/pages/AIToolsPages').then(m => ({ default: m.AITranslatorPage })));
-const AISummarizerPage = React.lazy(() => import('@/pages/AIToolsPages').then(m => ({ default: m.AISummarizerPage })));
-const AskDocumentPage = React.lazy(() => import('@/pages/AIToolsPages').then(m => ({ default: m.AskDocumentPage })));
-const AIDocumentClassifierPage = React.lazy(() => import('@/pages/AIToolsPages').then(m => ({ default: m.AIDocumentClassifierPage })));
-const AudioTranscriptionPage = React.lazy(() => import('@/pages/AIToolsPages').then(m => ({ default: m.AudioTranscriptionPage })));
+const InvoiceAIPage = React.lazy(() => import('@/pages/ai/InvoiceAIPage'));
+const ResumeAIPage = React.lazy(() => import('@/pages/ai/ResumeAIPage'));
+const AITranslatorPage = React.lazy(() => import('@/pages/ai/AITranslatorPage'));
+const AISummarizerPage = React.lazy(() => import('@/pages/ai/AISummarizerPage'));
+const AskDocumentPage = React.lazy(() => import('@/pages/ai/AskDocumentPage'));
+const AIDocumentClassifierPage = React.lazy(() => import('@/pages/ai/AIDocumentClassifierPage'));
+const AudioTranscriptionPage = React.lazy(() => import('@/pages/ai/AudioTranscriptionPage'));
 const AIDocumentAnalyzerPage = React.lazy(() => import('@/pages/AIDocumentAnalyzerPage'));
 
 const SocialMediaToolPage = React.lazy(() => import('@/tools/SocialMediaToolPage'));
@@ -75,21 +75,34 @@ const DashboardSettingsPage = React.lazy(() => import('@/pages/DashboardSettings
 const DashboardFavoritesPage = React.lazy(() => import('@/pages/DashboardFavoritesPage').then(m => ({ default: m.DashboardFavoritesPage })));
 const DashboardUsagePage = React.lazy(() => import('@/pages/DashboardUsagePage').then(m => ({ default: m.DashboardUsagePage })));
 
-const AboutPage = React.lazy(() => import('@/pages/CompanyPages').then(m => ({ default: m.AboutPage })));
-const BlogPage = React.lazy(() => import('@/pages/CompanyPages').then(m => ({ default: m.BlogPage })));
-const PricingPage = React.lazy(() => import('@/pages/CompanyPages').then(m => ({ default: m.PricingPage })));
-const ContactPage = React.lazy(() => import('@/pages/CompanyPages').then(m => ({ default: m.ContactPage })));
-const ApiDocsPage = React.lazy(() => import('@/pages/CompanyPages').then(m => ({ default: m.ApiDocsPage })));
-const DeveloperPortalPage = React.lazy(() => import('@/pages/DeveloperPortalPage'));
+const AboutPage = React.lazy(() => import('@/pages/company/AboutPage'));
+const BlogPage = React.lazy(() => import('@/pages/company/BlogPage'));
+const PricingPage = React.lazy(() => import('@/pages/company/PricingPage'));
+const ContactPage = React.lazy(() => import('@/pages/company/ContactPage'));
+const ApiDocsPage = React.lazy(() => import('@/pages/company/ApiDocsPage'));
 const NotFoundPage = React.lazy(() => import('@/pages/NotFoundPage'));
 const ResetPasswordPage = React.lazy(() => import('@/pages/ResetPasswordPage'));
 
 // ─── Legal Pages ──────────────────────────────────────────────────────────────
-const PrivacyPage = React.lazy(() => import('@/pages/CompanyPages').then(m => ({ default: m.PrivacyPage })));
-const TermsPage = React.lazy(() => import('@/pages/CompanyPages').then(m => ({ default: m.TermsPage })));
-const RefundPage = React.lazy(() => import('@/pages/CompanyPages').then(m => ({ default: m.RefundPage })));
-const CookiePage = React.lazy(() => import('@/pages/CompanyPages').then(m => ({ default: m.CookiePage })));
-const AccessibilityPage = React.lazy(() => import('@/pages/CompanyPages').then(m => ({ default: m.AccessibilityPage })));
+const PrivacyPage = React.lazy(() => import('@/pages/legal/PrivacyPage'));
+const TermsPage = React.lazy(() => import('@/pages/legal/TermsPage'));
+const RefundPage = React.lazy(() => import('@/pages/legal/RefundPage'));
+const CookiePage = React.lazy(() => import('@/pages/legal/CookiePage'));
+const AccessibilityPage = React.lazy(() => import('@/pages/legal/AccessibilityPage'));
+
+// ─── Mobile Application Screens ───────────────────────────────────────────────
+const MobileSplashScreen = React.lazy(() => import('@/mobile/pages/MobileSplashScreen'));
+const MobileHomePage = React.lazy(() => import('@/mobile/pages/MobileHomePage'));
+const MobileFilesPage = React.lazy(() => import('@/mobile/pages/MobileFilesPage'));
+const MobileAIChatPage = React.lazy(() => import('@/mobile/pages/MobileAIChatPage'));
+const MobileProfilePage = React.lazy(() => import('@/mobile/pages/MobileProfilePage'));
+const MobileSubscriptionPage = React.lazy(() => import('@/mobile/pages/MobileSubscriptionPage'));
+const MobileAudioScreen = React.lazy(() => import('@/mobile/pages/MobileAudioScreen'));
+const MobileConvertPage = React.lazy(() => import('@/mobile/pages/MobileConvertPage'));
+const MobileToolsPage = React.lazy(() => import('@/mobile/pages/MobileToolsPage'));
+const MobileProcessingScreen = React.lazy(() => import('@/mobile/pages/MobileStatusScreens').then(m => ({ default: m.MobileProcessingScreen })));
+const MobileSuccessScreen = React.lazy(() => import('@/mobile/pages/MobileStatusScreens').then(m => ({ default: m.MobileSuccessScreen })));
+const MobileErrorScreen = React.lazy(() => import('@/mobile/pages/MobileStatusScreens').then(m => ({ default: m.MobileErrorScreen })));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -136,7 +149,7 @@ const PageLoader: React.FC = () => (
 // Dashboard and admin have their own navigation and full-height layouts.
 const SiteChrome: React.FC = () => {
   const { pathname } = useLocation();
-  if (pathname.startsWith('/dashboard') || pathname.startsWith('/admin')) return null;
+  if (pathname.startsWith('/dashboard') || pathname.startsWith('/admin') || pathname.startsWith('/m')) return null;
   return <>
     <FileFlowBackground />
     <Navbar />
@@ -147,6 +160,7 @@ const SiteFooter: React.FC = () => {
   const { pathname } = useLocation();
   const hideFooter = pathname.startsWith('/dashboard') || 
                      pathname.startsWith('/admin') ||
+                     pathname.startsWith('/m') ||
                      pathname === '/developer' ||
                      pathname === '/tools/ai/analyzer' ||
                      pathname === '/ai-analyser' ||
@@ -177,7 +191,7 @@ const App: React.FC = () => {
         </a>
         <ScrollToTop />
         <SiteChrome />
-        <main id="main-content" className="relative min-h-screen">
+        <main id="main-content" className="relative z-0 min-h-screen">
           <ErrorBoundary>
             <Suspense fallback={<PageLoader />}>
               <Routes>
@@ -194,12 +208,28 @@ const App: React.FC = () => {
               {/* Tools Catalog */}
               <Route path="/tools" element={<Suspense fallback={<PageLoader />}><AllToolsPage /></Suspense>} />
               
-              {/* PDF Tools */}
-              <Route path="/tools/pdf/sign" element={<PDFSignatureStudioPage />} />
-              <Route path="/tools/pdf/redact" element={<PDFRedactStudioPage />} />
+              {/* PDF Edit flagship studio — unified interactive document editor */}
+              <Route path="/tools/pdf/edit" element={<PDFSignatureStudioPage defaultMode="edit_text" />} />
+              <Route path="/tools/pdf/forms" element={<Navigate to="/tools/pdf/edit" replace />} />
+              <Route path="/tools/pdf/sign" element={<Navigate to="/tools/pdf/edit" replace />} />
+
+              {/* Other PDF Tools */}
+              <Route path="/tools/pdf/redact" element={<Navigate to="/tools/pdf/edit" replace />} />
               <Route path="/tools/batch-converter" element={<BatchConverterPage />} />
               <Route path="/batch-converter" element={<BatchConverterPage />} />
               <Route path="/tools/pdf/convert" element={<PDFConvertWrapper />} />
+              <Route path="/tools/pdf/to-md" element={<PDFConvertTool operation="to_md" />} />
+              <Route path="/tools/pdf-to-md" element={<PDFConvertTool operation="to_md" />} />
+              <Route path="/tools/pdf/to-word" element={<PDFConvertTool operation="to_docx" />} />
+              <Route path="/tools/pdf-to-word" element={<PDFConvertTool operation="to_docx" />} />
+              <Route path="/tools/pdf/to-jpg" element={<PDFConvertTool operation="to_jpg" />} />
+              <Route path="/tools/pdf-to-jpg" element={<PDFConvertTool operation="to_jpg" />} />
+              <Route path="/tools/pdf/to-excel" element={<PDFConvertTool operation="to_xlsx" />} />
+              <Route path="/tools/pdf-to-excel" element={<PDFConvertTool operation="to_xlsx" />} />
+              <Route path="/tools/pdf/to-powerpoint" element={<PDFConvertTool operation="to_pptx" />} />
+              <Route path="/tools/pdf-to-powerpoint" element={<PDFConvertTool operation="to_pptx" />} />
+              <Route path="/tools/pdf/to-txt" element={<PDFConvertTool operation="to_txt" />} />
+              <Route path="/tools/pdf-to-txt" element={<PDFConvertTool operation="to_txt" />} />
               <Route path="/tools/pdf/compress" element={<PDFCompressTool />} />
               <Route path="/tools/pdf/merge" element={<PDFMergerTool />} />
               <Route path="/tools/pdf/split" element={<PDFSplitTool />} />
@@ -214,8 +244,7 @@ const App: React.FC = () => {
               <Route path="/tools/pdf/images-to-pdf" element={<ImagesToPDFTool />} />
               <Route path="/tools/pdf/repair" element={<PDFRepairTool />} />
               <Route path="/tools/pdf/crop" element={<PDFCropTool />} />
-              <Route path="/tools/pdf/forms" element={<PDFSignatureStudioPage />} />
-              <Route path="/tools/pdf/compare" element={<AIDocumentAnalyzerPage initialMode="summarize" />} />
+              <Route path="/tools/pdf/compare" element={<Suspense fallback={<PageLoader />}><PDFCompareTool /></Suspense>} />
               <Route path="/tools/pdf/scan" element={<ScanToPDFToolPage />} />
               <Route path="/tools/pdf/organize" element={<PDFOrganizeStudioPage />} />
               
@@ -275,7 +304,7 @@ const App: React.FC = () => {
               <Route path="/contact" element={<ContactPage />} />
               <Route path="/docs" element={<ApiDocsPage />} />
               <Route path="/api-docs" element={<ApiDocsPage />} />
-              <Route path="/developer" element={<DeveloperPortalPage />} />
+              <Route path="/developer" element={<Navigate to="/docs" replace />} />
 
               {/* Legal Pages */}
               <Route path="/privacy" element={<PrivacyPage />} />
@@ -298,6 +327,22 @@ const App: React.FC = () => {
                 <Route path="subscription" element={<SubscriptionPage />} />
                 <Route path="*" element={<DashboardOverview />} />
               </Route>
+
+              {/* ─── Mobile Application Routes ────────────────────────────── */}
+              <Route path="/m" element={<MobileHomePage />} />
+              <Route path="/m/splash" element={<MobileSplashScreen />} />
+              <Route path="/m/welcome" element={<MobileSplashScreen />} />
+              <Route path="/m/files" element={<MobileFilesPage />} />
+              <Route path="/m/ai-chat" element={<MobileAIChatPage />} />
+              <Route path="/m/profile" element={<MobileProfilePage />} />
+              <Route path="/m/subscription" element={<MobileSubscriptionPage />} />
+              <Route path="/m/audio" element={<MobileAudioScreen />} />
+              <Route path="/m/convert" element={<MobileConvertPage />} />
+              <Route path="/m/tools" element={<MobileToolsPage />} />
+              <Route path="/m/processing" element={<MobileProcessingScreen />} />
+              <Route path="/m/success" element={<MobileSuccessScreen />} />
+              <Route path="/m/error" element={<MobileErrorScreen />} />
+              <Route path="/mobile" element={<Navigate to="/m" replace />} />
 
               {/* Catch-all */}
               <Route path="*" element={<NotFoundPage />} />

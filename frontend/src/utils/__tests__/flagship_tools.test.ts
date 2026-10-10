@@ -2,24 +2,22 @@ import { describe, it, expect } from 'vitest';
 import { ALL_TOOLS } from '../tools';
 
 describe('Flagship Enterprise Tools Catalog', () => {
-  it('should register pdf-sign with correct route and pdf category', () => {
-    const tool = ALL_TOOLS.find((t) => t.id === 'pdf-sign');
-    expect(tool).toBeDefined();
-    expect(tool?.title).toBe('Sign & Fill PDF');
-    expect(tool?.category).toBe('pdf');
-    expect(tool?.route).toBe('/tools/pdf/sign');
-    expect(tool?.acceptedFormats).toContain('pdf');
-    expect(tool?.isNew).toBe(true);
+  it('should not contain deprecated separate pdf-sign, pdf-forms, or pdf-redact cards', () => {
+    const signTool = ALL_TOOLS.find((t) => t.id === 'pdf-sign');
+    const formsTool = ALL_TOOLS.find((t) => t.id === 'pdf-forms');
+    const redactTool = ALL_TOOLS.find((t) => t.id === 'pdf-redact');
+    expect(signTool).toBeUndefined();
+    expect(formsTool).toBeUndefined();
+    expect(redactTool).toBeUndefined();
   });
 
-  it('should register pdf-redact with correct route and pii description', () => {
-    const tool = ALL_TOOLS.find((t) => t.id === 'pdf-redact');
+  it('should register pdf-edit with its own distinct route /tools/pdf/edit', () => {
+    const tool = ALL_TOOLS.find((t) => t.id === 'pdf-edit');
     expect(tool).toBeDefined();
-    expect(tool?.title).toBe('Redact & Mask PII');
+    expect(tool?.title).toBe('Edit PDF');
     expect(tool?.category).toBe('pdf');
-    expect(tool?.route).toBe('/tools/pdf/redact');
+    expect(tool?.route).toBe('/tools/pdf/edit');
     expect(tool?.acceptedFormats).toContain('pdf');
-    expect(tool?.isNew).toBe(true);
   });
 
   it('should register batch-converter with multiple accepted formats and route', () => {

@@ -1,8 +1,8 @@
-// DocuFlow AI — Reusable Tool Result & Download Component
-import React from 'react';
+import React, { useState } from 'react';
 import { motion } from 'framer-motion';
-import { CheckCircle, Zap, Download, Check, Copy, RefreshCw } from 'lucide-react';
-import { getDownloadUrlWithToken, downloadFile } from '@/utils/downloadHelper';
+import { CheckCircle, Zap, Download, Check, Copy, RefreshCw, FileText } from 'lucide-react';
+import { getDownloadUrlWithToken } from '@/utils/downloadHelper';
+import toast from 'react-hot-toast';
 
 export interface ToolResultCardProps {
   result: Record<string, unknown>;
@@ -19,6 +19,16 @@ export const ToolResultCard: React.FC<ToolResultCardProps> = ({
   isCopied,
   onReset,
 }) => {
+  const [isContentCopied, setIsContentCopied] = useState(false);
+
+  const handleCopyContent = () => {
+    if (!result.text_preview) return;
+    navigator.clipboard.writeText(String(result.text_preview));
+    setIsContentCopied(true);
+    toast.success('Extracted content copied to clipboard!');
+    setTimeout(() => setIsContentCopied(false), 2000);
+  };
+
   return (
     <motion.div
       initial={{ opacity: 0, scale: 0.95, y: 10 }}
@@ -62,6 +72,38 @@ export const ToolResultCard: React.FC<ToolResultCardProps> = ({
           </div>
         </div>
 
+        {/* Text/Markdown Content Preview (if returned) */}
+        {Boolean(result.text_preview) && (
+          <div className="rounded-xl border border-slate-200 bg-white/90 p-3 space-y-2 text-left">
+            <div className="flex items-center justify-between text-xs font-semibold text-slate-700">
+              <span className="flex items-center gap-1.5 font-mono text-[11px] uppercase text-slate-600">
+                <FileText className="w-3.5 h-3.5 text-brand-600" />
+                <span>Extracted Content Preview</span>
+              </span>
+              <button
+                type="button"
+                onClick={handleCopyContent}
+                className="text-[11px] text-brand-600 hover:text-brand-700 font-semibold flex items-center gap-1 px-2 py-0.5 rounded-md hover:bg-brand-50 transition-colors cursor-pointer"
+              >
+                {isContentCopied ? (
+                  <>
+                    <Check className="w-3 h-3 text-emerald-600" />
+                    <span className="text-emerald-600">Copied!</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3 h-3" />
+                    <span>Copy Text</span>
+                  </>
+                )}
+              </button>
+            </div>
+            <pre className="text-xs font-mono text-slate-800 bg-slate-50 border border-slate-200/80 rounded-lg p-3 max-h-44 overflow-y-auto whitespace-pre-wrap select-all font-medium leading-relaxed">
+              {String(result.text_preview)}
+            </pre>
+          </div>
+        )}
+
         {/* Custom Result Content (e.g. Split Parts list) */}
         {resultRenderer ? (resultRenderer as any)(result) : null}
 
@@ -74,12 +116,8 @@ export const ToolResultCard: React.FC<ToolResultCardProps> = ({
               result.filename ? String(result.filename) : undefined
             )}
             download={result.filename ? String(result.filename) : 'download'}
-            onClick={(e) => {
-              e.preventDefault();
-              downloadFile(
-                String(result.download_url),
-                result.filename ? String(result.filename) : undefined
-              );
+            onClick={() => {
+              toast.success(`Downloading ${result.filename || 'file'}...`, { id: 'download-progress', duration: 2500 });
             }}
             className="btn-primary w-full py-4 text-base font-black flex items-center justify-center gap-2 rounded-2xl shadow-lg shadow-brand-500/25 cursor-pointer hover:scale-[1.01] transition-transform"
           >

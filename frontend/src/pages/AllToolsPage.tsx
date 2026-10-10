@@ -116,7 +116,7 @@ const AllToolsPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen pt-24 sm:pt-28 pb-12 sm:pb-16 px-3 sm:px-4 relative z-10 overflow-x-hidden">
+    <div className="min-h-screen pt-20 sm:pt-24 pb-12 sm:pb-16 px-3 sm:px-4 relative z-10 overflow-x-hidden">
       <div className="max-w-7xl mx-auto">
         {/* Hero Header */}
         <div className="text-center mb-8">

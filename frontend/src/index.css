@@ -474,3 +474,23 @@ nav { max-width: 100vw; overflow-x: hidden; }
   .no-print, nav, footer, .upload-zone, button { display: none !important; }
   body { background: white; color: black; }
 }
+
+@keyframes scanline {
+  0% {
+    top: 2%;
+    opacity: 0.9;
+  }
+  50% {
+    top: 92%;
+    opacity: 1;
+  }
+  100% {
+    top: 2%;
+    opacity: 0.9;
+  }
+}
+
+.animate-scanner-line {
+  animation: scanline 2.8s ease-in-out infinite;
+}
+

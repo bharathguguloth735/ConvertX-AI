@@ -85,6 +85,10 @@ export const Navbar: React.FC = () => {
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       const target = e.target as Node;
+      // Do not treat clicks inside any open dropdown portal as an outside click
+      if (target instanceof Element && target.closest('[data-dropdown-portal="true"]')) {
+        return;
+      }
       if (convertToDropdownRef.current && !convertToDropdownRef.current.contains(target)) {
         setConvertToPdfOpen(false);
       }
@@ -108,11 +112,11 @@ export const Navbar: React.FC = () => {
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
-  // Close menus on route change
+  // Close menus on route change (including query param changes)
   useEffect(() => {
     setMobileOpen(false);
     closeAllDropdowns();
-  }, [location.pathname]);
+  }, [location.pathname, location.search]);
 
   // Do not render navbar on dashboard or standalone auth pages
   if (
@@ -125,7 +129,7 @@ export const Navbar: React.FC = () => {
 
   return (
     <nav
-      className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 overflow-x-hidden ${
+      className={`fixed top-0 left-0 right-0 z-[100] transition-all duration-300 ${
         scrolled
           ? 'bg-white/90 backdrop-blur-xl border-b border-slate-200/80 shadow-xs py-2.5 sm:py-3'
           : 'bg-white/60 backdrop-blur-md border-b border-slate-200/40 py-3 sm:py-3.5 md:py-4'
@@ -153,16 +157,6 @@ export const Navbar: React.FC = () => {
             }`}
           >
             Home
-          </Link>
-          <Link
-            to="/tools"
-            className={`inline-flex items-center gap-1.5 py-1 px-2.5 rounded-lg transition-colors ${
-              location.pathname === '/tools'
-                ? 'text-blue-600 bg-blue-50 font-semibold'
-                : 'hover:text-blue-600 hover:bg-slate-100/80'
-            }`}
-          >
-            All Tools
           </Link>
 
           {/* 1. Convert to PDF Dropdown */}
@@ -256,9 +250,6 @@ export const Navbar: React.FC = () => {
             </div>
           ) : (
             <div className="flex items-center gap-3">
-              <Link to="/about" className="btn-ghost text-sm py-2 px-3">
-                About Us
-              </Link>
               <Link
                 to="/register"
                 className="btn-primary flex items-center gap-2 text-sm py-2 px-4 shadow-md shadow-brand-500/20"
