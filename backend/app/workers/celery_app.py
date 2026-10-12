@@ -14,7 +14,6 @@ celery_app = Celery(
         "app.workers.image_tasks",
         "app.workers.audio_tasks",
         "app.workers.video_tasks",
-        "app.workers.ocr_tasks",
         "app.workers.ai_tasks",
         "app.workers.batch_tasks",
         "app.workers.cleanup_tasks",
@@ -46,7 +45,6 @@ celery_app.conf.update(
         # Explicit module-path routing — safe and unambiguous
         "app.workers.pdf_tasks.*":     {"queue": "pdf_queue"},
         "app.workers.batch_tasks.*":   {"queue": "pdf_queue"},
-        "app.workers.ocr_tasks.*":     {"queue": "pdf_queue"},
         "app.workers.image_tasks.*":   {"queue": "media_queue"},
         "app.workers.audio_tasks.*":   {"queue": "media_queue"},
         "app.workers.video_tasks.*":   {"queue": "media_queue"},
@@ -56,7 +54,6 @@ celery_app.conf.update(
         # Short prefix routes (backward compatibility)
         "pdf.*":                       {"queue": "pdf_queue"},
         "batch.*":                     {"queue": "pdf_queue"},
-        "ocr.*":                       {"queue": "pdf_queue"},
         "image.*":                     {"queue": "media_queue"},
         "audio.*":                     {"queue": "media_queue"},
         "video.*":                     {"queue": "media_queue"},

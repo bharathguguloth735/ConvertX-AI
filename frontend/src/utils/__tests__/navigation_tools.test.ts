@@ -9,7 +9,7 @@ function inferToolCategory(pathname: string, defaultCategory?: string): string {
   if (path.includes('/audio')) return 'audio';
   if (path.includes('/video')) return 'video';
   if (path.includes('/ai')) return 'ai';
-  if (path.includes('/ocr')) return 'ocr';
+  if (path.includes('/social')) return 'social';
   if (path.includes('/document') || path.includes('/word')) return 'document';
   return 'all';
 }
@@ -62,7 +62,7 @@ describe('Back to Tools Navigation & State Restoration', () => {
     expect(inferToolCategory('/tools/audio/merger')).toBe('audio');
     expect(inferToolCategory('/tools/video/merger')).toBe('video');
     expect(inferToolCategory('/tools/ai/summarizer')).toBe('ai');
-    expect(inferToolCategory('/tools/ocr/extract')).toBe('ocr');
+    expect(inferToolCategory('/tools/social/download')).toBe('social');
     expect(inferToolCategory('/tools/unknown')).toBe('all');
   });
 

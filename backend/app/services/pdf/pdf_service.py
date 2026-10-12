@@ -811,6 +811,54 @@ class PDFService:
         return results
 
     @staticmethod
+    def split_pdf_by_ranges(pdf_bytes: bytes, ranges: List[Tuple[int, int]]) -> List[bytes]:
+        """Split a PDF into chunks by 1-based page ranges [(start, end), ...]."""
+        doc = fitz.open(stream=pdf_bytes, filetype="pdf")
+        results = []
+        total = len(doc)
+        for start, end in ranges:
+            start_0 = max(0, start - 1)
+            end_0 = min(total - 1, end - 1)
+            if start_0 <= end_0:
+                new_doc = fitz.open()
+                new_doc.insert_pdf(doc, from_page=start_0, to_page=end_0)
+                buf = io.BytesIO()
+                new_doc.save(buf)
+                results.append(buf.getvalue())
+                new_doc.close()
+        doc.close()
+        return results
+
+    @staticmethod
+    def split_pdf_even_odd(pdf_bytes: bytes) -> List[Tuple[str, bytes]]:
+        """Split a PDF into Odd pages and Even pages documents."""
+        doc = fitz.open(stream=pdf_bytes, filetype="pdf")
+        total = len(doc)
+        odd_doc = fitz.open()
+        even_doc = fitz.open()
+        for i in range(total):
+            if (i + 1) % 2 == 1:
+                odd_doc.insert_pdf(doc, from_page=i, to_page=i)
+            else:
+                even_doc.insert_pdf(doc, from_page=i, to_page=i)
+        doc.close()
+
+        results = []
+        if len(odd_doc) > 0:
+            buf_odd = io.BytesIO()
+            odd_doc.save(buf_odd)
+            results.append(("odd", buf_odd.getvalue()))
+        odd_doc.close()
+
+        if len(even_doc) > 0:
+            buf_even = io.BytesIO()
+            even_doc.save(buf_even)
+            results.append(("even", buf_even.getvalue()))
+        even_doc.close()
+
+        return results
+
+    @staticmethod
     def extract_pages(pdf_bytes: bytes, page_numbers: List[int]) -> bytes:
         """Extract specific pages (0-indexed) from a PDF."""
         doc = fitz.open(stream=pdf_bytes, filetype="pdf")

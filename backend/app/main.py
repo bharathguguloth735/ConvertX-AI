@@ -37,7 +37,9 @@ try:
 except Exception:
     pass
 
+import asyncio
 import logging
+import uuid
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -57,7 +59,6 @@ from app.api.invoice import router as invoice_router
 from app.api.admin import router as admin_router
 from app.api.jobs import router as jobs_router
 from app.api.media import image_router, audio_router, video_router
-from app.api.ocr import router as ocr_router
 from app.api.social import router as social_router
 from app.api.payments import router as payments_router
 from app.api.stats import router as stats_router
@@ -81,148 +82,8 @@ logger = logging.getLogger("docuflow")
 if os.environ.get("APP_ENV", "development") == "production":
     logging.getLogger("sqlalchemy.engine").setLevel(logging.WARNING)
 
-async def _global_exception_handler(request: Request, exc: Exception):
-    """
-    Sanitize unhandled 500 errors in production. 
-    Prevents leaking internal stack traces, DB schemas, or module paths to logs/client.
-    """
-    request_id = getattr(request.state, "request_id", "unknown")
-    if os.environ.get("APP_ENV", "development") == "production":
-        logger.error(f"[X-Request-ID: {request_id}] Internal Server Error: {type(exc).__name__}")
-        return JSONResponse(
-            status_code=500,
-            content={"detail": "An internal server error occurred. Please contact support."},
-            headers={"X-Request-ID": request_id}
-        )
-    # In dev, log the full traceback
-    logger.exception(f"[X-Request-ID: {request_id}] Internal Server Error")
-    return JSONResponse(
-        status_code=500,
-        content={"detail": str(exc)},
-        headers={"X-Request-ID": request_id}
-    )
-
-
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    """Application startup and shutdown logic."""
-    logger.info("Starting DocuFlow AI...")
-    # Ensure upload directories exist
-    os.makedirs(settings.storage_local_path, exist_ok=True)
-    os.makedirs(os.path.join(settings.storage_local_path, "outputs"), exist_ok=True)
-    os.makedirs(os.path.join(settings.storage_local_path, "social_temp"), exist_ok=True)
-
-    # Clean up expired temporary social files
-    try:
-        social_service.cleanup_expired_files()
-    except Exception as e:
-        logger.warning(f"Social temp file cleanup warning: {e}")
-
-    # Create database tables (Relational SQLite / PostgreSQL)
-    await create_tables()
-    logger.info("Database tables created/verified.")
-    await seed_initial_data()
-    logger.info("Initial admin/data check completed.")
-
-    # S3 storage health check — warn loudly if misconfigured
-    if settings.storage_provider == "s3":
-        try:
-            from app.services.storage.storage_service import storage
-            healthy = await storage.health_check() if hasattr(storage, "health_check") else True
-            if not healthy:
-                logger.error(
-                    "S3 STORAGE IS MISCONFIGURED — uploads will fail silently! "
-                    "Check AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_S3_BUCKET."
-                )
-            else:
-                logger.info("S3 storage health check passed.")
-        except Exception as e:
-            logger.error(f"S3 health check failed: {e}. File storage may not work.")
-
-    # Initialize MongoDB Atlas indexes (NoSQL Option A: Hybrid)
-    if settings.mongodb_url:
-        try:
-            import asyncio
-            from app.database_mongo import init_mongo_indexes, close_mongo_connection
-            asyncio.create_task(init_mongo_indexes())
-            logger.info("MongoDB Atlas index initialization dispatched.")
-        except (ImportError, Exception) as e:
-            logger.warning(f"MongoDB Atlas initialization skipped: {e}")
-
-    # Configuration & AI Services Validation
-    if not settings.ai_api_key and not settings.groq_api_key:
-        logger.warning(
-            "⚠️  [STARTUP WARNING] Neither AI_API_KEY nor GROQ_API_KEY is configured. "
-            "AI-powered features (summarizer, document chat, translation) will operate in mock mode. "
-            "To enable live neural models, set AI_API_KEY or GROQ_API_KEY in backend/.env"
-        )
-    else:
-        logger.info("✔ AI provider credentials detected and verified.")
-
-    if not settings.smtp_user or not settings.smtp_password:
-        logger.info(
-            "ℹ️  [STARTUP INFO] SMTP credentials not set. Password reset & verification emails will run in local mode."
-        )
-    else:
-        logger.info("✔ SMTP email service credentials configured.")
-
-    # Start organic live visitor activity loop
-    stats_task = None
-    try:
-        from app.api.stats import tracker
-        stats_task = asyncio.create_task(tracker.start_background_activity())
-        logger.info("Real-time live visitor analytics engine started.")
-    except Exception as e:
-        logger.debug(f"Stats tracker background activity notice: {e}")
-
-    # Start automated in-app storage cleanup (runs every 60m, clears temp files > 2h)
-    storage_cleanup_task = None
-    async def _storage_cleanup_loop():
-        import time
-        while True:
-            try:
-                await asyncio.sleep(3600)
-                now = time.time()
-                max_age_seconds = 7200  # 2 hours
-                cleaned = 0
-                scan_dirs = [
-                    settings.storage_local_path,
-                    os.path.join(settings.storage_local_path, "outputs"),
-                    os.path.join(settings.storage_local_path, "social_temp"),
-                ]
-                for d in scan_dirs:
-                    if not os.path.exists(d):
-                        continue
-                    for entry in os.scandir(d):
-                        if entry.is_file():
-                            try:
-                                if (now - entry.stat().st_mtime) > max_age_seconds:
-                                    os.remove(entry.path)
-                                    cleaned += 1
-                            except Exception:
-                                pass
-                if cleaned > 0:
-                    logger.info(f"Automated storage cleanup: pruned {cleaned} expired temp files.")
-            except asyncio.CancelledError:
-                break
-            except Exception as loop_err:
-                logger.warning(f"Storage cleanup error: {loop_err}")
-
-    storage_cleanup_task = asyncio.create_task(_storage_cleanup_loop())
-    logger.info("Automated background storage lifecycle cleaner initiated.")
-
-    yield
-    logger.info("Shutting down DocuFlow AI.")
-    if stats_task:
-        stats_task.cancel()
-    if storage_cleanup_task:
-        storage_cleanup_task.cancel()
-    if settings.mongodb_url:
-        try:
-            from app.database_mongo import close_mongo_connection
-            await close_mongo_connection()
-        except (ImportError, Exception):
-            pass
+from app.core.error_handlers import register_exception_handlers
+from app.core.lifecycle import lifespan
 
 
 app = FastAPI(
@@ -234,8 +95,8 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# Attach exception handler
-app.add_exception_handler(Exception, _global_exception_handler)
+# Attach centralized structured exception handlers
+register_exception_handlers(app)
 
 from app.utils.observability import ObservabilityMiddleware, check_system_readiness, setup_sentry
 
@@ -298,9 +159,7 @@ class RequestIDMiddleware(BaseHTTPMiddleware):
     Enables full forensic traceability of requests across logs.
     If the client provides an X-Request-ID, it is reused (for distributed tracing).
     """
-    import uuid as _uuid
     async def dispatch(self, request: Request, call_next):
-        import uuid
         request_id = request.headers.get("X-Request-ID") or str(uuid.uuid4())
         request.state.request_id = request_id
         response = await call_next(request)
@@ -308,6 +167,27 @@ class RequestIDMiddleware(BaseHTTPMiddleware):
         return response
 
 
+class ApiVersionRoutingMiddleware:
+    """
+    Transparent API versioning middleware.
+    Maps /api/v1/* requests to /api/* handlers, providing backwards-compatible
+    support for /api/v1/* endpoints across all services, while preserving
+    explicitly registered /api/v1 routes (such as /api/v1/convert).
+    """
+    EXPLICIT_V1_ROUTES = {"/api/v1/convert"}
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and scope["path"].startswith("/api/v1/"):
+            if scope["path"] not in self.EXPLICIT_V1_ROUTES:
+                scope = dict(scope)
+                scope["path"] = "/api/" + scope["path"][len("/api/v1/"):]
+        await self.app(scope, receive, send)
+
+
+app.add_middleware(ApiVersionRoutingMiddleware)
 app.add_middleware(RequestIDMiddleware)
 app.add_middleware(SecurityHeadersMiddleware)
 app.add_middleware(MaxBodySizeMiddleware)
@@ -338,7 +218,6 @@ app.include_router(ai_router)
 app.include_router(invoice_router, prefix="/api/invoice")
 app.include_router(admin_router)
 app.include_router(jobs_router)
-app.include_router(ocr_router)
 app.include_router(social_router)
 app.include_router(payments_router)
 app.include_router(stats_router)
@@ -353,14 +232,14 @@ app.include_router(contact_router)
 
 @app.get("/api/files/raw/{path:path}")
 @app.get("/api/files/static/{path:path}")
-async def serve_local_file(path: str, token: str = None):
-    """Serve files from local storage with path traversal protection and signed token authorization."""
+async def serve_local_file(request: Request, path: str, token: str | None = None):
+    """Serve files from local storage with path traversal protection, signed token authorization, and ETag caching."""
     from fastapi import HTTPException
-    from fastapi.responses import FileResponse
+    from fastapi.responses import FileResponse, Response
     from pathlib import Path
     from app.services.storage.storage_service import verify_signed_download_token
 
-    clean_path = str(path).lstrip("/\\")
+    clean_path = path.lstrip("/\\")
     base_dir = os.path.realpath(settings.storage_local_path)
     full_path = os.path.realpath(os.path.join(base_dir, clean_path))
 
@@ -384,8 +263,20 @@ async def serve_local_file(path: str, token: str = None):
         if not token or not verify_signed_download_token(clean_path, token):
             raise HTTPException(403, "Access denied: valid signed token required")
 
+    # HTTP 304 Not Modified validation via ETag
+    stat = os.stat(full_path)
+    etag = f'W/"{int(stat.st_mtime)}-{stat.st_size}"'
+    client_etag = request.headers.get("if-none-match")
+    cache_control = "public, max-age=86400, stale-while-revalidate=3600" if is_public else "private, max-age=3600"
+
+    if client_etag and client_etag.strip('"') == etag.strip('"'):
+        return Response(status_code=304, headers={"ETag": etag, "Cache-Control": cache_control})
+
     safe_name = os.path.basename(path)
-    return FileResponse(full_path, filename=safe_name)
+    response = FileResponse(full_path, filename=safe_name)
+    response.headers["ETag"] = etag
+    response.headers["Cache-Control"] = cache_control
+    return response
 
 
 # ── Health & Readiness Probes ─────────────────────────────────────────────────

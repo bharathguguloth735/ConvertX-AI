@@ -140,6 +140,137 @@ export async function mergePDFsLocally(files: File[]): Promise<LocalPDFResult> {
 }
 
 /**
+ * Split a PDF into equal chunks of N pages each.
+ */
+export async function splitPDFLocally(
+  file: File,
+  pagesPerSplit: number
+): Promise<LocalPDFResult[]> {
+  const pdfDoc = await loadPDF(file);
+  const total = pdfDoc.getPageCount();
+  const chunkCount = Math.max(1, pagesPerSplit);
+  const results: LocalPDFResult[] = [];
+  const baseName = file.name.replace(/\.pdf$/i, '');
+
+  let part = 1;
+  for (let start = 0; start < total; start += chunkCount) {
+    const end = Math.min(start + chunkCount, total);
+    const newDoc = await PDFDocument.create();
+    const pageIndices = Array.from({ length: end - start }, (_, i) => start + i);
+    const copiedPages = await newDoc.copyPages(pdfDoc, pageIndices);
+    copiedPages.forEach((page) => newDoc.addPage(page));
+    const filename = `${baseName}_part${part}.pdf`;
+    const res = await serializePDF(newDoc, filename);
+    results.push(res);
+    part++;
+  }
+  return results;
+}
+
+/**
+ * Split a PDF into chunks by custom 1-based page ranges.
+ */
+export async function splitPDFByRangesLocally(
+  file: File,
+  ranges: Array<{ label?: string; start: number; end: number }>
+): Promise<LocalPDFResult[]> {
+  const pdfDoc = await loadPDF(file);
+  const total = pdfDoc.getPageCount();
+  const results: LocalPDFResult[] = [];
+  const baseName = file.name.replace(/\.pdf$/i, '');
+
+  for (let i = 0; i < ranges.length; i++) {
+    const r = ranges[i];
+    const startIdx = Math.max(0, r.start - 1);
+    const endIdx = Math.min(total - 1, r.end - 1);
+    if (startIdx > endIdx) continue;
+    const newDoc = await PDFDocument.create();
+    const pageIndices = Array.from({ length: endIdx - startIdx + 1 }, (_, k) => startIdx + k);
+    const copiedPages = await newDoc.copyPages(pdfDoc, pageIndices);
+    copiedPages.forEach((page) => newDoc.addPage(page));
+    const filename = r.label || `${baseName}_range_${r.start}-${r.end}.pdf`;
+    const res = await serializePDF(newDoc, filename);
+    results.push(res);
+  }
+  return results;
+}
+
+/**
+ * Extract specific pages (1-based) from a PDF.
+ */
+export async function extractPagesLocally(
+  file: File,
+  pages1Based: number[],
+  mergeIntoSingle: boolean = true
+): Promise<LocalPDFResult[]> {
+  const pdfDoc = await loadPDF(file);
+  const total = pdfDoc.getPageCount();
+  const validPages = pages1Based.filter((p) => p >= 1 && p <= total);
+  const baseName = file.name.replace(/\.pdf$/i, '');
+
+  if (mergeIntoSingle) {
+    const newDoc = await PDFDocument.create();
+    const indices = validPages.map((p) => p - 1);
+    const copiedPages = await newDoc.copyPages(pdfDoc, indices);
+    copiedPages.forEach((page) => newDoc.addPage(page));
+    const filename = `${baseName}_extracted.pdf`;
+    return [await serializePDF(newDoc, filename)];
+  } else {
+    const results: LocalPDFResult[] = [];
+    for (const p of validPages) {
+      const newDoc = await PDFDocument.create();
+      const copied = await newDoc.copyPages(pdfDoc, [p - 1]);
+      newDoc.addPage(copied[0]);
+      const filename = `${baseName}_page_${p}.pdf`;
+      results.push(await serializePDF(newDoc, filename));
+    }
+    return results;
+  }
+}
+
+/**
+ * Split a PDF into two files: Odd pages and Even pages.
+ */
+export async function splitEvenOddLocally(file: File): Promise<LocalPDFResult[]> {
+  const pdfDoc = await loadPDF(file);
+  const total = pdfDoc.getPageCount();
+  const baseName = file.name.replace(/\.pdf$/i, '');
+
+  const oddIndices: number[] = [];
+  const evenIndices: number[] = [];
+  for (let i = 0; i < total; i++) {
+    if ((i + 1) % 2 === 1) oddIndices.push(i);
+    else evenIndices.push(i);
+  }
+
+  const results: LocalPDFResult[] = [];
+  if (oddIndices.length > 0) {
+    const oddDoc = await PDFDocument.create();
+    const copied = await oddDoc.copyPages(pdfDoc, oddIndices);
+    copied.forEach((p) => oddDoc.addPage(p));
+    results.push(await serializePDF(oddDoc, `${baseName}_odd_pages.pdf`));
+  }
+  if (evenIndices.length > 0) {
+    const evenDoc = await PDFDocument.create();
+    const copied = await evenDoc.copyPages(pdfDoc, evenIndices);
+    copied.forEach((p) => evenDoc.addPage(p));
+    results.push(await serializePDF(evenDoc, `${baseName}_even_pages.pdf`));
+  }
+  return results;
+}
+
+/**
+ * Inspect document metadata and page count quickly in browser.
+ */
+export async function inspectPDFLocally(file: File): Promise<{ pageCount: number; title?: string }> {
+  const pdfDoc = await loadPDF(file);
+  return {
+    pageCount: pdfDoc.getPageCount(),
+    title: pdfDoc.getTitle(),
+  };
+}
+
+/**
  * Download a LocalPDFResult as a file in the browser.
  */
 export function downloadLocalPDF(result: LocalPDFResult): void {
@@ -151,3 +282,6 @@ export function downloadLocalPDF(result: LocalPDFResult): void {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
+
+
+

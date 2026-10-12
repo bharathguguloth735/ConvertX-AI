@@ -32,7 +32,7 @@ class StudentVerification(Base):
     file_size: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     mime_type: Mapped[str] = mapped_column(String(100), nullable=False, default="image/jpeg")
 
-    # OCR & AI evaluation
+    # AI evaluation
     extracted_text: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     ai_confidence_score: Mapped[float] = mapped_column(Float, default=0.0)
     detected_keywords: Mapped[Optional[str]] = mapped_column(Text, nullable=True)

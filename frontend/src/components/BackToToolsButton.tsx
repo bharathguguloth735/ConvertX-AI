@@ -25,7 +25,6 @@ export const BackToToolsButton: React.FC<BackToToolsButtonProps> = ({
     if (path.includes('/audio')) return 'audio';
     if (path.includes('/video')) return 'video';
     if (path.includes('/ai')) return 'ai';
-    if (path.includes('/ocr')) return 'ocr';
     if (path.includes('/document') || path.includes('/word')) return 'document';
     if (path.includes('/batch')) return 'pdf';
     return 'all';

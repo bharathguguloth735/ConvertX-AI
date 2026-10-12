@@ -3,7 +3,7 @@ import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import {
   Search, FileText, Image, Music, Video, Bot,
-  FileArchive, Layers, Scissors, Shield, Languages, FileSearch,
+  FileArchive, Layers, Scissors, Shield, Languages,
   Receipt, FileCheck, ArrowRightLeft, Crop, RefreshCw,
   Mic, Sparkles, Volume2, Film, ChevronRight, X
 } from 'lucide-react';
@@ -111,14 +111,14 @@ const allToolsData: ToolItem[] = [
     isPopular: true,
   },
   {
-    id: 'ai-ocr',
-    name: 'OCR',
-    desc: 'Extract text from scanned PDFs & images',
+    id: 'ai-analyzer',
+    name: 'Document Analyser',
+    desc: 'Split-view document reader, summary & Q&A',
     category: 'ai',
-    icon: <FileSearch className="w-5 h-5" />,
+    icon: <Sparkles className="w-5 h-5" />,
     color: '#0ea5e9',
     bg: '#f0f9ff',
-    path: '/tools/ocr',
+    path: '/tools/ai/analyzer',
   },
   {
     id: 'ai-invoice',

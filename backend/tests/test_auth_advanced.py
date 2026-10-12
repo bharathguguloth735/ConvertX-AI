@@ -25,7 +25,7 @@ from app.security.auth import (
 from app.security.dependencies import get_current_user
 from app.api.auth import _check_and_record_login_failure, _MAX_FAILED_ATTEMPTS
 from fastapi import HTTPException
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, patch, MagicMock
 
 
 def test_password_hashing_and_verification_cryptography():
@@ -183,4 +183,52 @@ async def test_brute_force_lockout_threshold():
 
         assert exc_info.value.status_code == 429
         assert "temporarily locked" in exc_info.value.detail.lower()
-        assert "Retry-After" in exc_info.value.headers
+        assert exc_info.value.headers is not None and "Retry-After" in exc_info.value.headers
+
+
+@pytest.mark.asyncio
+async def test_jwt_access_token_blacklist_revocation():
+    """Verify JWT access token blacklisting (revocation) invalidates tokens on get_current_user."""
+    from app.security.auth import blacklist_token, is_token_blacklisted
+    from unittest.mock import MagicMock
+
+    token = create_access_token({"sub": "test_revoked_user"})
+    payload = decode_token(token)
+    jti = payload["jti"]
+
+    # Before blacklisting
+    assert await is_token_blacklisted(jti) is False
+
+    # Blacklist token for 60 seconds
+    await blacklist_token(jti, 60)
+    assert await is_token_blacklisted(jti) is True
+
+    # Attempting to use the blacklisted token should fail with 401 "Token has been revoked"
+    mock_db = AsyncMock()
+    with pytest.raises(HTTPException) as exc_info:
+        await get_current_user(token=token, db=mock_db)
+
+    assert exc_info.value.status_code == 401
+    assert "revoked" in exc_info.value.detail.lower()
+
+
+@pytest.mark.asyncio
+async def test_guest_user_isolation():
+    """Verify each unauthenticated guest request receives an isolated, unique guest identity."""
+    from app.security.dependencies import get_current_user_or_guest
+
+    mock_db = AsyncMock()
+    mock_db.add = MagicMock()
+    g1 = await get_current_user_or_guest(token=None, db=mock_db)
+    g2 = await get_current_user_or_guest(token=None, db=mock_db)
+
+    # Must have unique guest IDs (no static shared database row)
+    assert g1.id != g2.id
+    assert g1.id.startswith("guest_")
+    assert g2.id.startswith("guest_")
+    assert g1.email != g2.email
+    assert g1.role == UserRole.USER
+    assert g2.role == UserRole.USER
+    assert g1.plan == SubscriptionPlan.FREE
+    assert g1.is_email_verified is False
+

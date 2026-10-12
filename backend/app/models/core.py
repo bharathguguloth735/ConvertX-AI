@@ -4,7 +4,7 @@ DocuFlow AI — Core Database Models
 from datetime import datetime, timezone
 from enum import Enum
 from typing import Optional
-from sqlalchemy import Column, String, Integer, Float, Boolean, DateTime, Text, ForeignKey, Index
+from sqlalchemy import String, Integer, Float, Boolean, DateTime, Text, ForeignKey, Index
 from sqlalchemy.orm import Mapped, mapped_column
 from app.database import Base
 
@@ -38,7 +38,6 @@ class ToolCategory(str, Enum):
     AUDIO = "audio"
     VIDEO = "video"
     AI = "ai"
-    OCR = "ocr"
     SOCIAL = "social"
 
 
@@ -76,13 +75,13 @@ class Session(Base):
         Index("ix_sessions_user_expires", "user_id", "expires_at"),
     )
 
-    id = Column(String(36), primary_key=True, index=True)
-    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
-    refresh_token = Column(Text, nullable=False, index=True)
-    ip_address = Column(String(50), nullable=True)
-    user_agent = Column(Text, nullable=True)
-    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
-    expires_at = Column(DateTime, nullable=False)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, index=True)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    refresh_token: Mapped[str] = mapped_column(Text, nullable=False, index=True)
+    ip_address: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+    user_agent: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
+    expires_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
 
 
 class File(Base):
@@ -114,60 +113,60 @@ class Job(Base):
         Index("ix_jobs_user_created", "user_id", "created_at"),
     )
 
-    id = Column(String(36), primary_key=True, index=True)
-    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
-    job_type = Column(String(50), nullable=False)
-    category = Column(String(50), nullable=True)
-    status = Column(String(50), default=JobStatus.PENDING.value, nullable=False)
-    progress = Column(Integer, default=0)
-    input_file_id = Column(String(36), nullable=True)
-    output_file_id = Column(String(36), nullable=True)
-    options = Column(Text, nullable=True)
-    result = Column(Text, nullable=True)
-    error_message = Column(Text, nullable=True)
-    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
-    celery_task_id = Column(String(255), nullable=True, index=True)
-    started_at = Column(DateTime, nullable=True)
-    completed_at = Column(DateTime, nullable=True)
-    processing_time_ms = Column(Integer, nullable=True)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, index=True)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    job_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    category: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+    status: Mapped[str] = mapped_column(String(50), default=JobStatus.PENDING.value, nullable=False)
+    progress: Mapped[int] = mapped_column(Integer, default=0)
+    input_file_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    output_file_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    options: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    result: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    error_message: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
+    celery_task_id: Mapped[Optional[str]] = mapped_column(String(255), nullable=True, index=True)
+    started_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    completed_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    processing_time_ms: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
 
 
 class DocumentChunk(Base):
     __tablename__ = "document_chunks"
 
-    id = Column(String(36), primary_key=True, index=True)
-    file_id = Column(String(36), ForeignKey("files.id", ondelete="CASCADE"), nullable=False, index=True)
-    chunk_index = Column(Integer, nullable=False)
-    content = Column(Text, nullable=False)
-    page_number = Column(Integer, nullable=True)
-    embedding_json = Column(Text, nullable=True)
-    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, index=True)
+    file_id: Mapped[str] = mapped_column(String(36), ForeignKey("files.id", ondelete="CASCADE"), nullable=False, index=True)
+    chunk_index: Mapped[int] = mapped_column(Integer, nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    page_number: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    embedding_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
 
 
 class AIRequest(Base):
     __tablename__ = "ai_requests"
 
-    id = Column(String(36), primary_key=True, index=True)
-    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
-    request_type = Column(String(50), nullable=False)
-    prompt = Column(Text, nullable=True)
-    response = Column(Text, nullable=True)
-    file_id = Column(String(36), nullable=True)
-    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, index=True)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    request_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    prompt: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    response: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    file_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
 
 
 class InvoiceResult(Base):
     __tablename__ = "invoice_results"
 
-    id = Column(String(36), primary_key=True, index=True)
-    file_id = Column(String(36), ForeignKey("files.id", ondelete="CASCADE"), nullable=False, index=True)
-    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
-    vendor_name = Column(String(255), nullable=True)
-    invoice_number = Column(String(100), nullable=True)
-    total_amount = Column(Text, nullable=True)
-    invoice_date = Column(String(50), nullable=True)
-    raw_json = Column(Text, nullable=True)
-    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, index=True)
+    file_id: Mapped[str] = mapped_column(String(36), ForeignKey("files.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    vendor_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    invoice_number: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    total_amount: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    invoice_date: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+    raw_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
 
 
 class ToolUsage(Base):
@@ -176,11 +175,11 @@ class ToolUsage(Base):
         Index("ix_tool_usages_type_created", "tool_type", "created_at"),
     )
 
-    id = Column(String(36), primary_key=True, index=True)
-    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
-    tool_type = Column(String(50), nullable=False)
-    category = Column(String(50), nullable=True)
-    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, index=True)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    tool_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    category: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
 
 
 class AuditLog(Base):
@@ -190,26 +189,13 @@ class AuditLog(Base):
         Index("ix_audit_logs_user_created", "user_id", "created_at"),
     )
 
-    id = Column(String(36), primary_key=True, index=True)
-    user_id = Column(String(36), nullable=True, index=True)
-    action = Column(String(100), nullable=False)
-    details = Column(Text, nullable=True)
-    ip_address = Column(String(50), nullable=True)
-    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, index=True)
+    user_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
+    action: Mapped[str] = mapped_column(String(100), nullable=False)
+    details: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    ip_address: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
 
-
-class OCRResult(Base):
-    __tablename__ = "ocr_results"
-
-    id = Column(String(36), primary_key=True, index=True)
-    file_id = Column(String(36), ForeignKey("files.id", ondelete="CASCADE"), nullable=False, index=True)
-    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
-    extracted_text = Column(Text, nullable=True)
-    language = Column(String(20), default="en")
-    confidence = Column(Integer, default=0)
-    page_count = Column(Integer, default=1)
-    page_texts = Column(Text, nullable=True)
-    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
 
 
 ProcessingJob = Job
@@ -239,40 +225,40 @@ class PaymentTransaction(Base):
 class ApiKey(Base):
     __tablename__ = "api_keys"
 
-    id = Column(String(36), primary_key=True, index=True)
-    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
-    name = Column(String(100), nullable=False)
-    key_prefix = Column(String(16), nullable=False, index=True)  # e.g. "df_live_a1b2c3d4"
-    key_hash = Column(String(128), nullable=False)  # SHA-256 hash of the complete API key
-    rate_limit_per_min = Column(Integer, default=60)
-    is_active = Column(Boolean, default=True)
-    last_used_at = Column(DateTime, nullable=True)
-    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, index=True)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    key_prefix: Mapped[str] = mapped_column(String(16), nullable=False, index=True)  # e.g. "df_live_a1b2c3d4"
+    key_hash: Mapped[str] = mapped_column(String(128), nullable=False)  # SHA-256 hash of the complete API key
+    rate_limit_per_min: Mapped[int] = mapped_column(Integer, default=60)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    last_used_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
 
 
 class WebhookEndpoint(Base):
     __tablename__ = "webhook_endpoints"
 
-    id = Column(String(36), primary_key=True, index=True)
-    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
-    url = Column(String(500), nullable=False)
-    secret = Column(String(64), nullable=False)  # Secret for HMAC-SHA256 signature
-    events = Column(String(255), default="job.completed,job.failed")
-    is_active = Column(Boolean, default=True)
-    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, index=True)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    url: Mapped[str] = mapped_column(String(500), nullable=False)
+    secret: Mapped[str] = mapped_column(String(64), nullable=False)  # Secret for HMAC-SHA256 signature
+    events: Mapped[str] = mapped_column(String(255), default="job.completed,job.failed")
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
 
 
 class ToolRating(Base):
     __tablename__ = "tool_ratings"
 
-    id = Column(String(36), primary_key=True, index=True)
-    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True)  # nullable for guests
-    tool_type = Column(String(100), nullable=False, index=True)   # e.g. "pdf_compress"
-    category = Column(String(50), nullable=True)                  # e.g. "pdf"
-    stars = Column(Integer, nullable=False)                       # 1-5
-    comment = Column(Text, nullable=True)
-    session_id = Column(String(36), nullable=True, index=True)    # guest session tracking
-    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, index=True)
+    user_id: Mapped[Optional[str]] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True)  # nullable for guests
+    tool_type: Mapped[str] = mapped_column(String(100), nullable=False, index=True)   # e.g. "pdf_compress"
+    category: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)                  # e.g. "pdf"
+    stars: Mapped[int] = mapped_column(Integer, nullable=False)                       # 1-5
+    comment: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    session_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)    # guest session tracking
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
 
 
 class SupportTicket(Base):
@@ -281,24 +267,24 @@ class SupportTicket(Base):
         Index("ix_support_tickets_status_created", "status", "created_at"),
     )
 
-    id = Column(String(36), primary_key=True, index=True)
-    user_id = Column(String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
-    user_email = Column(String(255), nullable=False)
-    user_name = Column(String(255), nullable=True)
-    subject = Column(String(255), nullable=False)
-    message = Column(Text, nullable=False)
-    status = Column(String(50), default="open", nullable=False, index=True)  # open, in_progress, resolved, closed
-    priority = Column(String(50), default="medium", nullable=False)          # low, medium, high, urgent
-    admin_notes = Column(Text, nullable=True)
-    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
-    updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, index=True)
+    user_id: Mapped[Optional[str]] = mapped_column(String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+    user_email: Mapped[str] = mapped_column(String(255), nullable=False)
+    user_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    subject: Mapped[str] = mapped_column(String(255), nullable=False)
+    message: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(50), default="open", nullable=False, index=True)  # open, in_progress, resolved, closed
+    priority: Mapped[str] = mapped_column(String(50), default="medium", nullable=False)          # low, medium, high, urgent
+    admin_notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
 
 
 class IPBan(Base):
     __tablename__ = "ip_bans"
 
-    ip_address = Column(String(50), primary_key=True, index=True)
-    reason = Column(String(255), nullable=True)
-    banned_by = Column(String(100), nullable=True)
-    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
+    ip_address: Mapped[str] = mapped_column(String(50), primary_key=True, index=True)
+    reason: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    banned_by: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
 

@@ -383,7 +383,7 @@ export const VideoMergerTool: React.FC = () => {
                     ) : (
                       <>
                         <Video className={`w-4 h-4 ${files.length < 2 ? 'text-slate-400' : 'text-white'}`} />
-                        <span>Merge {files.length} Video Clips</span>
+                        <span>Merge {files.length} {files.length === 1 ? 'Video Clip' : 'Video Clips'}</span>
                         <kbd className={`hidden sm:inline-block ml-1 px-1.5 py-0.5 rounded font-mono text-[10px] ${files.length < 2 ? 'bg-slate-200 text-slate-600' : 'bg-white/20 text-white'}`}>
                           ↵
                         </kbd>

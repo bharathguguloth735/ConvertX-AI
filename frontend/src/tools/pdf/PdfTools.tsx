@@ -4,10 +4,10 @@
  */
 import React, { useState } from 'react';
 import FileToolPage from '../FileToolPage';
-import { getDownloadUrlWithToken, downloadFile } from '@/utils/downloadHelper';
 import RotatePreviewControls from '@/components/RotatePreviewControls';
 import WatermarkPreviewControls, { WatermarkSettings } from '@/components/WatermarkPreviewControls';
 import CropPreviewControls, { CropMargins } from '@/components/CropPreviewControls';
+import PDFSplitStudio from './PDFSplitStudio';
 
 // PDF Compress Tool with Target KB & Custom Converter
 export const PDFCompressTool: React.FC = () => {
@@ -763,67 +763,11 @@ export const PDFAddPagesTool: React.FC = () => {
   );
 };
 
-// PDF Split Tool
+// PDF Split Tool — Advanced Interactive Studio
 export const PDFSplitTool: React.FC = () => {
-  const [pagesPerSplit, setPagesPerSplit] = useState(1);
-  return (
-    <FileToolPage
-      title="PDF Splitter"
-      description="Split a PDF document into smaller page chunks"
-      icon="✂️"
-      acceptedFormats={['pdf']}
-      endpoint="/pdf/split"
-      maxSizeMB={50}
-      buildFormData={(file) => {
-        const fd = new FormData();
-        fd.append('file', file);
-        fd.append('pages_per_split', String(pagesPerSplit));
-        return fd;
-      }}
-      extraFields={
-        <div>
-          <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Pages Per Split File</label>
-          <input
-            id="pdf-split-pages"
-            type="number"
-            className="input w-full font-medium text-slate-900 bg-white border-slate-300"
-            value={pagesPerSplit}
-            onChange={e => setPagesPerSplit(Math.max(1, Number(e.target.value)))}
-            min={1}
-          />
-          <p className="text-xs text-slate-500 mt-1 font-medium">E.g., 1 splits every single page into an individual PDF</p>
-        </div>
-      }
-      resultRenderer={(result: unknown) => {
-        const r = result as { parts?: Array<{ part: number; filename: string; download_url: string }> };
-        if (!r.parts || r.parts.length === 0) return null;
-        return (
-          <div className="space-y-2 mb-4">
-            <p className="text-sm font-semibold text-slate-800">Split Parts Created ({r.parts.length}):</p>
-            <div className="max-h-48 overflow-y-auto space-y-1.5 pr-1">
-              {r.parts.map((p) => (
-                <div key={p.part} className="flex items-center justify-between p-2.5 rounded-lg bg-slate-50 text-xs border border-slate-200">
-                  <span className="truncate text-slate-700 font-mono">{p.filename}</span>
-                  <a
-                    href={getDownloadUrlWithToken(p.download_url, p.filename)}
-                    download={p.filename}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      downloadFile(p.download_url, p.filename);
-                    }}
-                    className="text-blue-600 font-semibold hover:underline flex-shrink-0 ml-2 cursor-pointer"
-                  >
-                    Download
-                  </a>
-                </div>
-              ))}
-            </div>
-          </div>
-        );
-      }}
-    />
-  );
+  return <PDFSplitStudio />;
 };
+
 
 // PDF Rotate Tool
 export const PDFRotateTool: React.FC = () => {
@@ -1111,38 +1055,3 @@ export const PDFConvertTool: React.FC<{ operation: string }> = ({ operation }) =
   );
 };
 
-// OCR Tool
-export const OCRTool: React.FC = () => {
-  const [language, setLanguage] = useState('en');
-  return (
-    <FileToolPage
-      title="OCR Text Extractor"
-      description="Extract text from scanned PDFs and images using Tesseract OCR"
-      icon="👁️"
-      acceptedFormats={['pdf', 'jpg', 'jpeg', 'png', 'tiff']}
-      endpoint="/ocr"
-      maxSizeMB={50}
-      buildFormData={(file) => {
-        const fd = new FormData();
-        fd.append('file', file);
-        fd.append('language', language);
-        return fd;
-      }}
-      extraFields={
-        <div>
-          <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Document Language</label>
-          <select id="ocr-language" className="select w-full font-medium text-slate-900 bg-white border-slate-300" value={language} onChange={e => setLanguage(e.target.value)}>
-            <option value="en">English</option>
-            <option value="hi">Hindi</option>
-            <option value="kn">Kannada</option>
-            <option value="ta">Tamil</option>
-            <option value="te">Telugu</option>
-            <option value="ml">Malayalam</option>
-            <option value="mr">Marathi</option>
-            <option value="bn">Bengali</option>
-          </select>
-        </div>
-      }
-    />
-  );
-};

@@ -12,8 +12,8 @@ export interface ModelTierConfig {
   label: string;
   badge: string;
   description: string;
-  /** OCR dots-per-inch */
-  ocrDpi: 150 | 300 | 600;
+  /** Processing / Rendering dots-per-inch */
+  renderDpi: 150 | 300 | 600;
   /** AI summarization depth */
   aiDepth: 'fast' | 'balanced' | 'deep';
   /** Image processing quality */
@@ -28,7 +28,7 @@ export const STANDARD_CONFIG: ModelTierConfig = {
   label: 'Smart Mode',
   badge: '🚀 Smart',
   description: 'Optimised for speed and quality — perfect for everyday tasks.',
-  ocrDpi: 150,
+  renderDpi: 150,
   aiDepth: 'balanced',
   imageQuality: 'high',
   batchLimit: 25,
@@ -40,7 +40,7 @@ export const ADVANCED_CONFIG: ModelTierConfig = {
   label: 'Advanced Mode',
   badge: '⚡ Advanced',
   description: 'Full-power models with maximum accuracy and extended options.',
-  ocrDpi: 300,
+  renderDpi: 300,
   aiDepth: 'deep',
   imageQuality: 'lossless',
   batchLimit: 50,

@@ -56,7 +56,7 @@ export const AuthSideShowcase: React.FC = () => {
           </div>
           <div>
             <p className="text-xs font-bold text-slate-800 leading-tight">AI Neural Engine</p>
-            <p className="text-[10px] text-slate-500">Summarize & OCR</p>
+            <p className="text-[10px] text-slate-500">Summarize & Insights</p>
           </div>
         </div>
 

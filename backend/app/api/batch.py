@@ -39,6 +39,16 @@ async def batch_convert(
     if len(files) > 50:
         raise HTTPException(400, "Maximum batch limit is 50 files at once")
 
+    # Enforce plan permissions: Free plan does not have Batch Zip Processing (Student, Pro, Business, Enterprise required)
+    from app.security.plan_limits import (
+        check_batch_zip_access,
+        check_conversion_quota,
+        check_max_file_size,
+        increment_conversions_used,
+    )
+    check_batch_zip_access(current_user)
+    check_conversion_quota(current_user)
+
     batch_id = str(uuid.uuid4())
     zip_buffer = io.BytesIO()
     results = []
@@ -50,6 +60,7 @@ async def batch_convert(
             orig_name = sanitize_filename(upload.filename or f"file_{idx+1}")
             try:
                 content = await upload.read()
+                check_max_file_size(current_user, len(content))
                 if not content:
                     fail_count += 1
                     results.append({
@@ -153,6 +164,10 @@ async def batch_convert(
     db.add(db_zip)
     await db.flush()
 
+    if success_count > 0:
+        for _ in range(success_count):
+            await increment_conversions_used(db, current_user.id)
+
     return {
         "batch_id": batch_id,
         "operation": operation,
@@ -181,11 +196,22 @@ async def batch_convert_stream(
     if len(files) > 50:
         raise HTTPException(400, "Maximum batch limit is 50 files at once")
 
+    # Enforce plan permissions: Free plan does not have Batch Zip Processing
+    from app.security.plan_limits import (
+        check_batch_zip_access,
+        check_conversion_quota,
+        check_max_file_size,
+        increment_conversions_used,
+    )
+    check_batch_zip_access(current_user)
+    check_conversion_quota(current_user)
+
     # Read uploaded bytes into memory prior to yielding stream
     uploaded_payloads = []
     for idx, upload in enumerate(files):
         orig_name = sanitize_filename(upload.filename or f"file_{idx+1}")
         content = await upload.read()
+        check_max_file_size(current_user, len(content))
         uploaded_payloads.append((orig_name, content))
 
     async def event_generator():
@@ -304,6 +330,9 @@ async def batch_convert_stream(
                 is_output=True,
             )
             session.add(db_zip)
+            if success_count > 0:
+                for _ in range(success_count):
+                    await increment_conversions_used(session, current_user.id)
             await session.commit()
 
         final_summary = {

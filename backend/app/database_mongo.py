@@ -94,7 +94,6 @@ async def init_mongo_indexes():
     - ai_conversations: (document_id, user_id)
     - document_chunks: (file_id, chunk_index)
     - invoices: (file_id, user_id)
-    - ocr_results: (file_id, user_id)
     """
     db = get_mongo_db()
     if db is None:
@@ -114,10 +113,6 @@ async def init_mongo_indexes():
         # 3. Invoices index
         await db["invoices"].create_index([("file_id", 1)])
         await db["invoices"].create_index([("user_id", 1)])
-
-        # 4. OCR Results index
-        await db["ocr_results"].create_index([("file_id", 1)])
-        await db["ocr_results"].create_index([("user_id", 1)])
 
         logger.info("MongoDB Atlas indexes initialized successfully for hybrid collections.")
     except Exception as e:

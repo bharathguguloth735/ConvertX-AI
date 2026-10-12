@@ -1,0 +1,69 @@
+[project]
+name = "docuflow-ai"
+version = "1.0.0"
+description = "ConvertX AI — Production-grade file conversion, document editing, compression, OCR, and AI-powered document understanding platform."
+readme = "README.md"
+license = { text = "MIT" }
+authors = [
+    { name = "Guguloth Bharath", email = "bharathguguloth735@gmail.com" },
+]
+requires-python = ">=3.11"
+
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+src = ["backend"]
+
+[tool.ruff.lint]
+select = [
+    "E",    # pycodestyle errors
+    "W",    # pycodestyle warnings
+    "F",    # pyflakes
+    "I",    # isort
+    "B",    # flake8-bugbear
+    "UP",   # pyupgrade
+    "S",    # flake8-bandit (security)
+    "T20",  # flake8-print
+]
+ignore = [
+    "E501",   # line length (handled by formatter)
+    "S101",   # assert usage (allowed in tests)
+    "S104",   # hardcoded bind all interfaces
+    "S603",   # subprocess call (trusted inputs)
+    "B008",   # function call in default arg (FastAPI Depends)
+]
+
+[tool.ruff.lint.per-file-ignores]
+"backend/tests/**" = ["S101", "S106", "T20"]
+"backend/app/api/**" = ["B008"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+
+[tool.pytest.ini_options]
+testpaths = ["backend/tests"]
+asyncio_mode = "auto"
+filterwarnings = [
+    "ignore::DeprecationWarning",
+]
+
+[tool.coverage.run]
+source = ["app"]
+omit = [
+    "*/tests/*",
+    "*/migrations/*",
+    "*/__pycache__/*",
+]
+
+[tool.coverage.report]
+fail_under = 80
+show_missing = true
+exclude_lines = [
+    "pragma: no cover",
+    "def __repr__",
+    "if TYPE_CHECKING:",
+    "if __name__ == .__main__.",
+    "pass",
+    "raise NotImplementedError",
+]

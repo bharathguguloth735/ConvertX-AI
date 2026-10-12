@@ -61,7 +61,7 @@ export interface ToolCard {
   isNew?: boolean;
 }
 
-export type ToolCategory = 'pdf' | 'document' | 'image' | 'audio' | 'video' | 'ai' | 'ocr' | 'text' | 'social';
+export type ToolCategory = 'pdf' | 'document' | 'image' | 'audio' | 'video' | 'ai' | 'text' | 'social';
 
 export interface SocialMediaOption {
   id: string;

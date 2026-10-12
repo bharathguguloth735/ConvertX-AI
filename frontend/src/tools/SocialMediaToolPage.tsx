@@ -4,19 +4,23 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useSearchParams } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
 import {
-  Share2, Shield, Lock, Info, Download, CheckCircle2,
-  AlertCircle, RefreshCw, Film, Image as ImageIcon,
-  Music, Clock, Clipboard, X, Play, Copy, ExternalLink,
-  Check, Eye, Instagram, Video, Globe, Link2
+  Share2, Shield, Download, CheckCircle2,
+  AlertCircle, RefreshCw, Clipboard, X,
+  Check, Instagram, Video, Globe, Link2
 } from 'lucide-react';
 import { socialApi } from '@/api/socialApi';
-import { downloadFile, getDownloadUrlWithToken, sanitizeDownloadFilename } from '@/utils/downloadHelper';
+import { downloadFile } from '@/utils/downloadHelper';
 import {
   SocialMediaMetadata,
   SocialMediaDownloadRecord,
   SocialMediaOption,
 } from '@/types';
 import { BackToToolsButton } from '@/components/BackToToolsButton';
+import { SocialMediaPreviewCard } from './social/SocialMediaPreviewCard';
+import { SocialDownloadOptions } from './social/SocialDownloadOptions';
+import { SocialDownloadHistory } from './social/SocialDownloadHistory';
+import { SocialHowItWorks } from './social/SocialHowItWorks';
+
 
 interface SocialMediaToolPageProps {
   presetPlatform?: string;
@@ -205,29 +209,6 @@ export const SocialMediaToolPage: React.FC<SocialMediaToolPageProps> = ({
     setTimeout(() => setCopiedCaption(false), 2000);
   };
 
-  const formatBytes = (bytes?: number) => {
-    if (!bytes) return 'N/A';
-    const k = 1024;
-    const sizes = ['B', 'KB', 'MB', 'GB'];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
-  };
-
-  const formatDuration = (seconds?: number) => {
-    if (!seconds) return null;
-    const mins = Math.floor(seconds / 60);
-    const secs = Math.floor(seconds % 60);
-    return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
-  };
-
-  // Safe thumbnail URL that uses proxy if direct CDN failed
-  const getThumbnailSrc = () => {
-    if (!metadata?.thumbnail_url) return null;
-    if (imageError) {
-      return `/api/social/proxy-preview?url=${encodeURIComponent(metadata.thumbnail_url)}`;
-    }
-    return metadata.thumbnail_url;
-  };
 
   return (
     <div className="min-h-screen text-slate-900 pt-20 pb-16 px-4 sm:px-6 relative overflow-hidden">
@@ -365,268 +346,45 @@ export const SocialMediaToolPage: React.FC<SocialMediaToolPageProps> = ({
           </div>
 
           {/* Quick Features Row */}
-          <div className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-4 text-xs text-slate-300 pt-1 pb-1">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-950/60 border border-white/5">
-              <Check className="w-3.5 h-3.5 text-emerald-400" /> Full HD 1080p MP4
+          <div className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-4 text-xs pt-1 pb-1">
+            <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-slate-100 text-slate-700 font-semibold border border-slate-200/90 shadow-2xs">
+              <Check className="w-3.5 h-3.5 text-emerald-600" /> Full HD 1080p MP4
             </span>
-            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-950/60 border border-white/5">
-              <Check className="w-3.5 h-3.5 text-purple-400" /> Audio MP3 Extraction
+            <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-slate-100 text-slate-700 font-semibold border border-slate-200/90 shadow-2xs">
+              <Check className="w-3.5 h-3.5 text-purple-600" /> Audio MP3 Extraction
             </span>
-            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-950/60 border border-white/5">
-              <Check className="w-3.5 h-3.5 text-cyan-400" /> No Watermark / Original
+            <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-slate-100 text-slate-700 font-semibold border border-slate-200/90 shadow-2xs">
+              <Check className="w-3.5 h-3.5 text-blue-600" /> No Watermark / Original
             </span>
           </div>
 
-          {/* Step 3: Analyzed Media Card & Direct Download Buttons (Like SnapInsta) */}
+          {/* Step 3: Analyzed Media Card & Direct Download Buttons */}
           <AnimatePresence>
             {metadata && (
               <motion.div
                 initial={{ opacity: 0, scale: 0.98, y: 10 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.98 }}
-                className="mt-8 pt-8 border-t border-white/10"
+                className="mt-8 pt-8 border-t border-slate-200"
               >
-                <div className="bg-slate-950/80 rounded-3xl p-6 border border-white/10 shadow-2xl flex flex-col md:flex-row gap-6 items-start">
-                  {/* Left Column: Media Player / Authentic Thumbnail Preview */}
-                  <div className="w-full md:w-72 flex-shrink-0">
-                    <div className="relative rounded-2xl overflow-hidden bg-slate-900 border border-white/10 aspect-[9/14] sm:aspect-square md:aspect-[9/13] flex items-center justify-center shadow-lg group">
-                      {/* Video Player or Poster Image */}
-                      {isPlayingVideo && metadata.video_preview_url ? (
-                        <video
-                          controls
-                          autoPlay
-                          playsInline
-                          src={metadata.video_preview_url}
-                          className="w-full h-full object-contain bg-black"
-                        />
-                      ) : (
-                        <>
-                          {getThumbnailSrc() ? (
-                            <img
-                              src={getThumbnailSrc()!}
-                              alt="Media Preview"
-                              referrerPolicy="no-referrer"
-                              onError={() => setImageError(true)}
-                              className="w-full h-full object-cover"
-                            />
-                          ) : (
-                            <div className="flex flex-col items-center justify-center p-6 text-slate-500">
-                              <Film className="w-12 h-12 mb-2 text-slate-600" />
-                              <span className="text-xs">Public Reel Preview</span>
-                            </div>
-                          )}
+                <div className="bg-white rounded-3xl p-6 sm:p-7 border border-slate-200 shadow-xl flex flex-col md:flex-row gap-6 sm:gap-8 items-start">
+                  <SocialMediaPreviewCard
+                    metadata={metadata}
+                    isPlayingVideo={isPlayingVideo}
+                    setIsPlayingVideo={setIsPlayingVideo}
+                    imageError={imageError}
+                    setImageError={setImageError}
+                  />
 
-                          {/* Play Overlay if video stream available */}
-                          {metadata.video_preview_url && (
-                            <button
-                              type="button"
-                              onClick={() => setIsPlayingVideo(true)}
-                              className="absolute inset-0 flex items-center justify-center bg-black/40 hover:bg-black/20 transition-all group-hover:scale-105"
-                            >
-                              <div className="w-14 h-14 rounded-full bg-white/90 text-slate-900 flex items-center justify-center shadow-2xl shadow-purple-500/50">
-                                <Play className="w-6 h-6 fill-slate-900 ml-1" />
-                              </div>
-                            </button>
-                          )}
-                        </>
-                      )}
-
-                      {/* Top Badges */}
-                      <div className="absolute top-3 left-3 flex items-center gap-1.5 pointer-events-none">
-                        <span className="px-2.5 py-1 rounded-lg bg-pink-600/90 text-white text-[10px] font-extrabold uppercase tracking-wider backdrop-blur-md shadow-md">
-                          {metadata.media_type === 'reel' ? '🎬 REEL' : metadata.media_type.toUpperCase()}
-                        </span>
-                        {metadata.duration && (
-                          <span className="px-2 py-1 rounded-lg bg-black/70 text-white text-[10px] font-mono backdrop-blur-md">
-                            {formatDuration(metadata.duration)}
-                          </span>
-                        )}
-                      </div>
-
-                      {/* Watch Preview Toggle Button */}
-                      {metadata.video_preview_url && (
-                        <button
-                          type="button"
-                          onClick={() => setIsPlayingVideo(!isPlayingVideo)}
-                          className="absolute bottom-3 right-3 px-2.5 py-1 rounded-lg bg-black/80 hover:bg-black text-white text-[11px] font-medium backdrop-blur-md flex items-center gap-1 border border-white/10"
-                        >
-                          <Eye className="w-3.5 h-3.5" />
-                          {isPlayingVideo ? 'Show Poster' : 'Watch Preview'}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Right Column: Information & Download Action Buttons */}
-                  <div className="flex-1 min-w-0 w-full">
-                    {/* Header Badges */}
-                    <div className="flex flex-wrap items-center gap-2 mb-2">
-                      <span className="px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider bg-purple-500/20 text-purple-300 border border-purple-500/30">
-                        {metadata.platform}
-                      </span>
-                      <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 flex items-center gap-1">
-                        <Lock className="w-3 h-3" /> Public Access Verified
-                      </span>
-                    </div>
-
-                    {/* Author Info */}
-                    <div className="flex items-center gap-2 mb-3">
-                      <div className="w-7 h-7 rounded-full bg-gradient-to-tr from-pink-500 to-purple-600 flex items-center justify-center text-xs font-bold text-white shadow-sm">
-                        {metadata.author ? metadata.author[0].toUpperCase() : 'U'}
-                      </div>
-                      <span className="text-sm font-bold text-slate-800 truncate">
-                        {metadata.author || 'Instagram Creator'}
-                      </span>
-                    </div>
-
-                    {/* Title / Caption */}
-                    <div className="bg-slate-50 rounded-xl p-3.5 border border-slate-200 mb-5 relative group shadow-2xs">
-                      <p className="text-slate-800 text-xs sm:text-sm line-clamp-3 leading-relaxed font-medium">
-                        {metadata.title || 'Instagram Public Reel Media'}
-                      </p>
-                      {metadata.title && (
-                        <button
-                          type="button"
-                          onClick={handleCopyCaption}
-                          className="mt-2 text-[11px] text-purple-700 hover:text-purple-800 font-bold inline-flex items-center gap-1"
-                        >
-                          {copiedCaption ? (
-                            <>
-                              <Check className="w-3.5 h-3.5 text-emerald-600" /> Copied!
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="w-3.5 h-3.5" /> Copy Caption
-                            </>
-                          )}
-                        </button>
-                      )}
-                    </div>
-
-                    {/* Download Buttons Section (SnapInsta Style) */}
-                    <div>
-                      <div className="flex items-center justify-between mb-3">
-                        <span className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
-                          <Download className="w-4 h-4 text-purple-600" /> Choose Download Format
-                        </span>
-                        <span className="text-[11px] font-mono text-slate-500 font-medium">
-                          {metadata.options.length} Options Available
-                        </span>
-                      </div>
-
-                      {/* Download Buttons Grid */}
-                      <div className="space-y-2.5">
-                        {metadata.options.map((opt) => {
-                          const isDownloading = activeDownloadingId === opt.id;
-                          const isVideo = opt.media_type === 'video';
-                          const isAudio = opt.media_type === 'audio';
-
-                          return (
-                            <button
-                              key={opt.id}
-                              type="button"
-                              onClick={() => handleDirectDownload(opt)}
-                              disabled={Boolean(activeDownloadingId)}
-                              className={`w-full py-3.5 px-4 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-between transition-all transform active:scale-[0.99] ${
-                                isVideo
-                                  ? 'bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 hover:from-blue-500 hover:to-purple-500 text-white shadow-md shadow-blue-600/20 border border-blue-400/30'
-                                  : isAudio
-                                  ? 'bg-gradient-to-r from-purple-700 to-pink-700 hover:from-purple-600 hover:to-pink-600 text-white shadow-md border border-purple-400/30'
-                                  : 'bg-slate-800 hover:bg-slate-700 text-white border border-slate-700'
-                              } disabled:opacity-60`}
-                            >
-                              <div className="flex items-center gap-3">
-                                <div className="p-2 rounded-lg bg-black/25 flex items-center justify-center">
-                                  {isVideo ? (
-                                    <Film className="w-4 h-4 text-cyan-300" />
-                                  ) : isAudio ? (
-                                    <Music className="w-4 h-4 text-pink-300" />
-                                  ) : (
-                                    <ImageIcon className="w-4 h-4 text-emerald-300" />
-                                  )}
-                                </div>
-                                <div className="text-left">
-                                  <div className="font-bold flex items-center gap-2">
-                                    {opt.label}
-                                    {isVideo && (
-                                      <span className="bg-cyan-400/20 text-cyan-200 text-[10px] px-1.5 py-0.5 rounded font-mono uppercase font-bold">
-                                        HD
-                                      </span>
-                                    )}
-                                  </div>
-                                  <div className="text-[11px] opacity-85 uppercase font-mono">
-                                    {opt.format} • {opt.quality}
-                                  </div>
-                                </div>
-                              </div>
-
-                              <div className="flex items-center gap-2">
-                                {opt.file_size_approx && (
-                                  <span className="text-xs font-mono bg-black/30 px-2 py-1 rounded">
-                                    ~{formatBytes(opt.file_size_approx)}
-                                  </span>
-                                )}
-                                <div className="p-2 rounded-lg bg-white/10">
-                                  {isDownloading ? (
-                                    <RefreshCw className="w-4 h-4 animate-spin text-white" />
-                                  ) : (
-                                    <Download className="w-4 h-4" />
-                                  )}
-                                </div>
-                              </div>
-                            </button>
-                          );
-                        })}
-                      </div>
-
-                      {/* Download Another Video Quick Reset */}
-                      <div className="mt-4 flex items-center justify-between pt-2">
-                        <button
-                          type="button"
-                          onClick={handleClear}
-                          className="text-xs text-slate-500 hover:text-slate-900 transition-colors flex items-center gap-1.5 py-1 font-medium"
-                        >
-                          <RefreshCw className="w-3.5 h-3.5" /> Download Another Video
-                        </button>
-
-                        <a
-                          href={metadata.source_url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="text-xs text-purple-700 hover:text-purple-900 transition-colors flex items-center gap-1 font-semibold"
-                        >
-                          View on Instagram <ExternalLink className="w-3.5 h-3.5" />
-                        </a>
-                      </div>
-
-                      {/* Download Ready Banner */}
-                      {downloadResult && (
-                        <motion.div
-                          initial={{ opacity: 0, y: 8 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          className="mt-4 p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs sm:text-sm flex items-center justify-between gap-3 shadow-md"
-                        >
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <CheckCircle2 className="w-5 h-5 text-emerald-600 flex-shrink-0" />
-                            <div className="truncate">
-                              <p className="font-bold text-slate-900 truncate">{downloadResult.filename}</p>
-                              <p className="text-xs text-emerald-700 font-mono font-medium">
-                                Downloaded ({formatBytes(downloadResult.file_size)})
-                              </p>
-                            </div>
-                          </div>
-
-                          <a
-                            href={getDownloadUrlWithToken(downloadResult.download_url, downloadResult.filename)}
-                            download={downloadResult.filename}
-                            className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex-shrink-0 flex items-center gap-1.5 shadow-md"
-                          >
-                            <Download className="w-3.5 h-3.5" /> Save Again
-                          </a>
-                        </motion.div>
-                      )}
-                    </div>
-                  </div>
+                  <SocialDownloadOptions
+                    metadata={metadata}
+                    activeDownloadingId={activeDownloadingId}
+                    downloadResult={downloadResult}
+                    copiedCaption={copiedCaption}
+                    onCopyCaption={handleCopyCaption}
+                    onDirectDownload={handleDirectDownload}
+                    onClear={handleClear}
+                  />
                 </div>
               </motion.div>
             )}
@@ -634,104 +392,14 @@ export const SocialMediaToolPage: React.FC<SocialMediaToolPageProps> = ({
         </div>
 
         {/* Download History Section */}
-        {history.length > 0 && (
-          <div className="bg-white rounded-3xl p-6 border border-slate-200 shadow-sm mb-10">
-            <h2 className="text-base font-bold text-slate-900 mb-4 flex items-center gap-2">
-              <Clock className="w-4 h-4 text-purple-600" /> Recent Downloads
-            </h2>
+        <SocialDownloadHistory history={history} />
 
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs sm:text-sm">
-                <thead>
-                  <tr className="border-b border-slate-200 text-slate-500 font-mono text-[11px] uppercase">
-                    <th className="py-2.5 px-3">Platform</th>
-                    <th className="py-2.5 px-3">Media Title</th>
-                    <th className="py-2.5 px-3">Status</th>
-                    <th className="py-2.5 px-3">Size</th>
-                    <th className="py-2.5 px-3 text-right">Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {history.map((h) => (
-                    <tr key={h.id} className="hover:bg-slate-50 transition-colors">
-                      <td className="py-3 px-3 uppercase font-mono text-xs text-purple-600 font-bold">
-                        {h.platform}
-                      </td>
-                      <td className="py-3 px-3 max-w-xs truncate text-slate-800 font-medium">
-                        {h.title || h.source_url}
-                      </td>
-                      <td className="py-3 px-3">
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700">
-                          {h.status}
-                        </span>
-                      </td>
-                      <td className="py-3 px-3 font-mono text-slate-500 text-xs">
-                        {formatBytes(h.file_size)}
-                      </td>
-                      <td className="py-3 px-3 text-right">
-                        {h.download_url ? (
-                          <a
-                            href={getDownloadUrlWithToken(h.download_url, h.filename || h.title || 'media')}
-                            download={sanitizeDownloadFilename(h.filename || h.title || 'media')}
-                            className="px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-purple-700 hover:text-purple-900 font-semibold text-xs inline-flex items-center gap-1 transition-colors"
-                          >
-                            <Download className="w-3.5 h-3.5" /> Download
-                          </a>
-                        ) : (
-                          <span className="text-slate-400 text-xs">Expired</span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
-
-        {/* 3-Step How It Works Guide */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-10">
-          <div className="bg-white border border-slate-200 rounded-2xl p-5 text-center shadow-xs">
-            <div className="w-10 h-10 rounded-xl bg-pink-50 text-pink-600 font-black text-sm flex items-center justify-center mx-auto mb-3 border border-pink-200">
-              1
-            </div>
-            <h3 className="font-bold text-slate-900 text-sm mb-1">Copy Link</h3>
-            <p className="text-slate-600 text-xs leading-relaxed font-medium">
-              Open Instagram, find the public Reel or video, and copy the link from the share menu.
-            </p>
-          </div>
-
-          <div className="bg-white border border-slate-200 rounded-2xl p-5 text-center shadow-xs">
-            <div className="w-10 h-10 rounded-xl bg-purple-50 text-purple-600 font-black text-sm flex items-center justify-center mx-auto mb-3 border border-purple-200">
-              2
-            </div>
-            <h3 className="font-bold text-slate-900 text-sm mb-1">Paste & Analyze</h3>
-            <p className="text-slate-600 text-xs leading-relaxed font-medium">
-              Paste the link into the box above and click Download to retrieve HD media options.
-            </p>
-          </div>
-
-          <div className="bg-white border border-slate-200 rounded-2xl p-5 text-center shadow-xs">
-            <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 font-black text-sm flex items-center justify-center mx-auto mb-3 border border-emerald-200">
-              3
-            </div>
-            <h3 className="font-bold text-slate-900 text-sm mb-1">Save in HD</h3>
-            <p className="text-slate-600 text-xs leading-relaxed font-medium">
-              Click Download Video (MP4) or Audio (MP3) to save the file directly to your device.
-            </p>
-          </div>
-        </div>
-
-        {/* Safety & Compliance Notice Box */}
-        <div className="rounded-2xl p-4 border border-amber-200 bg-amber-50 text-amber-900 text-xs leading-relaxed flex items-start gap-3 shadow-2xs">
-          <Info className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" />
-          <div>
-            <span className="font-bold text-amber-950">Important Notice:</span> This tool strictly accesses publicly available content. Private accounts and DRM-protected media are not accessed. Always respect content creators' rights when downloading and sharing media.
-          </div>
-        </div>
+        {/* 3-Step How It Works Guide & Important Notice */}
+        <SocialHowItWorks />
       </div>
     </div>
   );
 };
+
 
 export default SocialMediaToolPage;

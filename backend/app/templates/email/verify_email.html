@@ -1,0 +1,10 @@
+{% extends "email/base.html" %}
+
+{% block content %}
+<h1>Verify your email address</h1>
+<p>Hello {{ display_name }},</p>
+<p>Thank you for joining {{ app_name }}! Please click the button below to verify your email address and activate all features.</p>
+<a href="{{ verify_url }}" class="btn">Verify Email Address</a>
+<p class="muted">Or copy and paste this link into your browser:<br>{{ verify_url }}</p>
+<p class="muted">This verification link will expire in {{ expire_hours }} hours.</p>
+{% endblock %}

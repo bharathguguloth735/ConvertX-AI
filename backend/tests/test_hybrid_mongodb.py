@@ -16,7 +16,6 @@ from app.services.mongo_service import (
     ChatHistoryRepository,
     DocumentChunkRepository,
     InvoiceRepository,
-    OCRRepository,
 )
 
 pytestmark = pytest.mark.skipif(
@@ -151,8 +150,8 @@ async def test_document_chunk_repository_lifecycle():
 
 
 @pytest.mark.asyncio
-async def test_invoice_and_ocr_repositories():
-    """Test storing and retrieving rich Invoice and OCR records in MongoDB."""
+async def test_invoice_repository():
+    """Test storing and retrieving rich Invoice records in MongoDB."""
     test_id = f"test-asset-{uuid.uuid4().hex[:8]}"
     user_id = f"test-user-{uuid.uuid4().hex[:8]}"
 
@@ -175,20 +174,3 @@ async def test_invoice_and_ocr_repositories():
     fetched_inv = await InvoiceRepository.get_invoice_by_file_id(test_id)
     assert fetched_inv is not None
     assert fetched_inv["extracted"]["invoice_number"] == "INV-2026-9901"
-
-    # OCR
-    ocr = await OCRRepository.save_ocr_result(
-        file_id=test_id,
-        user_id=user_id,
-        text="Invoice summary text",
-        confidence=97,
-        language="en",
-        pages=[{"page": 1, "text": "Invoice summary text", "confidence": 97}],
-    )
-    assert ocr is not None
-    assert ocr["word_count"] == 3
-    assert ocr["confidence"] == 97
-
-    fetched_ocr = await OCRRepository.get_ocr_result(test_id)
-    assert fetched_ocr is not None
-    assert fetched_ocr["confidence"] == 97

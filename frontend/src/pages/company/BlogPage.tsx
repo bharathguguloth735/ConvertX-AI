@@ -55,14 +55,14 @@ const BLOG_POSTS: BlogPost[] = [
     ],
   },
   {
-    id: 'ocr-document-extraction',
-    title: 'Extracting High-Fidelity Text from Degraded Document Scans with AI OCR',
+    id: 'ai-document-intelligence',
+    title: 'Extracting High-Fidelity Insights from Complex Documents with AI Vision',
     category: 'Tutorial',
     readTime: '4 min read',
     date: 'Jun 2026',
-    snippet: 'Enhancing skewed, low-contrast, and multi-lingual scans before running OCR to achieve 99%+ character accuracy across 8 Indian languages.',
+    snippet: 'Enhancing skewed, low-contrast, and multi-lingual documents with multi-modal AI vision to achieve 99%+ understanding across 8 Indian languages.',
     content: [
-      'Standard OCR engines struggle with mobile camera photos of paper documents. We implement pre-processing filters including adaptive binarization, skew correction, and morphological noise removal.',
+      'Standard neural engines struggle with mobile camera photos of paper documents. We implement pre-processing filters including adaptive binarization, skew correction, and morphological noise removal.',
       'This pre-pass dramatically improves recognition rates for Indian scripts including Hindi, Tamil, Telugu, and Kannada before the text is parsed into structured formats.',
     ],
   },

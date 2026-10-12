@@ -167,7 +167,7 @@ const AllToolsPage: React.FC = () => {
                 type="text"
                 placeholder={
                   activeCategory === 'all'
-                    ? 'Search tools by name, format, or keyword (e.g. PDF, MP3, OCR, Compress)...'
+                    ? 'Search tools by name, format, or keyword (e.g. PDF, MP3, Convert, Compress)...'
                     : `Search ${currentCategory.label} tools (e.g. ${getCategorySearchHint(activeCategory)})...`
                 }
                 className="w-full bg-transparent text-slate-900 placeholder-slate-400 text-xs sm:text-sm focus:outline-none min-w-0 font-medium"

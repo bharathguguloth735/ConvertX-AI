@@ -24,7 +24,6 @@ from app.security.ai_safety import (
 )
 from app.services.ai.ai_provider import ai_provider
 from app.services.pdf.pdf_service import PDFService
-from app.services.ocr.ocr_service import OCRService
 from app.services.storage.storage_service import storage, generate_storage_path
 from app.security.file_validation import sanitize_filename, detect_mime_type
 from app.api.ai_common import (
@@ -50,6 +49,10 @@ async def summarize(
     db: AsyncSession = Depends(get_db),
 ):
     """Summarize text or a previously uploaded document."""
+    # Enforce AI requests per month: Free plan has 0, Student 50, Pro 500, Business/Enterprise Unlimited
+    from app.security.plan_limits import check_ai_quota
+    check_ai_quota(current_user)
+
     text = data.text
 
     try:
@@ -71,9 +74,6 @@ async def summarize(
 
         if "pdf" in (f.mime_type or ""):
             text = PDFService.pdf_to_text(file_bytes)
-            if not text.strip():
-                ocr_result = OCRService.ocr_pdf(file_bytes)
-                text = ocr_result.get("text", "")
         else:
             text = file_bytes.decode("utf-8", errors="replace")
 
@@ -113,6 +113,10 @@ async def summarize_stream_route(
     """
     Real-time Server-Sent Events (SSE) streaming endpoint for document summarization.
     """
+    # Enforce AI requests per month: Free plan has 0, Student 50, Pro 500, Business/Enterprise Unlimited
+    from app.security.plan_limits import check_ai_quota
+    check_ai_quota(current_user)
+
     text = data.text
 
     try:
@@ -134,9 +138,6 @@ async def summarize_stream_route(
 
         if "pdf" in (f.mime_type or ""):
             text = PDFService.pdf_to_text(file_bytes)
-            if not text.strip():
-                ocr_result = OCRService.ocr_pdf(file_bytes)
-                text = ocr_result.get("text", "")
         else:
             text = file_bytes.decode("utf-8", errors="replace")
 
@@ -316,6 +317,10 @@ async def classify_document(
     """Classify a document (Invoice, Resume, Contract, etc.).
     Accepts: direct file upload, raw text, or a previously stored file_id.
     """
+    # Enforce AI requests per month: Free plan has 0, Student 50, Pro 500, Business/Enterprise Unlimited
+    from app.security.plan_limits import check_ai_quota
+    check_ai_quota(current_user)
+
     extracted_text: str = ""
 
     if file and file.filename:

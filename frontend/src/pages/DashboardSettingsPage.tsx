@@ -1,9 +1,10 @@
 // DocuFlow AI — Dashboard Settings Page
 import React, { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import {
   User as UserIcon, Lock, Key, Bell, Shield, Copy, Trash2,
-  Plus, Eye, EyeOff, Save, CheckCircle2, AlertCircle
+  Eye, EyeOff, Save, CheckCircle2, AlertCircle
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import apiClient from '@/api/client';
@@ -317,10 +318,14 @@ const SecuritySettingsTab: React.FC = () => {
 // ─── 3. API Keys Settings Tab ─────────────────────────────────────────────────
 
 const ApiKeysSettingsTab: React.FC = () => {
+  const { user } = useAuthStore();
   const queryClient = useQueryClient();
   const [newKeyName, setNewKeyName] = useState('');
   const [createdKey, setCreatedKey] = useState<string | null>(null);
   const [isCreating, setIsCreating] = useState(false);
+
+  const userPlan = (user?.plan || 'free').toLowerCase();
+  const hasApiAccess = user?.role === 'admin' || ['pro', 'business', 'enterprise'].includes(userPlan);
 
   const { data: keys, isLoading } = useQuery<ApiKeyRecord[]>({
     queryKey: ['developer', 'api-keys'],
@@ -405,26 +410,47 @@ const ApiKeysSettingsTab: React.FC = () => {
           Authenticate programmatic document conversions and RAG ingestion using your personal API key.
         </p>
 
-        <form onSubmit={handleCreate} className="flex flex-col sm:flex-row gap-3 max-w-xl">
-          <input
-            type="text"
-            className="input flex-1 text-sm bg-white border-slate-200 text-slate-900"
-            placeholder="Key Name (e.g. Production Backend, CLI Script)"
-            value={newKeyName}
-            onChange={(e) => setNewKeyName(e.target.value)}
-            required
-            id="input-api-key-name"
-          />
-          <button
-            type="submit"
-            disabled={isCreating}
-            className="btn-primary flex items-center justify-center gap-2 text-sm whitespace-nowrap px-5 py-2.5 shadow-md shadow-brand-500/20"
-            id="btn-create-api-key"
-          >
-            <Plus className="w-4 h-4" />
-            {isCreating ? 'Generating...' : 'Create Key'}
-          </button>
-        </form>
+        {!hasApiAccess ? (
+          <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center font-bold">
+                <Lock className="w-5 h-5 text-amber-600" />
+              </div>
+              <div>
+                <h4 className="text-xs font-bold text-slate-900">REST API Access Restricted</h4>
+                <p className="text-[11px] text-slate-600 mt-0.5">
+                  According to our Plan Comparison, REST API access and API Key generation require a <strong>Pro</strong>, <strong>Business</strong>, or <strong>Enterprise</strong> plan.
+                </p>
+              </div>
+            </div>
+            <Link
+              to="/dashboard/subscription"
+              className="px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-xs font-bold whitespace-nowrap shadow-xs transition-colors"
+            >
+              Upgrade to Pro (₹499) →
+            </Link>
+          </div>
+        ) : (
+          <form onSubmit={handleCreate} className="flex flex-col sm:flex-row gap-3 max-w-xl">
+            <input
+              type="text"
+              className="input flex-1 text-sm bg-white border-slate-200 text-slate-900"
+              placeholder="Key Name (e.g. Production Backend, CLI Script)"
+              value={newKeyName}
+              onChange={(e) => setNewKeyName(e.target.value)}
+              required
+              id="input-api-key-name"
+            />
+            <button
+              type="submit"
+              disabled={isCreating}
+              className="btn-primary text-sm py-2.5 px-5 shadow-xs cursor-pointer flex items-center justify-center gap-2"
+              id="btn-create-api-key"
+            >
+              {isCreating ? 'Generating...' : 'Create Secret Key'}
+            </button>
+          </form>
+        )}
       </div>
 
       {/* Existing Keys Table */}

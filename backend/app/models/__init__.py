@@ -6,7 +6,7 @@ from app.models.core import (
     Session, File, FileStatus, ToolCategory,
     Job, JobStatus, ProcessingJob,
     DocumentChunk, AIRequest, InvoiceResult,
-    ToolUsage, AuditLog, OCRResult, PaymentTransaction,
+    ToolUsage, AuditLog, PaymentTransaction,
     ApiKey, WebhookEndpoint, ToolRating,
     SupportTicket, IPBan
 )
@@ -29,7 +29,6 @@ __all__ = [
     "InvoiceResult",
     "ToolUsage",
     "AuditLog",
-    "OCRResult",
     "PaymentTransaction",
     "ApiKey",
     "WebhookEndpoint",

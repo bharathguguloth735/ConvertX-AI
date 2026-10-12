@@ -5,7 +5,7 @@ import { LegalShell, LegalSection } from './LegalShell';
 // ─── REFUND POLICY ────────────────────────────────────────────────────────────
 
 export const RefundPage: React.FC = () => (
-  <LegalShell title="Refund Policy" lastUpdated="September 2026">
+  <LegalShell title="Refund Policy" lastUpdated="September 2026" badge="💳 Billing & Refund Guarantee">
     <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 mb-8 text-sm text-emerald-800">
       <strong>Summary:</strong> 7-day money-back guarantee on new paid subscriptions. No refunds after 7 days or on renewals.
     </div>

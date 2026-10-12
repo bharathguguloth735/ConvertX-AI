@@ -26,7 +26,7 @@ export const AdminLoginPage: React.FC = () => {
     setIsLoading(true);
 
     try {
-      const form = new FormData();
+      const form = new URLSearchParams();
       form.append('username', username.trim());
       form.append('password', password);
 
@@ -45,7 +45,14 @@ export const AdminLoginPage: React.FC = () => {
       toast.success(`Authenticated as Administrator: ${data.user.username}`);
       navigate('/admin');
     } catch (err: any) {
-      toast.error(err?.response?.data?.detail || 'Invalid administrative credentials');
+      const detail = err?.response?.data?.detail;
+      let msg = 'Invalid administrative credentials';
+      if (typeof detail === 'string') {
+        msg = detail;
+      } else if (Array.isArray(detail) && detail.length > 0) {
+        msg = detail.map((d: any) => d.msg || JSON.stringify(d)).join(' • ');
+      }
+      toast.error(msg);
     } finally {
       setIsLoading(false);
     }

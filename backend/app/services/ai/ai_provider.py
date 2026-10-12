@@ -719,7 +719,6 @@ ALLOWED SUGGESTED TOOL ROUTES:
 - Legal Contracts / Complex Documents -> route: "/tools/ai/analyzer", name: "AI Document Analyser", action: "Analyze Clauses"
 - Audio / Transcripts -> route: "/tools/transcribe", name: "Audio Transcriber", action: "Transcribe Audio"
 - Foreign Language Documents -> route: "/tools/ai/translate", name: "AI Translator", action: "Translate Document"
-- Scanned Images / Screenshots / OCR -> route: "/tools/ocr", name: "OCR Tool", action: "Extract Text"
 - General Documents / Reports / Articles -> route: "/tools/ai/summarize", name: "AI Summarizer", action: "Summarize Document"
 Return ONLY valid JSON without markdown formatting."""
 
@@ -761,8 +760,8 @@ Return ONLY valid JSON without markdown formatting."""
                 data["suggested_tool"] = {"name": "Audio Transcriber", "route": "/tools/transcribe", "action": "Transcribe Audio"}
             elif any(k in doc_context for k in ["translat", "foreign", "french", "spanish", "german"]):
                 data["suggested_tool"] = {"name": "AI Translator", "route": "/tools/ai/translate", "action": "Translate Document"}
-            elif any(k in doc_context for k in ["ocr", "scanned", "image", "screenshot", "graphic", "photo"]):
-                data["suggested_tool"] = {"name": "OCR Tool", "route": "/tools/ocr", "action": "Extract Text"}
+            elif any(k in doc_context for k in ["scanned", "image", "screenshot", "graphic", "photo"]):
+                data["suggested_tool"] = {"name": "AI Document Analyser", "route": "/tools/ai/analyzer", "action": "Review Document"}
             else:
                 data["suggested_tool"] = {"name": "AI Summarizer", "route": "/tools/ai/summarize", "action": "Summarize Document"}
 

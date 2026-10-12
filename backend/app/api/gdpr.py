@@ -44,7 +44,7 @@ async def _purge_user_data(user_id: str, db: AsyncSession) -> None:
     in compliance with GDPR Article 17 (Right to Erasure) & DPDP Act.
     - Gathers and deletes all storage files (files, student IDs, social media downloads)
     - Purges all storage prefixes across S3 and local storage (uploads, processed, social, students)
-    - Deletes all personal and transactional artifacts (files, webhooks, API keys, OCR, invoices, AI prompts)
+    - Deletes all personal and transactional artifacts (files, webhooks, API keys, invoices, AI prompts)
     - Scrubs PII from support tickets and payment transaction logs
     - Revokes all active sessions & tokens
     - Irreversibly anonymizes the user account record and marks it inactive
@@ -129,7 +129,6 @@ async def _purge_user_data(user_id: str, db: AsyncSession) -> None:
             ("student_verifications", "user_id"),
             ("social_media_downloads", "user_id"),
             ("invoice_results", "user_id"),
-            ("ocr_results", "user_id"),
             ("ai_requests", "user_id"),
             ("tool_usages", "user_id"),
             ("api_keys", "user_id"),

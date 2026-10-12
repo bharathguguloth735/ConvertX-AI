@@ -14,9 +14,18 @@ export const CookieConsentBanner: React.FC = () => {
   useEffect(() => {
     const consent = localStorage.getItem(STORAGE_KEY);
     if (!consent) {
-      const t = setTimeout(() => setVisible(true), 900);
+      const t = setTimeout(() => setVisible(true), 500);
       return () => clearTimeout(t);
     }
+  }, []);
+
+  useEffect(() => {
+    const handleOpen = () => {
+      setVisible(true);
+      setExpanded(true);
+    };
+    window.addEventListener('docuflow_open_cookie_banner', handleOpen);
+    return () => window.removeEventListener('docuflow_open_cookie_banner', handleOpen);
   }, []);
 
   const save = (level: ConsentLevel) => {

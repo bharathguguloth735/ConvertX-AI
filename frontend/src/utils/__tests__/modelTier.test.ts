@@ -12,7 +12,7 @@ describe('modelTier utility', () => {
     expect(tier.tier).toBe('standard');
     expect(tier.isAdmin).toBe(false);
     expect(tier.batchLimit).toBe(25);
-    expect(tier.ocrDpi).toBe(150);
+    expect(tier.renderDpi).toBe(150);
   });
 
   it('returns standard tier for normal user role', () => {
@@ -42,7 +42,7 @@ describe('modelTier utility', () => {
     expect(tier.tier).toBe('advanced');
     expect(tier.isAdmin).toBe(true);
     expect(tier.batchLimit).toBe(50);
-    expect(tier.ocrDpi).toBe(300);
+    expect(tier.renderDpi).toBe(300);
     expect(tier.aiDepth).toBe('deep');
     expect(tier.imageQuality).toBe('lossless');
   });

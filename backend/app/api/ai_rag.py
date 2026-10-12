@@ -177,6 +177,10 @@ async def ask_document(
     db: AsyncSession = Depends(get_db),
 ):
     """Ask a question about an indexed document (Hybrid Dense Vector + Lexical RAG with Conversation Memory)."""
+    # Enforce AI requests per month: Free plan has 20, Student 50, Pro 500, Business/Enterprise Unlimited
+    from app.security.plan_limits import check_ai_quota
+    check_ai_quota(current_user)
+
     target_id = data.document_id or data.file_id
     if not target_id:
         raise HTTPException(400, "document_id or file_id required")
@@ -334,6 +338,10 @@ async def ask_document_stream(
     Real-time Server-Sent Events (SSE) streaming endpoint for Ask Document (Hybrid RAG).
     Streams answer tokens as they are generated and persists conversations in MongoDB.
     """
+    # Enforce AI requests per month: Free plan has 20, Student 50, Pro 500, Business/Enterprise Unlimited
+    from app.security.plan_limits import check_ai_quota
+    check_ai_quota(current_user)
+
     target_id = data.document_id or data.file_id
     if not target_id:
         raise HTTPException(400, "document_id or file_id required")

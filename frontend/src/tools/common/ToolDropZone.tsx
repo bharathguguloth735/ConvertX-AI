@@ -29,6 +29,8 @@ export interface ToolDropZoneProps {
   acceptedFormats: string[];
   maxSizeMB?: number | string;
   limitText?: string;
+  engineName?: string;
+  workflowSteps?: Array<{ step: number; title: string; desc: string }>;
   getRootProps: () => Record<string, any>;
   getInputProps: () => Record<string, any>;
   isDragActive: boolean;
@@ -127,6 +129,8 @@ export const ToolDropZone: React.FC<ToolDropZoneProps> = ({
   acceptedFormats,
   maxSizeMB,
   limitText,
+  engineName,
+  workflowSteps,
   getRootProps,
   getInputProps,
   isDragActive,
@@ -459,7 +463,8 @@ export const ToolDropZone: React.FC<ToolDropZoneProps> = ({
                   Ctrl+V
                 </kbd>
               </div>
-            </div>
+
+              </div>
           )}
         </div>
 
@@ -489,8 +494,8 @@ export const ToolDropZone: React.FC<ToolDropZoneProps> = ({
               </div>
             </div>
 
-            {/* 2. Content: Either Extra Fields OR Studio Workflow & Capabilities Overview */}
-            {extraFieldsNode ? (
+            {/* 2. Content: Either Extra Fields (when file is uploaded) OR Studio Workflow & Capabilities Overview */}
+            {hasFile && extraFieldsNode ? (
               <div className="space-y-4 text-left">
                 {extraFieldsNode}
               </div>
@@ -501,26 +506,20 @@ export const ToolDropZone: React.FC<ToolDropZoneProps> = ({
                   <div className="flex items-center justify-between text-xs font-semibold text-slate-700">
                     <span>Accepted Formats</span>
                     <span className="text-slate-600 font-mono text-[11px] font-bold">
-                      {acceptedFormats.slice(0, 4).join(', ')}
+                      {acceptedFormats.slice(0, 5).join(', ')}
                     </span>
                   </div>
-                  {limitText && (
-                    <div className="flex items-center justify-between text-xs font-semibold text-slate-700">
-                      <span>Specifications</span>
-                      <span className="text-slate-600 font-mono text-[11px]">{limitText}</span>
-                    </div>
-                  )}
-                  {maxSizeMB && !limitText && (
-                    <div className="flex items-center justify-between text-xs font-semibold text-slate-700">
-                      <span>File Limit</span>
-                      <span className="text-slate-600 font-mono text-[11px]">Up to {maxSizeMB}MB</span>
-                    </div>
-                  )}
+                  <div className="flex items-center justify-between text-xs font-semibold text-slate-700">
+                    <span>Specifications</span>
+                    <span className="text-slate-600 font-mono text-[11px]">
+                      {limitText || (maxSizeMB ? `Max ${maxSizeMB}MB • Lossless Quality` : 'Lossless Quality')}
+                    </span>
+                  </div>
                   <div className="flex items-center justify-between text-xs font-semibold text-slate-700">
                     <span>Processing Engine</span>
-                    <span className="text-brand-600 font-semibold text-[11px] flex items-center gap-1">
-                      <Zap className="w-3 h-3 text-brand-600" />
-                      <span>Lossless 64-bit Engine</span>
+                    <span className="text-brand-600 font-semibold text-[11px] flex items-center gap-1 font-mono">
+                      <Zap className="w-3.5 h-3.5 text-brand-600" />
+                      <span>{engineName || 'Lossless 64-bit Engine'}</span>
                     </span>
                   </div>
                 </div>
@@ -533,35 +532,34 @@ export const ToolDropZone: React.FC<ToolDropZoneProps> = ({
                   </div>
                   
                   <div className="space-y-2">
-                    <div className="flex items-center gap-3 p-2.5 rounded-xl bg-brand-50/70 border border-brand-100 text-xs">
-                      <div className="w-6 h-6 rounded-lg bg-brand-600 text-white font-bold flex items-center justify-center text-[11px] shrink-0">
-                        1
+                    {(workflowSteps && workflowSteps.length === 3 ? workflowSteps : [
+                      { step: 1, title: 'Upload Document', desc: 'Drop file or browse on left canvas' },
+                      { step: 2, title: 'Auto-Process & Customize', desc: 'Lossless optimization' },
+                      { step: 3, title: 'Instant Download', desc: 'Ready immediately with zero wait' },
+                    ]).map((ws) => (
+                      <div
+                        key={ws.step}
+                        className={`flex items-center gap-3 p-2.5 rounded-xl border text-xs ${
+                          ws.step === 1
+                            ? 'bg-brand-50/70 border-brand-100'
+                            : 'bg-slate-50 border-slate-200/70'
+                        }`}
+                      >
+                        <div
+                          className={`w-6 h-6 rounded-lg font-bold flex items-center justify-center text-[11px] shrink-0 ${
+                            ws.step === 1
+                              ? 'bg-brand-600 text-white'
+                              : 'bg-slate-200 text-slate-700'
+                          }`}
+                        >
+                          {ws.step}
+                        </div>
+                        <div className="min-w-0">
+                          <span className="font-bold text-slate-900">{ws.title}:</span>
+                          <span className="text-slate-600 ml-1">{ws.desc}</span>
+                        </div>
                       </div>
-                      <div className="min-w-0">
-                        <span className="font-bold text-slate-900">Upload Document:</span>
-                        <span className="text-slate-600 ml-1">Drop file or browse on left canvas</span>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-3 p-2.5 rounded-xl bg-slate-50 border border-slate-200/70 text-xs">
-                      <div className="w-6 h-6 rounded-lg bg-slate-200 text-slate-700 font-bold flex items-center justify-center text-[11px] shrink-0">
-                        2
-                      </div>
-                      <div className="min-w-0">
-                        <span className="font-bold text-slate-800">Auto-Process & Customize:</span>
-                        <span className="text-slate-500 ml-1">Lossless optimization</span>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-3 p-2.5 rounded-xl bg-slate-50 border border-slate-200/70 text-xs">
-                      <div className="w-6 h-6 rounded-lg bg-slate-200 text-slate-700 font-bold flex items-center justify-center text-[11px] shrink-0">
-                        3
-                      </div>
-                      <div className="min-w-0">
-                        <span className="font-bold text-slate-800">Instant Download:</span>
-                        <span className="text-slate-500 ml-1">Ready immediately with zero wait</span>
-                      </div>
-                    </div>
+                    ))}
                   </div>
                 </div>
               </div>

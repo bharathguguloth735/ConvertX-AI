@@ -29,6 +29,19 @@ html {
   overflow-x: hidden;
 }
 
+/* ─── Premium Text Selection Highlight ────────────────────────────────────────── */
+::selection {
+  background-color: #dbeafe; /* Tailwind blue-100 */
+  color: #1e3a8a; /* Tailwind blue-900 */
+  text-shadow: none;
+}
+
+::-moz-selection {
+  background-color: #dbeafe;
+  color: #1e3a8a;
+  text-shadow: none;
+}
+
 body {
   font-family: 'Inter', system-ui, sans-serif;
   background-color: #f8fafc;
@@ -200,19 +213,48 @@ button, a, [role="button"], input, select, textarea {
     min-height: 44px;
   }
 
-  .select { @apply input cursor-pointer; }
+  select,
+  .select {
+    @apply input cursor-pointer bg-white border border-slate-200 text-slate-800 transition-all duration-200 pr-9;
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%2364748b' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3e%3c/svg%3e");
+    background-position: right 0.75rem center;
+    background-repeat: no-repeat;
+    background-size: 1.25em 1.25em;
+  }
+  select:hover,
+  .select:hover {
+    @apply border-slate-300 bg-slate-50/60;
+  }
+  select:focus,
+  .select:focus {
+    @apply border-brand-500 ring-2 ring-brand-500/20 bg-white outline-none;
+  }
 
   .table-container {
     @apply w-full overflow-x-auto;
     -webkit-overflow-scrolling: touch;
   }
 
-  .data-table { @apply w-full text-sm; min-width: 100%; }
-  .data-table thead th {
-    @apply text-left px-4 py-3 text-slate-400 font-medium border-b border-surface-700/50 whitespace-nowrap;
+  .data-table {
+    @apply w-full text-sm border-collapse;
+    min-width: 100%;
   }
-  .data-table tbody tr { @apply border-b border-surface-800/50 hover:bg-surface-800/30 transition-colors; }
-  .data-table tbody td { @apply px-4 py-3.5 text-slate-300; }
+  .data-table thead th {
+    @apply text-left px-4 py-3 text-slate-600 font-bold border-b border-slate-200 whitespace-nowrap bg-slate-50/80;
+  }
+  .data-table tbody tr {
+    @apply border-b border-slate-100 hover:bg-blue-50/40 transition-all duration-200;
+  }
+  .data-table tbody tr:hover td {
+    @apply text-slate-900;
+  }
+  .data-table tbody td {
+    @apply px-4 py-3.5 text-slate-700;
+  }
+  .data-table tbody tr.selected,
+  .data-table tbody tr[aria-selected="true"] {
+    @apply bg-blue-50/80 ring-1 ring-blue-300;
+  }
 
   .page-container { @apply w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8; }
 

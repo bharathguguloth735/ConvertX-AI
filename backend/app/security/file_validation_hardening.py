@@ -30,7 +30,7 @@ MAGIC_SIGNATURES: list[tuple[bytes, str, str]] = [
     (b"BM",                            "image/bmp",            "BMP image"),
     (b"II\x2a\x00",                   "image/tiff",           "TIFF (little-endian)"),
     (b"MM\x00\x2a",                   "image/tiff",           "TIFF (big-endian)"),
-    (b"RIFF",                          "image/webp",           "WEBP/RIFF container"),
+    (b"RIFF",                          "image/webp",           "WEBP container (requires WEBP sub-header)"),
     (b"\x00\x00\x00\x0cjP  \r\n",    "image/jpeg2000",       "JPEG 2000"),
     (b"\x00\x00\x01\x00",             "image/x-icon",         "ICO file"),
     # Audio
@@ -38,7 +38,7 @@ MAGIC_SIGNATURES: list[tuple[bytes, str, str]] = [
     (b"\xff\xfb",                      "audio/mpeg",           "MP3 audio"),
     (b"\xff\xf3",                      "audio/mpeg",           "MP3 audio"),
     (b"\xff\xf2",                      "audio/mpeg",           "MP3 audio"),
-    (b"RIFF",                          "audio/wav",            "WAV audio (RIFF)"),
+    (b"RIFF",                          "audio/wav",            "WAV audio (requires WAVE sub-header)"),
     (b"fLaC",                          "audio/flac",           "FLAC audio"),
     (b"OggS",                          "audio/ogg",            "OGG audio"),
     # Video
@@ -142,6 +142,16 @@ def detect_mime_from_magic_bytes(header: bytes) -> tuple[str, bool]:
         logger.warning("Dangerous embedded content detected in file header region")
         return "application/x-dangerous(embedded-content)", True
 
+    # Special container formats with sub-signatures (disambiguate RIFF container types)
+    if header.startswith(b"RIFF") and len(header) >= 12:
+        subtype = header[8:12]
+        if subtype == b"WEBP":
+            return "image/webp", False
+        elif subtype == b"WAVE":
+            return "audio/wav", False
+        elif subtype == b"AVI ":
+            return "video/x-msvideo", False
+
     # Match against known safe signatures
     for sig, mime, desc in MAGIC_SIGNATURES:
         if mime.startswith("application/x-") and mime not in {
@@ -153,6 +163,7 @@ def detect_mime_from_magic_bytes(header: bytes) -> tuple[str, bool]:
 
     # Unknown signature — return unknown, caller decides policy (DEFAULT-DENY)
     return "application/octet-stream", False
+
 
 
 def validate_upload_magic_bytes(

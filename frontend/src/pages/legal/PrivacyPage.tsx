@@ -6,7 +6,7 @@ import { LegalShell, LegalSection } from './LegalShell';
 // ─── PRIVACY POLICY ───────────────────────────────────────────────────────────
 
 export const PrivacyPage: React.FC = () => (
-  <LegalShell title="Privacy Policy" lastUpdated="September 2026">
+  <LegalShell title="Privacy Policy" lastUpdated="September 2026" badge="🛡️ Data Protection & Privacy">
     <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-4 mb-8 text-sm text-indigo-800">
       <strong>Summary:</strong> We collect only what is necessary. Your uploaded files are processed and auto-deleted. We do not sell your data.
     </div>

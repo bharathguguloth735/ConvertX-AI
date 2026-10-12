@@ -36,7 +36,6 @@ export const ORGANIZE_PDF_TOOLS = [
 export const OPTIMIZE_PDF_TOOLS = [
   { title: 'Compress PDF', to: '/tools/pdf/compress', highlightRed: true, iconKey: 'compress' },
   { title: 'Repair PDF', to: '/tools/pdf/repair', iconKey: 'repair' },
-  { title: 'OCR PDF', to: '/tools/ocr', iconKey: 'ocr' },
 ];
 
 export const EDIT_PDF_TOOLS = [
@@ -77,7 +76,6 @@ export const IMAGE_MODIFY_TOOLS = [
 
 export const IMAGE_OPTIMIZE_TOOLS = [
   { title: 'Compress Image', desc: 'Shrink file size without visible loss', to: '/tools/image/compress', highlightGreen: true, iconKey: 'img_compress' },
-  { title: 'OCR Image', desc: 'Extract text from screenshots and photos', to: '/tools/ocr', iconKey: 'img_ocr' },
   { title: 'Batch Converter', desc: 'Convert up to 50 files in parallel', to: '/tools/batch-converter', iconKey: 'img_batch' },
 ];
 
@@ -171,15 +169,6 @@ export const ImageSquareIcon: React.FC<{ iconKey: string }> = ({ iconKey }) => {
           <polyline points="20 10 14 10 14 4" />
           <line x1="14" y1="10" x2="21" y2="3" />
           <line x1="3" y1="21" x2="10" y2="14" />
-        </svg>
-      ),
-    },
-    img_ocr: {
-      bg: 'bg-gradient-to-br from-cyan-500 to-blue-600',
-      icon: (
-        <svg className="w-4 h-4 text-white drop-shadow-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M2 12h5l2-4 3 8 2-5 2 3h6" />
-          <circle cx="12" cy="12" r="9" opacity="0.3" stroke="currentColor" />
         </svg>
       ),
     },
@@ -435,15 +424,6 @@ export const CategorySquareIcon: React.FC<{
       icon: (
         <svg className="w-4 h-4 text-white drop-shadow-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" />
-        </svg>
-      ),
-    },
-    ocr: {
-      bg: 'bg-gradient-to-br from-cyan-500 via-blue-600 to-indigo-600',
-      icon: (
-        <svg className="w-4 h-4 text-white drop-shadow-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M2 12h5l2-4 3 8 2-5 2 3h6" />
-          <circle cx="12" cy="12" r="9" opacity="0.3" stroke="currentColor" />
         </svg>
       ),
     },

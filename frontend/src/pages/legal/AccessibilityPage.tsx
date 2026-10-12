@@ -5,7 +5,7 @@ import { LegalShell, LegalSection } from './LegalShell';
 // ─── ACCESSIBILITY STATEMENT ──────────────────────────────────────────────────
 
 export const AccessibilityPage: React.FC = () => (
-  <LegalShell title="Accessibility Statement" lastUpdated="September 2026">
+  <LegalShell title="Accessibility Statement" lastUpdated="September 2026" badge="♿ Inclusivity & WCAG 2.1 AA">
     <div className="bg-teal-50 border border-teal-200 rounded-xl p-4 mb-8 text-sm text-teal-800">
       <strong>Our commitment:</strong> We are working to make DocuFlow AI accessible to everyone, including people with disabilities. This is an ongoing effort.
     </div>

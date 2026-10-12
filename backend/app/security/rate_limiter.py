@@ -12,9 +12,6 @@ from app.config import settings
 
 logger = logging.getLogger("docuflow.ratelimit")
 
-_redis_client = None
-_redis_attempted = False
-
 # Private and local subnet ranges for trusted reverse proxies (Docker / Nginx / Load Balancer)
 TRUSTED_PROXY_NETWORKS: List[ipaddress.IPv4Network | ipaddress.IPv6Network] = [
     ipaddress.ip_network("127.0.0.0/8"),

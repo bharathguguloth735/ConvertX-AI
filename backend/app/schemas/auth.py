@@ -15,8 +15,9 @@ class RegisterRequest(BaseModel):
     @field_validator("username")
     @classmethod
     def validate_username(cls, v: str) -> str:
-        if not re.match(r"^[a-zA-Z0-9_]{3,30}$", v):
-            raise ValueError("Username must be 3-30 chars, alphanumeric and underscores only")
+        v = v.strip()
+        if not re.match(r"^[a-zA-Z0-9_\.\-]{3,50}$", v):
+            raise ValueError("Username must be 3-50 characters (letters, numbers, underscores, dots, or hyphens)")
         return v
 
     @field_validator("password")
@@ -151,3 +152,6 @@ class UserUsageResponse(BaseModel):
     conversions_limit: int
     total_files: int
     files_by_type: dict[str, int]
+    max_file_size_bytes: Optional[int] = None
+    batch_zip_processing: Optional[bool] = None
+    rest_api_access: Optional[bool] = None

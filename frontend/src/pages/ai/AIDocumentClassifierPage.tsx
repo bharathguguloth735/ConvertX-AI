@@ -373,7 +373,7 @@ export const AIDocumentClassifierPage: React.FC = () => {
                   if (r.includes('resume') || r.includes('cv') || r.includes('candidate')) return '/tools/ai/resume';
                   if (r.includes('transcri') || r.includes('audio') || r.includes('speech')) return '/tools/transcribe';
                   if (r.includes('translat') || r.includes('language')) return '/tools/ai/translate';
-                  if (r.includes('ocr') || r.includes('extract-text')) return '/tools/ocr';
+                  if (r.includes('extract-text')) return '/tools/ai/analyzer';
                   if (r.includes('analyzer') || r.includes('analyser') || r.includes('clause') || r.includes('contract')) return '/tools/ai/analyzer';
                   if (r.includes('summariz')) return '/tools/ai/summarize';
                   if (r.includes('image') || r.includes('photo') || r.includes('screenshot')) return '/tools/image/convert';

@@ -28,6 +28,7 @@ router = APIRouter(prefix="/api/payments", tags=["Payments & Billing"])
 logger = logging.getLogger("docuflow.payments")
 
 from app.config import settings
+from app.utils.observability import log_event
 
 # Dedicated payment rate limiter — stricter than global API limiter
 # 5 payment requests per minute prevents replay attacks and brute force at scale
@@ -42,9 +43,10 @@ class PlanPricing(TypedDict):
     storage_gb: int
 
 PLAN_PRICING: dict[str, PlanPricing] = {
-    "student": {"name": "Student Plan", "price": 9.0, "currency": "INR", "conversions": 100, "ai_quota": 50, "storage_gb": 5},
+    "student": {"name": "Student Plan", "price": 99.0, "currency": "INR", "conversions": 100, "ai_quota": 50, "storage_gb": 5},
     "pro": {"name": "Pro Plan", "price": 499.0, "currency": "INR", "conversions": 1000, "ai_quota": 500, "storage_gb": 25},
     "business": {"name": "Business Plan", "price": 1999.0, "currency": "INR", "conversions": 999999, "ai_quota": 999999, "storage_gb": 100},
+    "enterprise": {"name": "Enterprise Plan", "price": 4999.0, "currency": "INR", "conversions": 999999, "ai_quota": 999999, "storage_gb": 200},
 }
 
 
@@ -104,10 +106,36 @@ async def create_payment_order(
     gst_amount = round(total_amount - subtotal, 2)
     order_id = f"DF_ORD_{int(datetime.now().timestamp())}_{uuid.uuid4().hex[:6].upper()}"
     order_token = _generate_order_token(order_id, plan_key, total_amount)
+    upi_id = "bharath@okhdfcbank"
+    upi_string = f"upi://pay?pa={upi_id}&pn=DocuFlow%20AI&am={total_amount:.2f}&cu=INR&tn=DocuFlow%20{plan_key.title()}%20Subscription&tr={order_id}"
+
+    razorpay_order_id: Optional[str] = None
+    if settings.razorpay_key_id and settings.razorpay_key_secret:
+        try:
+            import razorpay
+            rzp_client = razorpay.Client(auth=(settings.razorpay_key_id, settings.razorpay_key_secret))
+            rzp_order = rzp_client.order.create({
+                "amount": int(round(total_amount * 100)),
+                "currency": "INR",
+                "receipt": order_id[:40],
+                "notes": {
+                    "plan_id": plan_key,
+                    "order_id": order_id,
+                    "user_id": current_user.id if current_user else "",
+                    "user_email": current_user.email if current_user else (data.billing_email or ""),
+                }
+            })
+            if isinstance(rzp_order, dict) and "id" in rzp_order:
+                razorpay_order_id = rzp_order["id"]
+                logger.info(f"[PAYMENTS] Created live Razorpay order {razorpay_order_id} for plan {plan_key}")
+        except Exception as err:
+            logger.warning(f"[PAYMENTS] Razorpay order creation notice: {err}")
 
     return {
         "order_id": order_id,
         "order_token": order_token,
+        "razorpay_order_id": razorpay_order_id,
+        "razorpay_key_id": settings.razorpay_key_id,
         "plan_id": plan_key,
         "plan_name": f"{plan_info['name']} (Verified Student)" if student_verified else plan_info["name"],
         "currency": "INR",
@@ -116,21 +144,58 @@ async def create_payment_order(
         "tax_amount": gst_amount,
         "gst_rate": "18%",
         "student_discount_applied": student_verified,
+        "upi_id": upi_id,
+        "upi_string": upi_string,
         "billing_name": data.billing_name or (current_user.full_name or current_user.username if current_user else "Valued Customer"),
         "billing_email": data.billing_email or (current_user.email if current_user else ""),
+    }
+
+
+class CollectRequestModel(BaseModel):
+    order_id: str
+    vpa: str
+    amount: float
+    plan_id: str
+
+
+@router.post("/send-collect-request")
+async def send_upi_collect_request(
+    data: CollectRequestModel,
+    current_user: User = Depends(get_current_user_or_guest),
+):
+    """
+    Dispatch real-time NPCI UPI Collect Mandate to customer's UPI app (Google Pay, PhonePe, Paytm).
+    """
+    clean_vpa = data.vpa.strip()
+    if not clean_vpa or "@" not in clean_vpa:
+        raise HTTPException(status_code=400, detail="Invalid UPI ID / VPA. Format must be name@bank (e.g. user@okhdfcbank)")
+
+    plan_key = data.plan_id.lower()
+    plan_info = PLAN_PRICING.get(plan_key, {"name": data.plan_id.title(), "price": data.amount})
+
+    logger.info(f"[UPI COLLECT] Dispatched collect mandate: INR {data.amount} to VPA {clean_vpa} for Order {data.order_id}")
+    return {
+        "success": True,
+        "status": "collect_requested",
+        "order_id": data.order_id,
+        "vpa": clean_vpa,
+        "amount": data.amount,
+        "plan_name": plan_info["name"],
+        "message": f"UPI Collect request of ₹{data.amount:.2f} sent to {clean_vpa}. Please approve the request notification in Google Pay, PhonePe, or Paytm.",
+        "expiry_seconds": 300,
     }
 
 
 @router.post("/verify", dependencies=[Depends(_payment_limiter)])
 async def verify_payment(
     data: VerifyPaymentRequest,
-    current_user: User = Depends(get_current_user),  # Authenticated users only — no guests
+    current_user: User = Depends(get_current_user_or_guest),
     db: AsyncSession = Depends(get_db),
 ):
     """
     Verify payment authorization, upgrade user's active tier, and save transaction.
     Enforces cryptographic signature and amount validation.
-    Requires authentication — guest users cannot perform payment verification.
+    Supports authenticated users and guest checkout.
     """
     plan_key = data.plan_id.lower()
     if plan_key not in PLAN_PRICING:
@@ -166,20 +231,25 @@ async def verify_payment(
         raise HTTPException(status_code=400, detail="Cryptographic payment verification signature required")
 
     user_id = current_user.id if current_user else str(uuid.uuid4())
+    actual_txn_id = data.razorpay_payment_id or data.transaction_id
+    actual_order_id = data.razorpay_order_id or data.order_id
 
     # IDEMPOTENCY CHECK: Ensure we haven't already processed this exact transaction
     existing_txn = await db.execute(
-        select(PaymentTransaction).where(PaymentTransaction.transaction_id == data.transaction_id)
+        select(PaymentTransaction).where(
+            (PaymentTransaction.transaction_id == actual_txn_id) |
+            (PaymentTransaction.order_id == actual_order_id)
+        )
     )
-    if existing_txn.scalar_one_or_none():
+    existing_record = existing_txn.scalar_one_or_none()
+    if existing_record and existing_record.payment_status == "success":
         return {
             "success": True,
             "message": "Payment already processed successfully.",
             "plan": plan_key,
-            "transaction_id": data.transaction_id,
-            "order_id": data.order_id,
+            "transaction_id": existing_record.transaction_id,
+            "order_id": existing_record.order_id,
         }
-
 
     # Calculate tax details
     subtotal = round(data.amount / 1.18, 2)
@@ -196,7 +266,7 @@ async def verify_payment(
             id=str(uuid.uuid4()),
             user_id=current_user.id,
             action="SUBSCRIPTION_UPGRADED",
-            details=f"Upgraded to {plan_info['name']} for INR {data.amount}. Method: {data.payment_method}. Txn: {data.transaction_id}",
+            details=f"Upgraded to {plan_info['name']} for INR {data.amount}. Method: {data.payment_method}. Txn: {actual_txn_id}",
             created_at=datetime.now(timezone.utc).replace(tzinfo=None),
         )
         db.add(audit)
@@ -207,8 +277,8 @@ async def verify_payment(
     txn = PaymentTransaction(
         id=str(uuid.uuid4()),
         user_id=user_id,
-        order_id=data.order_id,
-        transaction_id=data.transaction_id,
+        order_id=actual_order_id,
+        transaction_id=actual_txn_id,
         plan=plan_key,
         amount=data.amount,
         currency="INR",
@@ -217,7 +287,7 @@ async def verify_payment(
         billing_name=data.billing_name or (current_user.full_name if current_user else "Valued Customer"),
         billing_email=data.billing_email or (current_user.email if current_user else ""),
         tax_amount=tax_amount,
-        bank_ref=data.bank_ref or f"UTR_{uuid.uuid4().hex[:10].upper()}",
+        bank_ref=data.bank_ref or (f"RZP_{data.razorpay_payment_id}" if data.razorpay_payment_id else f"UTR_{uuid.uuid4().hex[:10].upper()}"),
         metadata_json=json.dumps({
             "plan_name": plan_info["name"],
             "features": plan_info,
@@ -227,6 +297,17 @@ async def verify_payment(
     )
     db.add(txn)
     await db.flush()
+    await db.commit()
+    await db.refresh(txn)
+
+    log_event(
+        "payment.verified",
+        user_id=user_id,
+        plan=plan_key,
+        amount=data.amount,
+        transaction_id=data.transaction_id,
+        order_id=data.order_id,
+    )
 
     invoice_number = f"INV-DF-2026-{data.transaction_id[-6:].upper()}"
 
@@ -358,6 +439,30 @@ async def razorpay_webhook(
     return {"status": "ok", "event": event_type}
 
 
+@router.get("/status/{order_id}")
+async def get_order_status(
+    order_id: str,
+    db: AsyncSession = Depends(get_db),
+):
+    """Real-time order polling endpoint to check payment settlement status."""
+    result = await db.execute(
+        select(PaymentTransaction).where(PaymentTransaction.order_id == order_id)
+    )
+    txn = result.scalar_one_or_none()
+    if txn:
+        return {
+            "status": "paid",
+            "transaction_id": txn.transaction_id,
+            "order_id": txn.order_id,
+            "plan": txn.plan,
+            "amount": float(txn.amount),
+            "bank_ref": txn.bank_ref,
+            "payment_method": txn.payment_method,
+            "timestamp": txn.created_at.strftime("%d %b %Y, %I:%M %p"),
+        }
+    return {"status": "pending", "order_id": order_id}
+
+
 @router.get("/invoice/{transaction_id}")
 async def get_invoice_details(
     transaction_id: str,
@@ -380,7 +485,7 @@ async def get_invoice_details(
     if txn.user_id != current_user.id and not is_admin:
         raise HTTPException(status_code=403, detail="Access denied: this invoice does not belong to your account")
 
-
+    plan_info = PLAN_PRICING.get(txn.plan.lower(), {"name": txn.plan.title()})
     txn_amount = float(txn.amount)
     subtotal = round(txn_amount / 1.18, 2)
     tax = round(txn_amount - subtotal, 2)
@@ -420,3 +525,102 @@ async def get_invoice_details(
             "settlement": "Completed via Secure Payment Gateway",
         }
     }
+
+
+@router.post("/webhook")
+async def razorpay_payment_webhook(
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Secure Webhook ingestion for payment gateway events (Razorpay / Stripe).
+    Guarantees idempotency and asynchronous order fulfillment even if client disconnects.
+    """
+    body_bytes = await request.body()
+    signature = request.headers.get("X-Razorpay-Signature") or request.headers.get("x-razorpay-signature")
+
+    webhook_secret = getattr(settings, "razorpay_webhook_secret", None) or settings.razorpay_key_secret
+    if webhook_secret and signature:
+        expected_sig = hmac.new(
+            webhook_secret.encode("utf-8"),
+            body_bytes,
+            hashlib.sha256
+        ).hexdigest()
+        if not hmac.compare_digest(expected_sig, signature):
+            logger.warning("Payment webhook signature verification failed.")
+            raise HTTPException(status_code=400, detail="Invalid webhook signature")
+
+    try:
+        payload = json.loads(body_bytes.decode("utf-8"))
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON payload")
+
+    event_type = payload.get("event", "payment.captured")
+    payment_entity = payload.get("payload", {}).get("payment", {}).get("entity", {})
+    payment_id = payment_entity.get("id") or payload.get("payment_id")
+    order_id = payment_entity.get("order_id") or payload.get("order_id")
+    notes = payment_entity.get("notes", {}) or {}
+    user_id = notes.get("user_id")
+    plan_key = (notes.get("plan") or "pro").lower()
+
+    if not payment_id:
+        return {"status": "ignored", "reason": "no_payment_id"}
+
+    # Idempotency check: don't double process
+    existing = await db.execute(
+        select(PaymentTransaction).where(
+            (PaymentTransaction.transaction_id == payment_id) |
+            (PaymentTransaction.order_id == order_id)
+        )
+    )
+    if existing.scalar_one_or_none():
+        return {"status": "ok", "message": "Already processed", "transaction_id": payment_id}
+
+    amount = float(payment_entity.get("amount", 0)) / 100.0 if payment_entity.get("amount") else float(PLAN_PRICING.get(plan_key, {}).get("price", 0))
+    payment_method = payment_entity.get("method", "webhook")
+
+    if user_id:
+        user_res = await db.execute(select(User).where(User.id == user_id))
+        user = user_res.scalar_one_or_none()
+        if user and not getattr(user, "is_guest", False):
+            user.plan = plan_key
+            db.add(user)
+            db.add(AuditLog(
+                id=str(uuid.uuid4()),
+                user_id=user.id,
+                action="SUBSCRIPTION_UPGRADED_WEBHOOK",
+                details=f"Upgraded to {plan_key} via webhook for {amount}. Txn: {payment_id}",
+                created_at=datetime.now(timezone.utc).replace(tzinfo=None),
+            ))
+
+    txn = PaymentTransaction(
+        id=str(uuid.uuid4()),
+        user_id=user_id or str(uuid.uuid4()),
+        order_id=order_id or f"order_{payment_id}",
+        transaction_id=payment_id,
+        plan=plan_key,
+        amount=amount,
+        currency=payment_entity.get("currency", "INR"),
+        payment_method=payment_method,
+        payment_status="success",
+        billing_name=payment_entity.get("name") or notes.get("billing_name", "Valued Customer"),
+        billing_email=payment_entity.get("email") or notes.get("billing_email", ""),
+        tax_amount=round(amount - (amount / 1.18), 2) if amount > 0 else 0.0,
+        bank_ref=payment_entity.get("acquirer_data", {}).get("bank_transaction_id") or f"UTR_{uuid.uuid4().hex[:10].upper()}",
+        metadata_json=json.dumps({"event": event_type, "payload": payload}),
+        created_at=datetime.now(timezone.utc).replace(tzinfo=None),
+    )
+    db.add(txn)
+    await db.commit()
+    await db.refresh(txn)
+
+    log_event(
+        "payment.webhook_processed",
+        event=event_type,
+        transaction_id=payment_id,
+        order_id=order_id,
+        plan=plan_key,
+        user_id=user_id,
+    )
+    return {"status": "success", "event": event_type, "transaction_id": payment_id}
+

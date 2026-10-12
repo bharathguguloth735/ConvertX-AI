@@ -5,7 +5,6 @@ Provides repository classes for:
 - AI Chat History (Conversations, messages, and citations)
 - Document RAG Chunks (Embeddings, page references, and text segments)
 - Invoice Extractions (Flexible vendor schemas, line items, and validations)
-- OCR Results (Page-level text, confidence, and layout metrics)
 """
 import uuid
 import logging
@@ -210,54 +209,6 @@ class InvoiceRepository:
             return None
 
 
-class OCRRepository:
-    """Manages high-fidelity OCR documents with page-level metrics."""
-
-    @staticmethod
-    async def save_ocr_result(
-        file_id: str,
-        user_id: str,
-        text: str,
-        confidence: int,
-        language: str,
-        pages: Optional[List[Dict[str, Any]]] = None,
-        sql_ocr_id: Optional[str] = None,
-    ) -> Optional[Dict[str, Any]]:
-        db = get_mongo_db()
-        if db is None:
-            return None
-        try:
-            now = datetime.now(timezone.utc).isoformat()
-            doc = {
-                "id": str(uuid.uuid4()),
-                "sql_ocr_id": sql_ocr_id,
-                "file_id": file_id,
-                "user_id": user_id,
-                "text": text,
-                "confidence": confidence,
-                "language": language,
-                "pages": pages or [],
-                "page_count": len(pages) if pages else 1,
-                "word_count": len(text.split()) if text else 0,
-                "created_at": now,
-            }
-            await db["ocr_results"].insert_one(doc)
-            doc.pop("_id", None)
-            return doc
-        except Exception as e:
-            logger.warning(f"MongoDB error in save_ocr_result: {e}")
-            return None
-
-    @staticmethod
-    async def get_ocr_result(file_id: str) -> Optional[Dict[str, Any]]:
-        db = get_mongo_db()
-        if db is None:
-            return None
-        try:
-            return await db["ocr_results"].find_one({"file_id": file_id}, {"_id": 0})
-        except Exception as e:
-            logger.warning(f"MongoDB error in get_ocr_result: {e}")
-            return None
 
 
 class StudentVerificationRepository:

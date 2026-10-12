@@ -61,6 +61,11 @@ async def _upload_temp_file(file: UploadFile, user_id: str, db: AsyncSession, cu
     if not file_bytes:
         raise HTTPException(400, "Empty file")
 
+    # Enforce tier-specific file size and storage quota according to Plan Comparison
+    from app.security.plan_limits import check_max_file_size, check_storage_quota
+    check_max_file_size(current_user, len(file_bytes))
+    check_storage_quota(current_user, incoming_bytes=len(file_bytes))
+
     # ── Magic-byte security check ───────────────────────────────────────────────
     safe_name = sanitize_filename(file.filename or "upload.pdf")
     ext = safe_name.rsplit(".", 1)[-1].lower() if "." in safe_name else ""
@@ -114,3 +119,23 @@ def _parse_page_ranges(pages_str: str) -> List[int]:
             except ValueError:
                 pass
     return sorted(list(pages))
+
+
+def clean_file_stem(filename: str) -> str:
+    """Normalize and clean output filename stem from repeated extension suffixes."""
+    from pathlib import Path
+    name = Path(filename).name
+    stem = name.rsplit(".", 1)[0] if "." in name else name
+    if "_" in stem:
+        parts = stem.split("_")
+        cleaned_parts = []
+        for p in parts:
+            p_clean = p.replace(".pdf", "").replace(".png", "").replace(".jpg", "").replace(".jpeg", "").replace(".webp", "")
+            if not cleaned_parts or p_clean != cleaned_parts[-1]:
+                cleaned_parts.append(p_clean)
+        stem = "_".join(cleaned_parts)
+    for suffix in ["_with_pages", "_numbered", "_converted", "_organized"]:
+        if stem.endswith(suffix):
+            stem = stem[:-len(suffix)]
+    return stem or "document"
+

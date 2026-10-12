@@ -33,7 +33,7 @@ export const AboutPage: React.FC = () => {
             Every day, millions of professionals and developers struggle with fragmented document utilities — converters that bombard users with ads, desktop software that takes hours to install, and disconnected AI tools.
           </p>
           <p className="text-slate-600 text-sm sm:text-base leading-relaxed">
-            DocuFlow AI brings PDF manipulation, audio/video encoding, OCR extraction, and generative AI under one unified, lightning-fast workspace. We treat documents not just as static files, but as rich data waiting to be queried, summarized, translated, and automated.
+            DocuFlow AI brings PDF manipulation, audio/video encoding, document intelligence, and generative AI under one unified, lightning-fast workspace. We treat documents not just as static files, but as rich data waiting to be queried, summarized, translated, and automated.
           </p>
         </div>
 
@@ -83,7 +83,7 @@ export const AboutPage: React.FC = () => {
         <div className="bg-white rounded-2xl p-8 border border-slate-200 shadow-xs text-center">
           <h3 className="text-xl font-bold text-slate-900 mb-2">Built with Modern Architecture</h3>
           <p className="text-slate-600 text-sm max-w-xl mx-auto mb-6">
-            FastAPI async backend, React 18 frontend, Whisper AI audio engine, Tesseract OCR, PyMuPDF, and Gemini-grade RAG models.
+            FastAPI async backend, React 18 frontend, Whisper AI audio engine, PyMuPDF, and Gemini-grade RAG models.
           </p>
           <div className="flex flex-wrap justify-center gap-3">
             {['FastAPI', 'React 18', 'TypeScript', 'Whisper AI', 'PyMuPDF', 'FFmpeg', 'TailwindCSS', 'PostgreSQL'].map((t) => (

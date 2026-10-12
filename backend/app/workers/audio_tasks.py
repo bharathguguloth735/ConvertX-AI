@@ -1,4 +1,4 @@
-"""DocuFlow AI — Stub task files for audio, image, video, OCR, AI, batch workers."""
+"""DocuFlow AI — Task files for audio, image, video, AI, and batch workers."""
 from app.workers.celery_app import celery_app
 
 @celery_app.task(bind=True, name="audio.process")

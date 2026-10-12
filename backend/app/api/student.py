@@ -1,6 +1,6 @@
 """
 DocuFlow AI — Student Program & ID Verification Router
-Handles student verification upload, OCR scanning status, and student discount eligibility.
+Handles student verification upload, scanning status, and student discount eligibility.
 """
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, status
@@ -34,8 +34,8 @@ async def upload_student_id(
     db: AsyncSession = Depends(get_db),
 ):
     """
-    Upload a student ID card, run real-time OCR extraction & validation,
-    and assess eligibility for the ₹9 Student Plan.
+    Upload a student ID card, run real-time extraction & validation,
+    and assess eligibility for the ₹99 Student Plan.
     """
     if not file.filename:
         raise HTTPException(status_code=400, detail="No file provided")
@@ -85,8 +85,8 @@ async def get_student_status(
             "status": "not_submitted",
             "is_eligible_for_9_rupees": False,
             "current_plan": current_user.plan,
-            "student_price": 99.0,
-            "discounted_price": 9.0,
+            "student_price": 499.0,
+            "discounted_price": 99.0,
         }
 
     is_approved = verification.status == StudentVerificationStatus.APPROVED.value
@@ -95,7 +95,7 @@ async def get_student_status(
         "status": verification.status,
         "is_eligible_for_9_rupees": is_approved,
         "current_plan": current_user.plan,
-        "student_price": 9.0 if is_approved else 99.0,
+        "student_price": 99.0 if is_approved else 499.0,
         "verification_details": {
             "id": verification.id,
             "student_name": verification.student_name,

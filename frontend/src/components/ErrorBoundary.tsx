@@ -4,6 +4,8 @@ import { AlertTriangle, RefreshCw, Home, ArrowLeft } from 'lucide-react';
 interface ErrorBoundaryProps {
   children: ReactNode;
   fallback?: ReactNode;
+  sectionName?: string;
+  compact?: boolean;
 }
 
 interface ErrorBoundaryState {
@@ -27,7 +29,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   }
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo) {
-    console.error('ConvertX AI ErrorBoundary caught an error:', error, errorInfo);
+    console.error(`ConvertX AI ErrorBoundary [${this.props.sectionName || 'Global'}] caught error:`, error, errorInfo);
     this.setState({ errorInfo });
   }
 
@@ -45,6 +47,28 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
         return this.props.fallback;
       }
 
+      if (this.props.compact) {
+        return (
+          <div className="p-6 rounded-2xl bg-amber-50/80 border border-amber-200/80 my-4 text-center space-y-3">
+            <div className="w-10 h-10 mx-auto rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center">
+              <AlertTriangle className="w-5 h-5" />
+            </div>
+            <h3 className="font-bold text-sm text-slate-900">
+              {this.props.sectionName ? `${this.props.sectionName} Encountered an Issue` : 'Component Error'}
+            </h3>
+            <p className="text-xs text-slate-600 max-w-sm mx-auto">
+              This module had a problem rendering. Other sections of the app remain operational.
+            </p>
+            <button
+              onClick={this.handleReset}
+              className="px-3.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition"
+            >
+              Retry Section
+            </button>
+          </div>
+        );
+      }
+
       return (
         <div className="min-h-[85vh] pt-28 sm:pt-32 pb-20 flex flex-col items-center justify-center relative z-10 px-4 sm:px-6">
           <div className="max-w-xl w-full bg-white border border-slate-200/90 rounded-3xl p-8 sm:p-10 shadow-2xl text-center space-y-6">
@@ -56,13 +80,13 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
 
             <div>
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider text-amber-700 bg-amber-100/60 border border-amber-200 mb-3">
-                <span>Rendering Safe Recovery</span>
+                <span>{this.props.sectionName ? `${this.props.sectionName} Safe Recovery` : 'Rendering Safe Recovery'}</span>
               </div>
               <h2 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight mb-2">
                 Something went wrong
               </h2>
               <p className="text-sm text-slate-600 max-w-md mx-auto font-medium leading-relaxed">
-                An unexpected hiccup occurred while rendering this tool. You can reload the page, reset the view, or head back to all tools.
+                An unexpected hiccup occurred while rendering {this.props.sectionName ? `the ${this.props.sectionName}` : 'this page'}. You can reload the page, reset the view, or head back to all tools.
               </p>
             </div>
 

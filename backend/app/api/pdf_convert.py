@@ -45,6 +45,10 @@ async def convert_pdf(
     if operation not in valid_ops:
         raise HTTPException(400, f"Invalid operation. Must be one of: {valid_ops}")
 
+    # Enforce monthly conversion limits (10 Free, 100 Student, 1,000 Pro, Unlimited Business/Enterprise)
+    from app.security.plan_limits import check_conversion_quota, increment_conversions_used
+    check_conversion_quota(current_user)
+
     db_file, file_bytes = await _upload_temp_file(file, current_user.id, db, current_user)
 
     # Small files: process directly
@@ -144,6 +148,7 @@ async def convert_pdf(
             )
             db.add(out_file)
             await db.flush()
+            await increment_conversions_used(db, current_user.id)
 
             proc_time = round(time.time() - start_time, 2)
             if proc_time < 0.2:

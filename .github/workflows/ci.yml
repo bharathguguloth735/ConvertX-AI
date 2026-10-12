@@ -62,6 +62,14 @@ jobs:
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4.2.2
+        with:
+          fetch-depth: 0
+
+      - name: Secret Scanning (Gitleaks)
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        continue-on-error: true
 
       - name: Set up Python 3.11
         uses: actions/setup-python@v5
@@ -92,14 +100,13 @@ jobs:
         run: |
           pip-audit --requirement backend/requirements.txt \
             --ignore-vuln PYSEC-2022-42974 \
-            --format columns \
-            || echo "::warning::pip-audit found known advisories — review before production deploy"
-        continue-on-error: true
+            --format columns
 
       - name: Run Backend Pytest Suite (PostgreSQL)
         working-directory: backend
         run: |
           python -m pytest -v --tb=short -p no:warnings \
+            --cov=app --cov-report=term-missing --cov-fail-under=80 \
             --ignore=tests/test_hybrid_mongodb.py
 
       - name: Alembic — Apply All Migrations to Fresh PostgreSQL DB
@@ -148,8 +155,8 @@ jobs:
         run: npx tsc --noEmit
         working-directory: frontend
 
-      - name: Run Vitest Unit Tests
-        run: npm test -- --run
+      - name: Run Vitest Unit Tests with Coverage
+        run: npm run test:coverage
         working-directory: frontend
 
       - name: Validate Production Build & Code Splitting
@@ -163,6 +170,18 @@ jobs:
           find frontend/dist/assets -name "*.js" | sort -V | while read f; do
             printf "%-60s %s\n" "$(basename $f)" "$(du -sh $f | cut -f1)"
           done >> $GITHUB_STEP_SUMMARY
+
+      - name: Performance Budget & Bundle Size Check
+        run: |
+          MAX_CHUNK_BYTES=600000
+          for f in frontend/dist/assets/*.js; do
+            size=$(wc -c < "$f")
+            if [ "$size" -gt "$MAX_CHUNK_BYTES" ]; then
+              echo "❌ Chunk $(basename $f) ($size bytes) exceeds budget ($MAX_CHUNK_BYTES bytes)"
+              exit 1
+            fi
+          done
+          echo "✅ All JavaScript chunks satisfy bundle budget constraints (<600 KB uncompressed)" >> $GITHUB_STEP_SUMMARY
 
   # ──────────────────────────────────────────────────────────────────────────
   # 3. Docker — Build smoke test (ensures Dockerfiles are valid)

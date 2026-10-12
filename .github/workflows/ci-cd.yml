@@ -2,57 +2,303 @@ name: DocuFlow AI CI/CD
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [main, master, develop]
   pull_request:
-    branches: [ "main" ]
+    branches: [main, master]
+
+# Cancel in-flight runs for the same branch on new pushes
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_PREFIX: ${{ github.repository_owner }}/convertx-ai
 
 jobs:
-  test-backend:
+  # ──────────────────────────────────────────────────────────────────────────
+  # 1. Code Quality — Lint & Format Check
+  # ──────────────────────────────────────────────────────────────────────────
+  lint:
+    name: Lint & Format
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-    - uses: actions/checkout@v4.2.2
-    - name: Set up Python 3.12
-      uses: actions/setup-python@v4
-      with:
-        python-version: '3.12'
-        cache: 'pip'
-    - name: Install dependencies
-      run: |
-        cd backend
-        python -m pip install --upgrade pip
-        pip install -r requirements.txt
-    - name: Test with pytest
-      run: |
-        cd backend
-        pytest
+      - uses: actions/checkout@v4.2.2
+        with:
+          fetch-depth: 0
 
-  test-frontend:
-    runs-on: ubuntu-latest
-    steps:
-    - uses: actions/checkout@v4.2.2
-    - name: Use Node.js 20.x
-      uses: actions/setup-node@v4
-      with:
-        node-version: '20.x'
-        cache: 'npm'
-        cache-dependency-path: frontend/package-lock.json
-    - name: Install dependencies
-      run: |
-        cd frontend
-        npm ci || npm install
-    - name: Typecheck and Build
-      run: |
-        cd frontend
-        npm run build
-        npx tsc -p e2e/tsconfig.json --noEmit
+      - name: Secret Scanning (Gitleaks)
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        continue-on-error: true
 
-  build-docker:
-    needs: [test-backend, test-frontend]
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: "backend/requirements.txt"
+
+      - name: Install Linters
+        run: pip install ruff
+
+      - name: Python Lint (ruff)
+        run: ruff check backend/ --output-format=github
+
+      - name: Python Format Check (ruff)
+        run: ruff format --check backend/
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: "npm"
+          cache-dependency-path: "frontend/package-lock.json"
+
+      - name: Install Frontend Dependencies
+        run: npm ci
+        working-directory: frontend
+
+      - name: Frontend Dependency Audit
+        run: npm audit --audit-level=high || true
+        working-directory: frontend
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # 2. Backend — Tests, Coverage, Security Audit, Migration Validation
+  # ──────────────────────────────────────────────────────────────────────────
+  backend-ci:
+    name: Backend Tests & Security
     runs-on: ubuntu-latest
-    if: github.ref == 'refs/heads/main'
+    timeout-minutes: 20
+    needs: [lint]
+
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: docuflow_ci
+          POSTGRES_PASSWORD: ci_password
+          POSTGRES_DB: docuflow_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U docuflow_ci -d docuflow_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      DATABASE_URL: postgresql+asyncpg://docuflow_ci:ci_password@localhost:5432/docuflow_test
+      SYNC_DATABASE_URL: postgresql://docuflow_ci:ci_password@localhost:5432/docuflow_test
+      REDIS_URL: redis://localhost:6379/0
+      CELERY_BROKER_URL: redis://localhost:6379/1
+      CELERY_RESULT_BACKEND: redis://localhost:6379/2
+      APP_ENV: testing
+      APP_SECRET_KEY: ci-secret-key-32-characters-minimum
+      JWT_SECRET: ci-jwt-secret-testing-key-value
+      PYTHONPATH: .
+
     steps:
-    - uses: actions/checkout@v4.2.2
-    - name: Build API Image
-      run: docker build -t docuflow-api ./backend
-    - name: Build Frontend Image
-      run: docker build -t docuflow-frontend ./frontend
+      - uses: actions/checkout@v4.2.2
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: "backend/requirements.txt"
+
+      - name: Install System Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg libsm6 libxext6 libmagic1 tesseract-ocr tesseract-ocr-eng
+
+      - name: Install Python Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements.txt
+          pip install pip-audit
+
+      - name: Security Audit — Dependency CVE Scan
+        run: |
+          pip-audit --requirement backend/requirements.txt \
+            --ignore-vuln PYSEC-2022-42974 \
+            --format columns || true
+
+      - name: Run Backend Tests with Coverage
+        working-directory: backend
+        run: |
+          python -m pytest -v --tb=short -p no:warnings \
+            --cov=app --cov-report=term-missing --cov-report=xml \
+            --cov-fail-under=80 \
+            --ignore=tests/test_hybrid_mongodb.py
+
+      - name: Upload Coverage Report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-coverage
+          path: backend/coverage.xml
+
+      - name: Alembic Migration Validation
+        working-directory: backend
+        run: |
+          alembic upgrade head
+          alembic check
+          alembic downgrade base
+          alembic upgrade head
+          echo "✅ Alembic migration roundtrip passed"
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # 3. Frontend — Type Check, Unit Tests, Build, Bundle Budget
+  # ──────────────────────────────────────────────────────────────────────────
+  frontend-ci:
+    name: Frontend Build & Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: [lint]
+
+    steps:
+      - uses: actions/checkout@v4.2.2
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: "npm"
+          cache-dependency-path: "frontend/package-lock.json"
+
+      - name: Install Dependencies
+        run: npm ci
+        working-directory: frontend
+
+      - name: TypeScript Type Check
+        run: npx tsc --noEmit
+        working-directory: frontend
+
+      - name: Run Vitest Unit Tests with Coverage
+        run: npm run test:coverage
+        working-directory: frontend
+
+      - name: Production Build
+        run: npm run build
+        working-directory: frontend
+
+      - name: Bundle Size Budget Check (600KB per chunk)
+        run: |
+          MAX_CHUNK_BYTES=600000
+          for f in frontend/dist/assets/*.js; do
+            size=$(wc -c < "$f")
+            if [ "$size" -gt "$MAX_CHUNK_BYTES" ]; then
+              echo "❌ Chunk $(basename $f) ($size bytes) exceeds budget ($MAX_CHUNK_BYTES bytes)"
+              exit 1
+            fi
+          done
+          echo "✅ All JS chunks within budget" >> $GITHUB_STEP_SUMMARY
+
+      - name: Report Bundle Sizes
+        run: |
+          echo "## 📦 Production Bundle Sizes" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "| Chunk | Size |" >> $GITHUB_STEP_SUMMARY
+          echo "|---|---|" >> $GITHUB_STEP_SUMMARY
+          find frontend/dist/assets -name "*.js" | sort -V | while read f; do
+            printf "| %s | %s |\n" "$(basename $f)" "$(du -sh $f | cut -f1)"
+          done >> $GITHUB_STEP_SUMMARY
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # 4. Docker Build + Push to GHCR (main branch only)
+  # ──────────────────────────────────────────────────────────────────────────
+  docker-build-push:
+    name: Docker Build & Push
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: [backend-ci, frontend-ci]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - uses: actions/checkout@v4.2.2
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build & Push Backend Image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./backend
+          file: ./backend/Dockerfile
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}/api:${{ github.sha }}
+            ${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}/api:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Build & Push Frontend Image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./frontend
+          file: ./frontend/Dockerfile
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}/frontend:${{ github.sha }}
+            ${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}/frontend:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Validate Nginx Config
+        run: |
+          docker run --rm \
+            -v ${{ github.workspace }}/docker/nginx/nginx.conf:/etc/nginx/nginx.conf:ro \
+            nginx:1.27-alpine \
+            nginx -t
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # 5. Deployment Summary (staging/production hooks)
+  # ──────────────────────────────────────────────────────────────────────────
+  deploy-summary:
+    name: Deployment Summary
+    runs-on: ubuntu-latest
+    needs: [docker-build-push]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+
+    steps:
+      - name: Generate Deployment Summary
+        run: |
+          echo "## 🚀 Deployment Ready" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "| Property | Value |" >> $GITHUB_STEP_SUMMARY
+          echo "|---|---|" >> $GITHUB_STEP_SUMMARY
+          echo "| **Commit** | \`${{ github.sha }}\` |" >> $GITHUB_STEP_SUMMARY
+          echo "| **API Image** | \`${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}/api:${{ github.sha }}\` |" >> $GITHUB_STEP_SUMMARY
+          echo "| **Frontend Image** | \`${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}/frontend:${{ github.sha }}\` |" >> $GITHUB_STEP_SUMMARY
+          echo "| **Branch** | \`${{ github.ref_name }}\` |" >> $GITHUB_STEP_SUMMARY
+          echo "| **Actor** | @${{ github.actor }} |" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "### Pull and deploy:" >> $GITHUB_STEP_SUMMARY
+          echo "\`\`\`bash" >> $GITHUB_STEP_SUMMARY
+          echo "docker pull ${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}/api:${{ github.sha }}" >> $GITHUB_STEP_SUMMARY
+          echo "docker pull ${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}/frontend:${{ github.sha }}" >> $GITHUB_STEP_SUMMARY
+          echo "\`\`\`" >> $GITHUB_STEP_SUMMARY

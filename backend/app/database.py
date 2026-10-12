@@ -2,17 +2,30 @@
 DocuFlow AI — Database Configuration
 SQLAlchemy async engine + session factory.
 """
+from typing import Any, AsyncGenerator
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine, async_sessionmaker
 from sqlalchemy.orm import DeclarativeBase
 from sqlalchemy import event
 from app.config import settings
 
 
+import logging
+logger = logging.getLogger("docuflow.database")
+
 # Engine kwargs
-engine_kwargs = {"echo": False}
+engine_kwargs: dict[str, Any] = {"echo": False}
 if "sqlite" not in settings.database_url:
-    engine_kwargs.update({"pool_pre_ping": True, "pool_size": 10, "max_overflow": 20})
+    engine_kwargs.update({
+        "pool_pre_ping": True,
+        "pool_size": getattr(settings, "db_pool_size", 10),
+        "max_overflow": getattr(settings, "db_max_overflow", 20),
+    })
 else:
+    if getattr(settings, "app_env", "development") == "production":
+        logger.warning(
+            "⚠️ [SCALE WARNING] Running SQLite in production environment is not recommended for high concurrency. "
+            "Set DATABASE_URL to PostgreSQL (postgresql+asyncpg://...) to unlock pool sizing and prevent database locks."
+        )
     engine_kwargs.update({
         "connect_args": {
             "timeout": 60.0,
@@ -47,7 +60,7 @@ class Base(DeclarativeBase):
     pass
 
 
-async def get_db() -> AsyncSession:
+async def get_db() -> AsyncGenerator[AsyncSession, None]:
     """FastAPI dependency: yields an async database session."""
     async with AsyncSessionLocal() as session:
         try:

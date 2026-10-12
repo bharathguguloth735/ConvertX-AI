@@ -17,6 +17,7 @@ import { ToolDropZone } from './common/ToolDropZone';
 import { ToolPreviewStage } from './common/ToolPreviewStage';
 import { ToolExecutionControls } from './common/ToolExecutionControls';
 import { ToolResultCard } from './common/ToolResultCard';
+import { getNextPlan } from '@/utils/tools';
 
 export interface FileToolPageProps {
   title: string;
@@ -153,12 +154,29 @@ const FileToolPage: React.FC<FileToolPageProps> = ({
 
   const activeFileType = previewType && previewType !== 'none' ? previewType : getFileType(file);
 
+  const { user } = useAuthStore();
+  const planKey = (user?.plan || 'free').toLowerCase();
+  const planLimitsMap: Record<string, number> = {
+    free: 10,
+    student: 50,
+    pro: 200,
+    business: 500,
+    enterprise: 1024,
+  };
+  const effectiveMaxMB = user?.role === 'admin' ? 1024 : (planLimitsMap[planKey] || 10);
+
   const onDrop = useCallback((accepted: File[]) => {
     const f = accepted[0];
     if (!f) return;
 
-    if (f.size > maxSizeMB * 1024 * 1024) {
-      toast.error(`File too large. Maximum size is ${maxSizeMB}MB`);
+    if (f.size > effectiveMaxMB * 1024 * 1024) {
+      const sizeMb = (f.size / (1024 * 1024)).toFixed(1);
+      if (planKey === 'enterprise') {
+        toast.error(`File size (${sizeMb} MB) exceeds maximum 1 GB limit for Enterprise plan (highest tier).`);
+      } else {
+        const next = getNextPlan(planKey);
+        toast.error(`File too large (${sizeMb} MB). Your ${planKey.toUpperCase()} plan limit is ${effectiveMaxMB} MB. Upgrade to ${next?.name || 'a higher tier'} (${next?.limits.max_file_size_mb || ''} MB) to process larger files.`);
+      }
       return;
     }
 
@@ -472,7 +490,7 @@ const FileToolPage: React.FC<FileToolPageProps> = ({
               ) : (
                 <Sparkles className="w-3.5 h-3.5 text-brand-600" />
               )}
-              <span>{modelTier.isAdmin ? `Advanced • ${modelTier.ocrDpi} DPI` : 'ConvertX Engine • Smart'}</span>
+              <span>{modelTier.isAdmin ? `Advanced • ${modelTier.renderDpi} DPI` : 'ConvertX Engine • Smart'}</span>
             </div>
           </div>
         </div>
@@ -508,11 +526,10 @@ const FileToolPage: React.FC<FileToolPageProps> = ({
             description={description}
             icon={icon}
             acceptedFormats={acceptedFormats}
-            maxSizeMB={maxSizeMB}
+            maxSizeMB={effectiveMaxMB}
             getRootProps={getRootProps}
             getInputProps={getInputProps}
             isDragActive={isDragActive}
-            extraFieldsNode={extraFields ? renderExtraFields() : undefined}
           />
         ) : (
           /* ── 3B. HORIZONTAL 2-COLUMN STUDIO WORKBENCH (FILE LOADED) ── */
@@ -642,7 +659,7 @@ export {
   PDFCompressTool, PDFConvertTool, PDFProtectTool, PDFUnlockTool,
   PDFExtractPagesTool, PDFRemovePagesTool, PDFAddPagesTool, PDFAddPageNumbersTool,
   PDFSplitTool, PDFRotateTool, PDFWatermarkTool, PDFRepairTool,
-  PDFCropTool, OCRTool
+  PDFCropTool
 } from './pdf/PdfTools';
 
 export { MP3CutterTool, AudioConverterTool, AudioCompressTool } from './audio/AudioTools';

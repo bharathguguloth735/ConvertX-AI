@@ -1,6 +1,6 @@
 """
 DocuFlow AI — Invoice AI API
-Extracts structured invoice data using OCR + AI.
+Extracts structured invoice data using Neural Vision + AI.
 """
 import uuid
 from typing import Optional
@@ -13,7 +13,6 @@ import io
 from app.database import get_db
 from app.models import User, File as FileModel, InvoiceResult, FileStatus, ToolCategory
 from app.security.dependencies import get_current_user, get_current_user_or_guest
-from app.services.ocr.ocr_service import OCRService
 from app.services.pdf.pdf_service import PDFService
 from app.services.ai.ai_provider import ai_provider
 from app.services.storage.storage_service import storage, generate_storage_path
@@ -89,6 +88,10 @@ async def analyze_invoice(
     db: AsyncSession = Depends(get_db),
 ):
     """Upload an invoice image/PDF and extract structured data using AI."""
+    # Enforce AI requests per month: Free plan has 20, Student 50, Pro 500, Business/Enterprise Unlimited
+    from app.security.plan_limits import check_ai_quota
+    check_ai_quota(current_user)
+
     file_bytes = await file.read()
     if not file_bytes:
         raise HTTPException(400, "Empty file")
@@ -116,13 +119,15 @@ async def analyze_invoice(
     db.add(db_file)
     await db.flush()
 
-    # Extract text
+    # Extract text directly using PyMuPDF for PDFs or clean utf-8 decoding
     if "pdf" in detected_mime:
-        ocr_result = OCRService.ocr_pdf(file_bytes)
-        text = ocr_result["text"]
-    elif "image" in detected_mime:
-        ocr_result = OCRService.extract_text_from_image(file_bytes)
-        text = ocr_result["text"]
+        try:
+            import fitz
+            doc = fitz.open(stream=file_bytes, filetype="pdf")
+            text = "\n".join([page.get_text() for page in doc])
+            doc.close()
+        except Exception:
+            text = file_bytes.decode("utf-8", errors="replace")
     else:
         text = file_bytes.decode("utf-8", errors="replace")
 
@@ -337,8 +342,8 @@ def _validate_invoice(data: dict) -> dict:
 
     total = _safe_float(data.get("total_amount"))
     subtotal = _safe_float(data.get("subtotal"))
-    tax = _safe_float(data.get("tax_amount", 0))
-    if subtotal and total and abs((subtotal + tax) - total) > 0.01:
+    tax_val = _safe_float(data.get("tax_amount", 0)) or 0.0
+    if subtotal is not None and total is not None and abs((subtotal + tax_val) - total) > 0.01:
         flags.append({
             "type": "calculation_mismatch",
             "message": "Potential issue detected: Subtotal + Tax does not equal Total",

@@ -25,6 +25,7 @@ import { useAuthStore } from '@/store/authStore';
 import toast from 'react-hot-toast';
 import { Link } from 'react-router-dom';
 import { BackToToolsButton } from '@/components/BackToToolsButton';
+import { ToolDropZone } from '@/tools/common/ToolDropZone';
 
 // ─── Invoice AI ───────────────────────────────────────────────────────────────
 
@@ -220,77 +221,24 @@ export const InvoiceAIPage: React.FC = () => {
 
         {/* ── STATE 1: INITIAL CLEAN CENTERED DROPZONE (No side cards / options beside it) ── */}
         {!selectedFile && !result ? (
-          <div className="max-w-2xl mx-auto space-y-4 pt-4">
-            <div
-              {...getRootProps()}
-              className={`group relative rounded-3xl border-2 border-dashed p-8 sm:p-12 md:p-14 text-center cursor-pointer transition-all duration-300 min-h-[380px] sm:min-h-[440px] flex flex-col items-center justify-center overflow-hidden bg-white shadow-xl hover:shadow-2xl ${
-                isDragActive
-                  ? 'border-emerald-500 bg-emerald-50/40 shadow-emerald-500/20 scale-[1.01] ring-4 ring-emerald-500/10'
-                  : 'border-slate-300 hover:border-emerald-500 hover:bg-slate-50/50'
-              }`}
-              id="invoice-drop-zone"
-            >
-              <input {...getInputProps()} id="invoice-file-input" />
-
-              {/* Geometric pattern background */}
-              <div
-                className="absolute inset-0 opacity-30 pointer-events-none"
-                style={{
-                  backgroundImage: 'radial-gradient(circle at 1px 1px, #10b981 1.2px, transparent 0)',
-                  backgroundSize: '24px 24px',
-                }}
-              />
-
-              {/* Upload Icon Container */}
-              <div className="mb-6 flex justify-center relative z-10">
-                <div
-                  className={`w-20 h-20 sm:w-24 sm:h-24 rounded-3xl flex items-center justify-center transition-all duration-300 shadow-md ${
-                    isDragActive
-                      ? 'bg-emerald-600 text-white scale-110 shadow-lg shadow-emerald-500/30 ring-4 ring-emerald-500/20'
-                      : 'bg-gradient-to-b from-emerald-50 to-teal-50 text-emerald-600 border border-emerald-200 group-hover:scale-105 group-hover:border-emerald-400'
-                  }`}
-                >
-                  <Receipt className="w-10 h-10 sm:w-12 sm:h-12 transition-transform duration-300 group-hover:-translate-y-1" />
-                </div>
-              </div>
-
-              <h2 className="text-2xl sm:text-3xl font-black text-slate-900 mb-2 tracking-tight relative z-10">
-                {isDragActive ? 'Release to Scan Invoice!' : 'Upload Invoice or Receipt'}
-              </h2>
-              <p className="text-slate-500 text-xs sm:text-sm font-normal max-w-md mx-auto mb-6 leading-relaxed relative z-10">
-                Drop your PDF invoice or image receipt here, or click to browse files from your computer.
-              </p>
-
-              {/* Primary Browse Button */}
-              <div className="mb-6 relative z-10">
-                <button
-                  type="button"
-                  className="inline-flex items-center justify-center gap-2.5 py-3.5 px-8 text-sm sm:text-base font-bold rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white shadow-md shadow-emerald-500/25 hover:shadow-lg hover:shadow-emerald-500/35 transition-all duration-200 cursor-pointer pointer-events-none transform group-hover:scale-[1.02]"
-                >
-                  <Upload className="w-5 h-5" />
-                  <span>Browse Invoice File</span>
-                </button>
-              </div>
-
-              {/* Formats & Limit Footer */}
-              <div className="flex flex-wrap items-center justify-center gap-1.5 max-w-lg mx-auto relative z-10">
-                {['PDF', 'JPG', 'PNG', 'WEBP'].map((f) => (
-                  <span
-                    key={f}
-                    className="text-[11px] px-2.5 py-0.5 bg-slate-100 border border-slate-200 rounded-md font-mono text-slate-700 font-semibold uppercase shadow-2xs"
-                  >
-                    {f}
-                  </span>
-                ))}
-                <span className="text-xs text-slate-400 font-mono ml-2">Up to 25MB</span>
-              </div>
-
-              <div className="mt-5 text-xs text-slate-400 font-medium relative z-10 flex items-center gap-1.5">
-                <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                <span>Zero retention • 256-Bit SSL Encrypted AI Extraction</span>
-              </div>
-            </div>
-          </div>
+          <ToolDropZone
+            title="AI Invoice & Receipt Scanner"
+            description="Extract line items, vendor details, totals, taxes, and dates automatically using deep AI OCR."
+            icon={<Receipt className="w-6 h-6 text-emerald-600" />}
+            acceptedFormats={['PDF', 'JPG', 'PNG', 'WEBP']}
+            maxSizeMB={50}
+            limitText="Max 50MB • Line-Item Precision"
+            engineName="ConvertX AI Neural"
+            buttonText="Browse From Computer"
+            workflowSteps={[
+              { step: 1, title: 'Upload Document', desc: 'Drop PDF or photo receipt on left canvas' },
+              { step: 2, title: 'AI Extraction & Audit', desc: 'Instant deep scan of line items & tax rates' },
+              { step: 3, title: 'Export Data', desc: 'Export to Excel, CSV, or structured JSON' },
+            ]}
+            getRootProps={getRootProps}
+            getInputProps={getInputProps}
+            isDragActive={isDragActive}
+          />
         ) : (
           /* ── STATE 2: SPLIT WORKBENCH (Left: Document Viewer | Right: Extracted Output) ── */
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
@@ -411,7 +359,7 @@ export const InvoiceAIPage: React.FC = () => {
                         </span>
                       </div>
                       <span className="text-[10px] font-mono text-emerald-300 font-bold bg-emerald-500/20 px-2 py-0.5 rounded border border-emerald-500/30">
-                        Live OCR & Audit
+                        Live Vision & Audit
                       </span>
                     </div>
 
@@ -486,7 +434,7 @@ export const InvoiceAIPage: React.FC = () => {
                     <div className="flex items-center gap-3 p-3 rounded-2xl bg-emerald-50/80 border border-emerald-200 text-xs">
                       <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
                       <div className="min-w-0">
-                        <p className="font-bold text-emerald-950">1. Document Ingestion & High-Res OCR</p>
+                        <p className="font-bold text-emerald-950">1. Document Ingestion & Neural Vision</p>
                         <p className="text-[11px] text-emerald-700">100% text and layout geometry mapped</p>
                       </div>
                     </div>

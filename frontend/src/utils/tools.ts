@@ -14,7 +14,6 @@ export const ALL_TOOLS: ToolCard[] = [
   // 2. Compress & Optimize
   { id: 'pdf-compress', title: 'Compress PDF', description: 'Reduce PDF file size without losing visual quality', icon: '🗜️', category: 'pdf', acceptedFormats: ['pdf'], route: '/tools/pdf/compress' },
   { id: 'pdf-repair', title: 'Repair PDF', description: 'Recover and repair corrupted, unreadable, or damaged PDFs', icon: '🔧', category: 'pdf', acceptedFormats: ['pdf'], route: '/tools/pdf/repair' },
-  { id: 'pdf-ocr', title: 'OCR PDF', description: 'Extract and convert scanned PDF pages into editable text', icon: '👁️', category: 'pdf', acceptedFormats: ['pdf', 'jpg', 'jpeg', 'png'], route: '/tools/ocr' },
 
   // 3. Convert to PDF
   { id: 'jpg-to-pdf', title: 'JPG to PDF', description: 'Convert JPG, PNG, and images to PDF format', icon: '🖼️', category: 'pdf', acceptedFormats: ['jpg', 'jpeg', 'png', 'webp'], route: '/tools/pdf/convert?op=jpg_to_pdf' },
@@ -69,7 +68,6 @@ export const ALL_TOOLS: ToolCard[] = [
   { id: 'image-crop', title: 'Crop Image', description: 'Trim and frame with custom aspect ratios', icon: '✂️', category: 'image', acceptedFormats: ['jpg', 'jpeg', 'png', 'webp', 'bmp'], route: '/tools/image/crop' },
   { id: 'image-rotate', title: 'Rotate Image', description: 'Rotate portrait and landscape angles', icon: '↩️', category: 'image', acceptedFormats: ['jpg', 'jpeg', 'png', 'webp'], route: '/tools/image/rotate' },
   { id: 'image-compress', title: 'Compress Image', description: 'Shrink file size without visible loss', icon: '🗜️', category: 'image', acceptedFormats: ['jpg', 'jpeg', 'png', 'webp'], route: '/tools/image/compress' },
-  { id: 'ocr-image', title: 'OCR Image', description: 'Extract text from screenshots and photos', icon: '👁️', category: 'image', acceptedFormats: ['jpg', 'jpeg', 'png', 'webp'], route: '/tools/ocr' },
   { id: 'batch-image-converter', title: 'Batch Converter', description: 'Convert up to 50 files in parallel', icon: '📦', category: 'image', acceptedFormats: ['jpg', 'jpeg', 'png', 'webp', 'pdf', 'docx'], route: '/tools/batch-converter' },
   { id: 'exam-photo-signature', title: 'Exam Photo & Signature', description: 'Resize & format passport photos and signatures to exact dimensions & KB brackets for UPSC, SSC, IBPS, GATE, RRB, and Passports', icon: '🎓', category: 'image', acceptedFormats: ['jpg', 'jpeg', 'png', 'webp', 'bmp'], route: '/tools/image/exam-resizer', isNew: true },
 
@@ -88,8 +86,7 @@ export const ALL_TOOLS: ToolCard[] = [
   { id: 'video-to-mp3', title: 'Video to MP3', description: 'Extract MP3 audio from video files', icon: '🎵', category: 'video', acceptedFormats: ['mp4', 'mov', 'avi', 'mkv', 'webm'], route: '/tools/video/extract-audio' },
   { id: 'video-to-gif', title: 'Video to GIF', description: 'Convert video clips to animated GIFs', icon: '🎆', category: 'video', acceptedFormats: ['mp4', 'mov', 'webm'], route: '/tools/video/to-gif' },
 
-  // OCR & Transcription
-  { id: 'ocr', title: 'OCR Text Extractor', description: 'Extract text from scanned PDFs and images', icon: '👁️', category: 'ocr', acceptedFormats: ['pdf', 'jpg', 'jpeg', 'png', 'tiff'], route: '/tools/ocr' },
+  // Audio Transcription
   { id: 'transcribe', title: 'Audio Transcription', description: 'Convert speech to text using Whisper AI', icon: '🎙️', category: 'ai', acceptedFormats: ['mp3', 'wav', 'mp4', 'mov'], route: '/tools/transcribe', isPremium: true },
 
   // AI Tools
@@ -114,7 +111,6 @@ export const TOOL_CATEGORIES = [
   { id: 'video', label: 'Video', icon: '🎬' },
   { id: 'social', label: 'Social Media', icon: '📱' },
   { id: 'ai', label: 'AI Tools', icon: '🤖' },
-  { id: 'ocr', label: 'OCR', icon: '👁️' },
 ];
 
 export const searchTools = (query: string): ToolCard[] => {
@@ -176,8 +172,6 @@ export const getCategorySearchHint = (catId: string): string => {
       return 'Instagram, Video URL';
     case 'ai':
       return 'Analyzer, Summarize, Ask Document';
-    case 'ocr':
-      return 'OCR, Scanned Text';
     default:
       return 'Merge, Convert, Sign, JPG, MP3';
   }
@@ -234,7 +228,7 @@ export const getFilteredToolsByPill = (tools: ToolCard[], categoryId: string): T
       );
     case 'intelligence':
     case 'ai':
-      return tools.filter((t) => t.category === 'ai' || t.category === 'ocr');
+      return tools.filter((t) => t.category === 'ai');
     case 'images':
     case 'image':
       return tools.filter((t) => t.category === 'image');
@@ -261,32 +255,30 @@ export const SUBSCRIPTION_PLANS = [
     period: 'monthly' as const,
     features: [
       { label: '10 conversions / month', included: true },
-      { label: '500MB storage', included: true },
-      { label: 'PDF tools', included: true },
-      { label: 'Image tools', included: true },
-      { label: 'AI tools', included: false },
-      { label: 'Batch processing', included: false },
-      { label: 'Priority support', included: false },
+      { label: '500MB cloud storage', included: true },
+      { label: '10MB max file size', included: true },
+      { label: '20 AI requests / month', included: true },
+      { label: 'Batch Zip processing', included: false },
+      { label: 'REST API access', included: false },
     ],
-    limits: { conversions_per_month: 10, storage_gb: 0.5, ai_requests_per_month: 0, max_file_size_mb: 10, batch_processing: false, api_access: false },
+    limits: { conversions_per_month: 10, storage_gb: 0.5, ai_requests_per_month: 20, max_file_size_mb: 10, batch_processing: false, api_access: false },
   },
   {
     id: 'student',
     name: 'Student',
-    price: 9,
-    originalPrice: 99,
+    price: 99,
+    originalPrice: 499,
     currency: 'INR',
     period: 'monthly' as const,
     features: [
       { label: '100 conversions / month', included: true },
-      { label: '5GB storage', included: true },
-      { label: 'All file tools', included: true },
+      { label: '5GB cloud storage', included: true },
+      { label: '50MB max file size', included: true },
       { label: '50 AI requests / month', included: true },
-      { label: 'Batch processing', included: false },
-      { label: 'Priority support', included: false },
-      { label: 'API access', included: false },
+      { label: 'Batch Zip processing', included: true },
+      { label: 'REST API access', included: false },
     ],
-    limits: { conversions_per_month: 100, storage_gb: 5, ai_requests_per_month: 50, max_file_size_mb: 50, batch_processing: false, api_access: false },
+    limits: { conversions_per_month: 100, storage_gb: 5, ai_requests_per_month: 50, max_file_size_mb: 50, batch_processing: true, api_access: false },
   },
   {
     id: 'pro',
@@ -295,15 +287,14 @@ export const SUBSCRIPTION_PLANS = [
     currency: 'INR',
     period: 'monthly' as const,
     features: [
-      { label: '1000 conversions / month', included: true },
-      { label: '25GB storage', included: true },
-      { label: 'All file tools', included: true },
+      { label: '1,000 conversions / month', included: true },
+      { label: '25GB cloud storage', included: true },
+      { label: '200MB max file size', included: true },
       { label: '500 AI requests / month', included: true },
-      { label: 'Batch processing', included: true },
-      { label: 'Priority support', included: true },
-      { label: 'API access', included: false },
+      { label: 'Batch Zip processing', included: true },
+      { label: 'REST API access', included: true },
     ],
-    limits: { conversions_per_month: 1000, storage_gb: 25, ai_requests_per_month: 500, max_file_size_mb: 200, batch_processing: true, api_access: false },
+    limits: { conversions_per_month: 1000, storage_gb: 25, ai_requests_per_month: 500, max_file_size_mb: 200, batch_processing: true, api_access: true },
   },
   {
     id: 'business',
@@ -312,13 +303,12 @@ export const SUBSCRIPTION_PLANS = [
     currency: 'INR',
     period: 'monthly' as const,
     features: [
-      { label: 'Unlimited conversions', included: true },
-      { label: '100GB storage', included: true },
-      { label: 'All tools + AI', included: true },
+      { label: 'Unlimited monthly conversions', included: true },
+      { label: '100GB cloud storage', included: true },
+      { label: '500MB max file size', included: true },
       { label: 'Unlimited AI requests', included: true },
-      { label: 'Batch processing', included: true },
-      { label: 'Priority support', included: true },
-      { label: 'API access', included: true },
+      { label: 'Batch Zip processing', included: true },
+      { label: 'REST API access', included: true },
     ],
     limits: { conversions_per_month: -1, storage_gb: 100, ai_requests_per_month: -1, max_file_size_mb: 500, batch_processing: true, api_access: true },
   },
@@ -329,14 +319,47 @@ export const SUBSCRIPTION_PLANS = [
     currency: 'INR',
     period: 'monthly' as const,
     features: [
-      { label: 'Unlimited conversions', included: true },
-      { label: '200GB secure storage', included: true },
-      { label: 'All file tools + Advanced AI', included: true },
-      { label: '25,000 AI requests / month', included: true },
-      { label: 'Unlimited batch processing', included: true },
-      { label: 'Dedicated 24/7 priority support', included: true },
-      { label: 'Full API & Webhook access', included: true },
+      { label: 'Unlimited conversions (SLA)', included: true },
+      { label: '200GB secure cloud storage', included: true },
+      { label: '1 GB+ max file size', included: true },
+      { label: 'Unlimited VIP AI requests', included: true },
+      { label: 'Batch Zip processing', included: true },
+      { label: 'Dedicated REST API & Webhooks', included: true },
     ],
-    limits: { conversions_per_month: -1, storage_gb: 200, ai_requests_per_month: 25000, max_file_size_mb: 2000, batch_processing: true, api_access: true },
+    limits: { conversions_per_month: -1, storage_gb: 200, ai_requests_per_month: -1, max_file_size_mb: 1024, batch_processing: true, api_access: true },
   },
 ];
+
+// ─── Progressive Subscription Upgrade Ladder ─────────────────────────────────
+// Tiers: Free -> Student -> Pro -> Business -> Enterprise (Terminal / Final)
+export const PLAN_LADDER_ORDER = ['free', 'student', 'pro', 'business', 'enterprise'] as const;
+export type PlanLadderId = (typeof PLAN_LADDER_ORDER)[number];
+
+export function isLastSubscription(planId?: string | null): boolean {
+  return (planId || '').toLowerCase() === 'enterprise';
+}
+
+export function getNextPlan(currentPlanId?: string | null) {
+  const clean = (currentPlanId || 'free').toLowerCase();
+  switch (clean) {
+    case 'free':
+      return SUBSCRIPTION_PLANS.find((p) => p.id === 'pro') || null;
+    case 'student':
+      return SUBSCRIPTION_PLANS.find((p) => p.id === 'pro') || null;
+    case 'pro':
+      return SUBSCRIPTION_PLANS.find((p) => p.id === 'business') || null;
+    case 'business':
+      return SUBSCRIPTION_PLANS.find((p) => p.id === 'enterprise') || null;
+    case 'enterprise':
+    default:
+      // Enterprise is the final / highest subscription tier — no upgrades exist!
+      return null;
+  }
+}
+
+export function getPlanTierIndex(planId?: string | null): number {
+  const clean = (planId || 'free').toLowerCase() as PlanLadderId;
+  const idx = PLAN_LADDER_ORDER.indexOf(clean);
+  return idx === -1 ? 0 : idx;
+}
+

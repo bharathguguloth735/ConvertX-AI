@@ -266,15 +266,14 @@ export const LandingUploader: React.FC = () => {
     // Generic fallback
     return [
       {
-        id: 'ocr-extract',
-        label: 'OCR Text Extraction',
+        id: 'ai-summarize',
+        label: 'AI Summarize Document',
         category: 'other',
-        endpoint: '/ocr',
-        dedicatedRoute: '/tools/ocr',
+        endpoint: '/ai/summarize',
+        dedicatedRoute: '/tools/ai/summarize',
         buildFormData: (file) => {
           const fd = new FormData();
           fd.append('file', file);
-          fd.append('language', 'en');
           return fd;
         },
       },

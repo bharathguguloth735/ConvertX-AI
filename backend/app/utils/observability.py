@@ -12,12 +12,60 @@ from starlette.responses import Response
 
 from app.config import settings
 
+import json
+from datetime import datetime, timezone
 from collections import defaultdict
 
 logger = logging.getLogger("docuflow.telemetry")
+event_logger = logging.getLogger("docuflow.events")
+
+try:
+    import structlog
+
+    _structlog_processors = [
+        structlog.contextvars.merge_contextvars,
+        structlog.stdlib.filter_by_level,
+        structlog.processors.TimeStamper(fmt="iso"),
+        structlog.stdlib.add_logger_name,
+        structlog.stdlib.add_log_level,
+        structlog.stdlib.PositionalArgumentsFormatter(),
+        structlog.processors.StackInfoRenderer(),
+        structlog.processors.format_exc_info,
+        structlog.processors.UnicodeDecoder(),
+    ]
+    if getattr(settings, "app_env", "development") == "production":
+        _structlog_processors.append(structlog.processors.JSONRenderer())
+    else:
+        _structlog_processors.append(structlog.dev.ConsoleRenderer())
+
+    structlog.configure(
+        processors=_structlog_processors,
+        logger_factory=structlog.stdlib.LoggerFactory(),
+        wrapper_class=structlog.stdlib.BoundLogger,
+        cache_logger_on_first_use=True,
+    )
+    struct_logger = structlog.get_logger("docuflow.telemetry")
+except Exception:
+    struct_logger = logger
 
 _request_counts = defaultdict(int)
 _request_duration_sum = defaultdict(float)
+
+
+def log_event(event_name: str, level: int = logging.INFO, **kwargs):
+    """
+    Structured JSON event logger for audit trails, observability, and compliance.
+    Emits single-line JSON log for ingestion by Datadog, CloudWatch, or Loki.
+    """
+    payload = {
+        "event": event_name,
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "app": getattr(settings, "app_name", "docuflow"),
+        "env": getattr(settings, "app_env", "development"),
+        **kwargs,
+    }
+    event_logger.log(level, json.dumps(payload, default=str))
+
 
 
 def record_http_metric(method: str, status_code: int, duration_sec: float):
@@ -76,22 +124,30 @@ class ObservabilityMiddleware(BaseHTTPMiddleware):
 
             # Structured access logging for non-health endpoints
             if not request.url.path.startswith("/health") and not request.url.path.startswith("/metrics"):
-                logger.info(
-                    f"HTTP {request.method} {request.url.path} | "
-                    f"status={response.status_code} | "
-                    f"duration={duration_ms}ms | ip={client_ip}"
+                struct_logger.info(
+                    "http_request_processed",
+                    method=request.method,
+                    path=request.url.path,
+                    status=response.status_code,
+                    duration_ms=duration_ms,
+                    client_ip=client_ip,
                 )
             return response
         except Exception as exc:
             duration_sec = time.perf_counter() - start_time
             duration_ms = round(duration_sec * 1000, 2)
             record_http_metric(request.method, 500, duration_sec)
-            logger.error(
-                f"HTTP {request.method} {request.url.path} FAILED | "
-                f"duration={duration_ms}ms | ip={client_ip} | error={exc}",
-                exc_info=True
+            struct_logger.error(
+                "http_request_failed",
+                method=request.method,
+                path=request.url.path,
+                duration_ms=duration_ms,
+                client_ip=client_ip,
+                error=str(exc),
+                exc_info=True,
             )
             raise exc
+
 
 
 

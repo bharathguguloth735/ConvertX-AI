@@ -13,7 +13,6 @@ from pydantic import BaseModel
 from app.models import DocumentChunk
 from app.services.ai.ai_provider import ai_provider, cosine_similarity, compute_dense_embedding
 from app.services.pdf.pdf_service import PDFService
-from app.services.ocr.ocr_service import OCRService
 
 logger = logging.getLogger("docuflow.api.ai.common")
 
@@ -95,32 +94,18 @@ class TranslateRequest(BaseModel):
 
 
 def _extract_text_from_bytes(file_bytes: bytes, filename: str, mime_type: str = "") -> str:
-    """Extract text from file bytes using PDF text extraction, OCR, or text decoding."""
+    """Extract text from file bytes using PDF text extraction or text decoding."""
     text = ""
     safe_name = filename.lower()
     is_pdf = file_bytes.startswith(b"%PDF") or "pdf" in (mime_type or "").lower() or safe_name.endswith(".pdf")
-    is_img = "image" in (mime_type or "").lower() or any(safe_name.endswith(ext) for ext in [".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tiff"])
 
     if is_pdf:
         try:
             text = PDFService.pdf_to_text(file_bytes)
         except Exception:
             text = ""
-        if not text.strip():
-            try:
-                ocr_result = OCRService.ocr_pdf(file_bytes)
-                text = ocr_result.get("text", "")
-            except Exception:
-                text = ""
 
-    elif is_img:
-        try:
-            ocr_result = OCRService.extract_text_from_image(file_bytes)
-            text = ocr_result.get("text", "")
-        except Exception:
-            text = ""
-
-    # Universal fallback: If text is empty or wasn't a binary PDF/image, try UTF-8 decoding
+    # Universal fallback: If text is empty or wasn't a binary PDF, try UTF-8 decoding
     if not text.strip():
         try:
             decoded = file_bytes.decode("utf-8", errors="ignore")

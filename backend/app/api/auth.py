@@ -13,12 +13,14 @@ import logging
 
 from app.database import get_db
 from app.config import settings
+from app.utils.observability import log_event
 from app.models import User, Session, UserRole, SubscriptionPlan, File, FileStatus
 from app.security.auth import (
     hash_password, verify_password,
     create_access_token, create_refresh_token, decode_token,
     create_email_verification_token, decode_email_verification_token,
     create_password_reset_token, decode_password_reset_token,
+    blacklist_token, is_token_blacklisted,
 )
 from app.security.dependencies import get_current_user
 from app.security.rate_limiter import auth_rate_limiter, _get_redis_client
@@ -105,6 +107,33 @@ async def _clear_login_failures(user_id: str) -> None:
 _used_reset_tokens_cache: dict[str, float] = {}
 
 
+# ── JWT Access Token Blacklist ────────────────────────────────────────────────
+
+async def _blacklist_current_access_token(request: Request) -> None:
+    """
+    Blacklist the current access token's JTI on logout.
+    The blacklist entry expires when the token would naturally expire,
+    so Redis and memory don't accumulate stale entries.
+    """
+    try:
+        auth_header = request.headers.get("Authorization", "")
+        if not auth_header.startswith("Bearer "):
+            return
+        token = auth_header[7:]
+        payload = decode_token(token)
+        jti = payload.get("jti")
+        exp = payload.get("exp")
+        if not jti or not exp:
+            return
+        # Calculate remaining TTL
+        remaining = int(exp - time.time())
+        if remaining <= 0:
+            return
+        await blacklist_token(jti, remaining)
+    except Exception as e:
+        logger.debug(f"JWT blacklist notice (non-fatal): {e}")
+
+
 async def _mark_reset_token_used(jti: str) -> bool:
     """
     Mark a password reset token nonce as used in Redis, with an in-memory fallback.
@@ -142,38 +171,58 @@ async def _mark_reset_token_used(jti: str) -> bool:
 @router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED, dependencies=[Depends(auth_rate_limiter)])
 async def register(data: RegisterRequest, db: AsyncSession = Depends(get_db)):
     """Register a new user account."""
-    # Check email uniqueness
-    result = await db.execute(select(User).where(User.email == data.email.lower()))
-    if result.scalar_one_or_none():
-        raise HTTPException(status_code=400, detail="Email already registered")
+    clean_email = data.email.strip().lower()
+    clean_username = data.username.strip()
 
-    # Check username uniqueness
-    result = await db.execute(select(User).where(User.username == data.username))
+    # Check email uniqueness (case-insensitive)
+    result = await db.execute(select(User).where(func.lower(User.email) == clean_email))
     if result.scalar_one_or_none():
-        raise HTTPException(status_code=400, detail="Username already taken")
+        raise HTTPException(
+            status_code=400,
+            detail="An account with this email address already exists. Please log in or reset your password.",
+        )
+
+    # Check username uniqueness (case-insensitive)
+    result = await db.execute(select(User).where(func.lower(User.username) == clean_username.lower()))
+    if result.scalar_one_or_none():
+        raise HTTPException(
+            status_code=400,
+            detail="This username is already taken. Please choose another username.",
+        )
 
     user = User(
         id=str(uuid.uuid4()),
-        email=data.email.lower(),
-        username=data.username,
+        email=clean_email,
+        username=clean_username,
         hashed_password=hash_password(data.password),
-        full_name=data.full_name,
+        full_name=data.full_name.strip() if (data.full_name and data.full_name.strip()) else None,
         role=UserRole.USER,
         plan=SubscriptionPlan.FREE,
     )
     db.add(user)
     await db.flush()
+    await db.commit()
+    await db.refresh(user)
 
-    # Enqueue email verification task (fails gracefully if Celery/SMTP offline)
+    log_event("user.registered", user_id=user.id, email=user.email)
+
+    # Dispatch email verification asynchronously in background without blocking registration
+    async def _dispatch_verification(uid: str, uemail: str, uname: str):
+        try:
+            from app.services.email.email_service import email_service
+            token = create_email_verification_token(uid, uemail)
+            verify_url = f"{settings.frontend_url}/verify-email?token={token}"
+            await email_service.send_verification_email(
+                to_email=uemail,
+                verify_url=verify_url,
+                name=uname,
+            )
+        except Exception as e:
+            logger.debug(f"Email verification dispatch notice: {e}")
+
     try:
-        token = create_email_verification_token(user.id, user.email)
-        verify_url = f"{settings.frontend_url}/verify-email?token={token}"
-        from app.workers.email_tasks import send_verification_email_task
-        send_verification_email_task.delay(
-            to_email=user.email,
-            verify_url=verify_url,
-            name=user.full_name or user.username,
-        )
+        import asyncio
+        asyncio.create_task(_dispatch_verification(user.id, user.email, user.full_name or user.username))
     except Exception:
         pass
 
@@ -182,16 +231,45 @@ async def register(data: RegisterRequest, db: AsyncSession = Depends(get_db)):
 
 @router.post("/login", response_model=LoginResponse, dependencies=[Depends(auth_rate_limiter)])
 async def login(
-    form_data: OAuth2PasswordRequestForm = Depends(),
-    request: Request = None,
+    request: Request,
     db: AsyncSession = Depends(get_db),
 ):
-    """Login with email/username and password."""
-    # Support login with email or username
+    """
+    Login with email or username and password.
+    Supports JSON payloads, standard URL-encoded form data, and multipart form data.
+    """
+    req_username = None
+    req_password = None
+    content_type = request.headers.get("content-type", "").lower()
+
+    if "application/json" in content_type:
+        try:
+            body = await request.json()
+            if isinstance(body, dict):
+                req_username = body.get("username") or body.get("email")
+                req_password = body.get("password")
+        except Exception:
+            pass
+
+    if not req_username or not req_password:
+        try:
+            form = await request.form()
+            req_username = form.get("username") or form.get("email")
+            req_password = form.get("password")
+        except Exception:
+            pass
+
+    if not req_username or not req_password:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Username or email and password are required.",
+        )
+
+    clean_identifier = str(req_username).strip()
     result = await db.execute(
         select(User).where(
-            (User.email == form_data.username.lower()) |
-            (User.username == form_data.username)
+            (func.lower(User.email) == clean_identifier.lower()) |
+            (func.lower(User.username) == clean_identifier.lower())
         )
     )
     user = result.scalar_one_or_none()
@@ -200,13 +278,13 @@ async def login(
     if user:
         await _check_account_locked(user.id)
 
-    if not user or not verify_password(form_data.password, user.hashed_password):
+    if not user or not verify_password(str(req_password), user.hashed_password):
         # Record failure against the user_id if we found a matching account
         if user:
             await _check_and_record_login_failure(user.id)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid credentials",
+            detail="Invalid email/username or password. Please verify and try again.",
         )
     if not user.is_active:
         raise HTTPException(status_code=400, detail="Account is deactivated")
@@ -232,6 +310,9 @@ async def login(
 
     user.last_login_at = datetime.now(timezone.utc)
     await db.flush()
+    await db.commit()
+
+    log_event("user.logged_in", user_id=user.id)
 
     return LoginResponse(
         access_token=access_token,
@@ -288,6 +369,7 @@ async def refresh_token(data: RefreshRequest, db: AsyncSession = Depends(get_db)
         datetime.now(timezone.utc) + timedelta(days=settings.jwt_refresh_token_expire_days)
     ).replace(tzinfo=None)
     await db.flush()
+    await db.commit()
 
     return LoginResponse(
         access_token=new_access_token,
@@ -299,12 +381,18 @@ async def refresh_token(data: RefreshRequest, db: AsyncSession = Depends(get_db)
 
 @router.post("/logout")
 async def logout(
+    request: Request,
     data: Optional[LogoutRequest] = None,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """Logout and invalidate the user's sessions (current device or all devices)."""
     from sqlalchemy import delete
+
+    # Blacklist the current access token's JTI in Redis so it can't be reused
+    await _blacklist_current_access_token(request)
+
+    all_dev = bool(data and data.all_devices)
     if data and data.refresh_token and not data.all_devices:
         # Invalidate specific session (this device)
         await db.execute(
@@ -314,11 +402,13 @@ async def logout(
             )
         )
         await db.commit()
+        log_event("user.logged_out", user_id=current_user.id, all_devices=False)
         return {"message": "Logged out from this device successfully", "all_devices": False}
 
     # Invalidate all sessions for user
     await db.execute(delete(Session).where(Session.user_id == current_user.id))
     await db.commit()
+    log_event("user.logged_out", user_id=current_user.id, all_devices=True)
     return {"message": "Logged out from all devices successfully", "all_devices": True}
 
 
@@ -370,33 +460,7 @@ async def change_password(
     return {"message": "Password updated successfully"}
 
 
-PLAN_LIMITS = {
-    "free": {
-        "storage_bytes": 500 * 1024 * 1024,        # 500 MB
-        "conversions": 50,
-        "ai_requests": 20,
-    },
-    "student": {
-        "storage_bytes": 2 * 1024 * 1024 * 1024,   # 2 GB
-        "conversions": 200,
-        "ai_requests": 100,
-    },
-    "pro": {
-        "storage_bytes": 10 * 1024 * 1024 * 1024,  # 10 GB
-        "conversions": 1000,
-        "ai_requests": 500,
-    },
-    "business": {
-        "storage_bytes": 50 * 1024 * 1024 * 1024,  # 50 GB
-        "conversions": 5000,
-        "ai_requests": 2500,
-    },
-    "enterprise": {
-        "storage_bytes": 200 * 1024 * 1024 * 1024, # 200 GB
-        "conversions": 50000,
-        "ai_requests": 25000,
-    },
-}
+from app.security.plan_limits import get_plan_rules, PLAN_LIMITS
 
 
 @router.get("/usage", response_model=UserUsageResponse)
@@ -405,8 +469,7 @@ async def get_user_usage(
     db: AsyncSession = Depends(get_db),
 ):
     """Get current user usage metrics, breakdown by file category, and plan quota limits."""
-    plan_key = (current_user.plan or "free").lower()
-    limits = PLAN_LIMITS.get(plan_key, PLAN_LIMITS["free"])
+    rules = get_plan_rules(current_user.plan)
 
     # Query file statistics for current user
     file_stats = await db.execute(
@@ -432,13 +495,16 @@ async def get_user_usage(
         plan=current_user.plan,
         role=current_user.role,
         storage_used_bytes=effective_storage,
-        storage_limit_bytes=limits["storage_bytes"],
+        storage_limit_bytes=rules["storage_bytes"],
         ai_requests_used=current_user.ai_requests_used or 0,
-        ai_requests_limit=limits["ai_requests"],
+        ai_requests_limit=rules["ai_requests_per_month"],
         conversions_used=current_user.conversions_used or 0,
-        conversions_limit=limits["conversions"],
+        conversions_limit=rules["monthly_conversions"],
         total_files=total_files,
         files_by_type=files_by_type,
+        max_file_size_bytes=rules["max_file_size_bytes"],
+        batch_zip_processing=rules["batch_zip_processing"],
+        rest_api_access=rules["rest_api_access"],
     )
 
 

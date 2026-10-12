@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import {
   FileText, Brain,
-  ArrowRight, Sparkles, Cpu, Search, X, RotateCcw, ChevronDown
+  ArrowRight, Sparkles, Search, X, RotateCcw, ChevronDown
 } from 'lucide-react';
 import {
   TOOL_CATEGORIES,
@@ -79,11 +79,10 @@ const HeroAndToolsSection: React.FC = () => {
                     key={cat.id}
                     id={`cat-btn-${cat.id}`}
                     onClick={() => setActiveCategory(cat.id)}
-                    className={`inline-flex items-center gap-2 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all duration-200 cursor-pointer select-none shrink-0 whitespace-nowrap ${
-                      isActive
+                    className={`inline-flex items-center gap-2 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all duration-200 cursor-pointer select-none shrink-0 whitespace-nowrap ${isActive
                         ? 'bg-blue-600 text-white shadow-md shadow-blue-500/25 border border-blue-600 ring-2 ring-blue-500/25 scale-[1.02]'
                         : 'bg-white text-slate-700 hover:text-slate-950 hover:bg-slate-50 border border-slate-200/90 shadow-2xs hover:border-slate-300'
-                    }`}
+                      }`}
                   >
                     <span className="text-base sm:text-lg leading-none">{cat.icon}</span>
                     <span>{cat.label}</span>
@@ -278,10 +277,10 @@ const AISection: React.FC = () => {
       route: '/tools/ai/summarize',
     },
     {
-      title: 'OCR Text Extractor',
-      desc: 'Accurately extract text from scanned images and PDFs.',
-      icon: <Cpu className="w-5 h-5 text-indigo-500" />,
-      route: '/tools/ocr',
+      title: 'AI Document Analyser',
+      desc: 'Interactive split-view document reader, Q&A assistant and  summarizer.',
+      icon: <Sparkles className="w-5 h-5 text-indigo-500" />,
+      route: '/tools/ai/analyzer',
     },
   ];
 

@@ -108,6 +108,18 @@ def test_category_enforcement_and_default_deny():
     r4 = validate_upload_magic_bytes(random_bytes, category="pdf", filename="noise.pdf")
     assert r4["valid"] is False
 
+    # RIFF container disambiguation: WEBP vs WAV
+    valid_webp = b"RIFF\x20\x00\x00\x00WEBPVP8 "
+    valid_wav = b"RIFF\x24\x00\x00\x00WAVEfmt "
+    r_webp = validate_upload_magic_bytes(valid_webp, category="image", filename="photo.webp")
+    assert r_webp["valid"] is True
+    assert r_webp["detected_mime"] == "image/webp"
+
+    r_wav = validate_upload_magic_bytes(valid_wav, category="audio", filename="sound.wav")
+    assert r_wav["valid"] is True
+    assert r_wav["detected_mime"] == "audio/wav"
+
+
 
 def test_path_traversal_and_directory_escape_neutralization():
     """Verify storage abstraction blocks directory traversal, absolute escape, and null-bytes."""

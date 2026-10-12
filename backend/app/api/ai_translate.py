@@ -27,6 +27,10 @@ async def translate_text(
     db: AsyncSession = Depends(get_db),
 ):
     """Translate text to a target language."""
+    # Enforce AI requests per month: Free plan has 0, Student 50, Pro 500, Business/Enterprise Unlimited
+    from app.security.plan_limits import check_ai_quota
+    check_ai_quota(current_user)
+
     if not data.text or not data.text.strip():
         raise HTTPException(status_code=400, detail="Please enter text to translate.")
 
@@ -64,6 +68,10 @@ async def translate_file(
     db: AsyncSession = Depends(get_db),
 ):
     """Upload a document (PDF, TXT, DOCX) and translate its contents."""
+    # Enforce AI requests per month: Free plan has 0, Student 50, Pro 500, Business/Enterprise Unlimited
+    from app.security.plan_limits import check_ai_quota
+    check_ai_quota(current_user)
+
     file_bytes = await file.read()
     if not file_bytes:
         raise HTTPException(400, "File is empty")

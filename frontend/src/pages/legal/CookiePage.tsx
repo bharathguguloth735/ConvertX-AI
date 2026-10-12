@@ -5,7 +5,7 @@ import { LegalShell, LegalSection } from './LegalShell';
 // ─── COOKIE POLICY ────────────────────────────────────────────────────────────
 
 export const CookiePage: React.FC = () => (
-  <LegalShell title="Cookie Policy" lastUpdated="September 2026">
+  <LegalShell title="Cookie Policy" lastUpdated="September 2026" badge="🍪 Cookie Preferences & Tracking">
     <div className="bg-purple-50 border border-purple-200 rounded-xl p-4 mb-8 text-sm text-purple-800">
       <strong>Summary:</strong> Essential cookies keep the site working. Optional analytics cookies are only set with your consent.
     </div>

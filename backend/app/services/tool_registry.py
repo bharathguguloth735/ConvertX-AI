@@ -23,7 +23,6 @@ DEFAULT_TOOLS = [
     {"id": "pdf-sign", "name": "Digital Signature Studio", "category": "pdf", "enabled": True, "min_plan": "free", "maintenance_mode": False},
     {"id": "pdf-redact", "name": "Smart PII Redaction", "category": "pdf", "enabled": True, "min_plan": "pro", "maintenance_mode": False},
     {"id": "batch-converter", "name": "Batch Converter (ZIP)", "category": "pdf", "enabled": True, "min_plan": "pro", "maintenance_mode": False},
-    {"id": "ocr-extract", "name": "OCR Text Recognition", "category": "ocr", "enabled": True, "min_plan": "free", "maintenance_mode": False},
     {"id": "image-convert", "name": "Image Format Converter", "category": "image", "enabled": True, "min_plan": "free", "maintenance_mode": False},
     {"id": "image-crop", "name": "Image Cropper", "category": "image", "enabled": True, "min_plan": "free", "maintenance_mode": False},
     {"id": "image-resize", "name": "Image Resizer", "category": "image", "enabled": True, "min_plan": "free", "maintenance_mode": False},

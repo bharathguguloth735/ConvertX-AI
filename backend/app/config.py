@@ -58,6 +58,10 @@ class Settings(BaseSettings):
     storage_cdn_url: str = ""
     min_disk_free_bytes: int = 524288000  # 500 MB safety headroom
 
+    # Database Connection Pool (PostgreSQL only, ignored for SQLite)
+    db_pool_size: int = 10
+    db_max_overflow: int = 20
+
     # AWS S3
     aws_access_key_id: str = ""
     aws_secret_access_key: str = ""
@@ -71,10 +75,6 @@ class Settings(BaseSettings):
     cohere_api_key: str = ""
     ai_model: str = "qwen/qwen3.8-27b"
     ai_base_url: str = ""
-
-    # OCR
-    ocr_provider: str = "tesseract"
-    tesseract_cmd: str = "/usr/bin/tesseract"
 
     # Speech-to-Text
     stt_provider: str = "whisper"

@@ -502,7 +502,7 @@ const DeveloperPortalPage: React.FC = () => {
                     label="API Requests (Free Tier)"
                   />
                   <UsageMeter used={12} limit={50} label="AI Summarize Requests" />
-                  <UsageMeter used={8} limit={25} label="OCR Document Scans" />
+                  <UsageMeter used={8} limit={25} label="Document Classifier Scans" />
                 </div>
               </div>
 
@@ -515,7 +515,7 @@ const DeveloperPortalPage: React.FC = () => {
                   {[
                     { endpoint: 'POST /api/convert/pdf-to-docx', calls: 142, color: 'blue' },
                     { endpoint: 'POST /api/ai/summarize', calls: 58, color: 'purple' },
-                    { endpoint: 'POST /api/ocr/extract', calls: 31, color: 'emerald' },
+                    { endpoint: 'POST /api/ai/invoice', calls: 31, color: 'emerald' },
                     { endpoint: 'POST /api/convert/image', calls: 16, color: 'amber' },
                   ].map((ep) => (
                     <div key={ep.endpoint} className="flex items-center justify-between text-xs py-2 border-b border-white/5 last:border-0">

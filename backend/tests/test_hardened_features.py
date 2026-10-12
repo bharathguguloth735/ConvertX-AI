@@ -13,7 +13,7 @@ import pytest
 from datetime import datetime, timezone
 from unittest.mock import MagicMock
 
-from app.models.core import Job, JobStatus, DocumentChunk, OCRResult
+from app.models.core import Job, JobStatus, DocumentChunk
 from app.workers.pdf_tasks import _update_job, _get_sync_db
 from app.api.payments import _generate_order_token, _verify_order_token, PLAN_PRICING
 from app.api.social import save_analyzed_item, get_analyzed_item

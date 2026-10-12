@@ -92,7 +92,6 @@ describe('tools catalog and search utility', () => {
         'Crop Image',
         'Rotate Image',
         'Compress Image',
-        'OCR Image',
         'Batch Converter',
         'Exam Photo & Signature',
       ]);
@@ -110,7 +109,7 @@ describe('tools catalog and search utility', () => {
       expect(pdfTools[5].title).toBe('Scan to PDF');
       expect(pdfTools[6].title).toBe('Compress PDF');
       expect(pdfTools[7].title).toBe('Repair PDF');
-      expect(pdfTools[8].title).toBe('OCR PDF');
+      expect(pdfTools[8].title).toBe('JPG to PDF');
     });
 
     it('returns clean document tools without any PDF-to-X converters in document category', () => {
@@ -173,7 +172,7 @@ describe('tools catalog and search utility', () => {
       expect(free.price).toBe(0);
 
       expect(student.id).toBe('student');
-      expect(student.price).toBe(9);
+      expect(student.price).toBe(99);
 
       expect(pro.id).toBe('pro');
       expect(pro.price).toBe(499);

@@ -418,7 +418,7 @@ export const PDFRedactStudioPage: React.FC = () => {
               Zero Text Leak Guarantee
             </div>
             <p className="text-[11px] text-rose-200/80 leading-relaxed">
-              Unlike superficial CSS black banners, ConvertX's redaction engine burns into the PDF raster pixel layer and purges underlying text glyphs. Redacted strings cannot be selected, copied, or extracted via OCR.
+              Unlike superficial CSS black banners, ConvertX's redaction engine burns into the PDF raster pixel layer and purges underlying text glyphs. Redacted strings cannot be selected, copied, or extracted.
             </p>
           </div>
         </div>

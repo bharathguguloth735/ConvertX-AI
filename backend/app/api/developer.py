@@ -73,6 +73,9 @@ async def get_api_key_user(
             detail="Account associated with this API key is inactive",
         )
 
+    from app.security.plan_limits import check_rest_api_access
+    check_rest_api_access(user)
+
     return user
 
 
@@ -95,6 +98,7 @@ class DeveloperWaitlistRequest(BaseModel):
 
 @router.post("/api/developer/waitlist")
 @router.post("/developer/waitlist")
+@router.post("/api/api/developer/waitlist")
 async def register_developer_waitlist(
     data: DeveloperWaitlistRequest,
     db: AsyncSession = Depends(get_db),
@@ -174,7 +178,10 @@ async def create_api_key(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Generate a new secure API Key. The full key is only displayed once."""
+    # Enforce REST API access: Only Pro, Business, Enterprise have API access
+    from app.security.plan_limits import check_rest_api_access
+    check_rest_api_access(current_user)
+
     token = secrets.token_hex(24)
     full_key = f"df_live_{token}"
     prefix = f"df_live_{token[:8]}..."
@@ -326,6 +333,7 @@ async def ping_webhook(
 # ─── Public REST API v1 ───────────────────────────────────────────────────────
 
 
+@router.post("/api/convert")
 @router.post("/api/v1/convert")
 async def public_v1_convert(
     file: UploadFile = File(...),

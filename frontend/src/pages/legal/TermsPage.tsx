@@ -6,7 +6,7 @@ import { LegalShell, LegalSection } from './LegalShell';
 // ─── TERMS OF SERVICE ─────────────────────────────────────────────────────────
 
 export const TermsPage: React.FC = () => (
-  <LegalShell title="Terms of Service" lastUpdated="September 2026">
+  <LegalShell title="Terms of Service" lastUpdated="September 2026" badge="📜 User Agreement & Terms">
     <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 mb-8 text-sm text-amber-800">
       <strong>Summary:</strong> Use DocuFlow AI lawfully. You own your files. The service is provided "as is". We may suspend accounts that violate these terms.
     </div>
@@ -14,7 +14,7 @@ export const TermsPage: React.FC = () => (
       <p>By using DocuFlow AI ("the Service"), you agree to these Terms. If you do not agree, please do not use the Service. The Service is operated by <strong>DocuFlow AI</strong>, India.</p>
     </LegalSection>
     <LegalSection title="2. What We Provide">
-      <p>AI-powered document tools: PDF conversion, editing, compression, OCR, image/audio/video processing, and AI-based document analysis. Some features require a paid account.</p>
+      <p>AI-powered document tools: PDF conversion, editing, compression, image/audio/video processing, and AI-based document analysis. Some features require a paid account.</p>
     </LegalSection>
     <LegalSection title="3. Your Account">
       <ul className="list-disc pl-5 space-y-1.5">

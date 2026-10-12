@@ -67,10 +67,14 @@ dist-ssr/
 .pytest_cache/
 .pytest_temp/
 .coverage
+coverage/
+frontend/coverage/
 htmlcov/
 test-results/
 playwright-report/
 blob-report/
+sample_document.pdf
+
 
 # Logs
 *.log

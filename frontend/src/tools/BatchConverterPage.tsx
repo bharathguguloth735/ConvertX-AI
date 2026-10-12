@@ -26,6 +26,8 @@ import { useAuthStore } from '@/store/authStore';
 import toast from 'react-hot-toast';
 import { getDownloadUrlWithToken, downloadFile } from '@/utils/downloadHelper';
 import { BackToToolsButton } from '@/components/BackToToolsButton';
+import { PaymentModal } from '@/components/payment/PaymentModal';
+import { SUBSCRIPTION_PLANS } from '@/utils/tools';
 
 interface BatchFileItem {
   id: string;
@@ -107,6 +109,11 @@ export const BatchConverterPage: React.FC = () => {
   const [uploadProgress, setUploadProgress] = useState<number>(0);
   const [result, setResult] = useState<BatchResultSummary | null>(null);
 
+  const { user } = useAuthStore();
+  const plan = (user?.plan || 'free').toLowerCase();
+  const isFreePlan = plan === 'free' && user?.role !== 'admin';
+  const [showUpgradeModal, setShowUpgradeModal] = useState<boolean>(false);
+
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const activeOpConfig = OPERATIONS.find((op) => op.id === selectedOp) || OPERATIONS[0];
@@ -185,6 +192,12 @@ export const BatchConverterPage: React.FC = () => {
   const runBatchConversion = async () => {
     if (items.length === 0) {
       toast.error('Please add at least one file to convert');
+      return;
+    }
+
+    if (isFreePlan) {
+      toast.error('Batch Zip Processing requires Student, Pro, Business, or Enterprise plan.');
+      setShowUpgradeModal(true);
       return;
     }
 
@@ -346,6 +359,23 @@ export const BatchConverterPage: React.FC = () => {
             <p className="text-sm text-slate-600 max-w-3xl font-medium leading-relaxed">
               Convert up to 50 documents and images simultaneously with parallel multi-threading. Download all converted outputs in an organized, lossless ZIP archive with zero cloud retention.
             </p>
+            {isFreePlan && (
+              <div className="mt-3 bg-amber-50 border border-amber-200 rounded-xl p-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5">
+                <div className="flex items-center gap-2">
+                  <Archive className="w-4 h-4 text-amber-600 shrink-0" />
+                  <p className="text-xs text-amber-900 font-semibold">
+                    <strong>Batch Zip Processing</strong> is unlocked for Student, Pro, Business, and Enterprise plans.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowUpgradeModal(true)}
+                  className="px-3 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-bold transition-colors whitespace-nowrap shadow-2xs cursor-pointer"
+                >
+                  Upgrade to Unlock
+                </button>
+              </div>
+            )}
           </div>
 
           <div className="flex items-center space-x-3 shrink-0">
@@ -733,6 +763,18 @@ export const BatchConverterPage: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {showUpgradeModal && (
+        <PaymentModal
+          isOpen={showUpgradeModal}
+          onClose={() => setShowUpgradeModal(false)}
+          plan={SUBSCRIPTION_PLANS.find((p) => p.id === 'student') || SUBSCRIPTION_PLANS[1]}
+          onPaymentSuccess={() => {
+            setShowUpgradeModal(false);
+            window.location.reload();
+          }}
+        />
+      )}
     </div>
   );
 };

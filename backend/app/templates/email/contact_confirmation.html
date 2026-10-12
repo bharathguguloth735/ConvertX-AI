@@ -1,0 +1,18 @@
+{% extends "email/base.html" %}
+
+{% block content %}
+<h1>Thank You for Contacting {{ app_name }}</h1>
+<p>Hello <strong>{{ name }}</strong>,</p>
+<p>We have received your message regarding <strong>{{ subject }}</strong>. Our support and engineering team will review your inquiry and respond within <strong>2 business days</strong>.</p>
+<div class="card">
+    {% if ticket_id %}
+    <div style="margin-bottom: 12px; padding: 8px 12px; background: rgba(59, 130, 246, 0.15); border-radius: 6px; border: 1px solid #3b82f6; display: inline-block;">
+        <span style="font-size: 11px; text-transform: uppercase; color: #93c5fd; font-weight: bold; letter-spacing: 0.5px;">Ticket ID:</span>
+        <span style="font-family: monospace; font-size: 15px; font-weight: bold; color: #60a5fa; margin-left: 6px;">{{ ticket_id }}</span>
+    </div>
+    {% endif %}
+    <p style="margin: 0; font-size: 13px; color: #94a3b8;"><strong>Inquiry Subject:</strong> {{ subject }}</p>
+    <p style="margin: 6px 0 0 0; font-size: 12px; color: #64748b;">Save your Ticket ID to check real-time resolution status at any time.</p>
+</div>
+<p>If you have urgent details to add, simply reply to this email or quote Ticket Reference <strong>{{ ticket_id or '' }}</strong>.</p>
+{% endblock %}

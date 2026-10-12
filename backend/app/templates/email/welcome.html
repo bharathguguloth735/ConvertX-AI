@@ -1,0 +1,7 @@
+{% extends "email/base.html" %}
+
+{% block content %}
+<h1>Welcome to {{ app_name }}, {{ display_name }}!</h1>
+<p>We're thrilled to have you on board. You can now start converting, editing, compressing, and analyzing your documents with our AI-powered suite.</p>
+<a href="{{ frontend_url }}/dashboard" class="btn">Go to Dashboard</a>
+{% endblock %}
