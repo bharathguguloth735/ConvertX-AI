@@ -1,6 +1,6 @@
 import React from 'react';
-import { Crown, GraduationCap, Sparkles } from 'lucide-react';
-import { SUBSCRIPTION_PLANS } from '@/utils/tools';
+import { Crown, GraduationCap } from 'lucide-react';
+import { SUBSCRIPTION_PLANS, getStudentPlanEligibility } from '@/utils/tools';
 
 export interface StudentBannerProps {
   activePlanId: string;
@@ -17,44 +17,34 @@ export const StudentBanner: React.FC<StudentBannerProps> = ({
   handleSelectPlan,
   setIsStudentModalOpen,
 }) => {
+  const studentEligibility = getStudentPlanEligibility(studentStatus);
+
   return (
     <>
       {/* Student Program Banner — ONLY shown to Free users */}
       {activePlanId === 'free' && (
-        <div className="relative overflow-hidden rounded-3xl p-6 sm:p-8 bg-gradient-to-r from-amber-500/10 via-brand-500/10 to-purple-500/10 border border-amber-300 bg-white/90 shadow-sm">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
-            <div className="space-y-2">
-              <div className="flex items-center gap-2">
-                <span className="px-3 py-1 rounded-full text-[11px] font-black uppercase bg-amber-100 text-amber-800 border border-amber-300 flex items-center gap-1 shadow-xs">
-                  <GraduationCap className="w-3.5 h-3.5 text-amber-600" />
-                  Special Student Program
-                </span>
-                <span className="text-xs font-bold text-emerald-700 bg-emerald-100 border border-emerald-300 px-2.5 py-0.5 rounded-full flex items-center gap-1 shadow-xs">
-                  <Sparkles className="w-3 h-3 text-emerald-600" />
-                  Flat ₹99 / Month
-                </span>
-              </div>
-              <h3 className="text-xl sm:text-2xl font-black text-slate-900">
+        <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl p-4 sm:px-5 sm:py-4 lg:px-6 lg:py-4 bg-gradient-to-r from-amber-500/10 via-brand-500/10 to-purple-500/10 border border-amber-300 bg-white/90 shadow-sm">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3.5 md:gap-5">
+            <div className="space-y-1.5 min-w-0 flex-1">
+              <h3 className="text-lg sm:text-xl font-black text-slate-900 leading-snug">
                 Are you a <span className="text-amber-600">College</span> or <span className="text-blue-600">University</span> Student?
               </h3>
-              <p className="text-slate-700 text-xs sm:text-sm max-w-xl font-medium leading-relaxed">
-                Unlock 100 high-speed conversions, 50 AI Document requests, and full Pro tool capabilities for just <strong className="text-amber-700 font-bold bg-amber-100 px-1.5 py-0.5 rounded">₹99/month</strong>. Upload your student card for instant AI student verification.
+              <p className="text-slate-700 text-xs sm:text-sm font-medium leading-relaxed">
+                Unlock 100 high-speed conversions, 100 AI Intelligence credits &amp; full Pro tool capabilities for just <strong className="text-amber-700 font-bold bg-amber-100 px-1.5 py-0.5 rounded whitespace-nowrap">₹99/month</strong> via instant student verification.
               </p>
             </div>
             <button
               onClick={() => {
-                if (studentStatus?.is_eligible_for_9_rupees) {
+                if (studentEligibility.isVerified) {
                   handleSelectPlan({ ...SUBSCRIPTION_PLANS.find((p) => p.id === 'student'), price: 99 });
                 } else {
                   setIsStudentModalOpen(true);
                 }
               }}
-              className="py-3.5 px-6 rounded-2xl font-bold text-xs sm:text-sm shadow-md flex items-center justify-center gap-2 whitespace-nowrap bg-gradient-to-r from-amber-500 to-blue-600 text-white hover:opacity-95 transition-transform active:scale-95 cursor-pointer"
+              className="w-full md:w-auto py-3.5 px-6 rounded-2xl font-bold text-xs sm:text-sm shadow-md flex items-center justify-center gap-2 whitespace-nowrap bg-gradient-to-r from-amber-500 to-blue-600 text-white hover:opacity-95 transition-transform active:scale-95 cursor-pointer shrink-0"
             >
-              <GraduationCap className="w-4 h-4 text-white" />
-              <span>
-                {studentStatus?.is_eligible_for_9_rupees ? 'Claim ₹99 Student Plan' : 'Verify ID for ₹99 Plan'}
-              </span>
+              <GraduationCap className="w-4 h-4 text-white shrink-0" />
+              <span>{studentEligibility.bannerCtaLabel}</span>
             </button>
           </div>
         </div>
@@ -75,7 +65,7 @@ export const StudentBanner: React.FC<StudentBannerProps> = ({
                 </span>
               </div>
               <p className="text-xs text-slate-600">
-                You receive 100 high-speed conversions, 50 AI requests, and 5 GB cloud storage.
+                You receive 100 high-speed conversions, 100 AI Intelligence credits, and 5 GB cloud storage.
               </p>
             </div>
           </div>

@@ -1,6 +1,6 @@
 # Docker Configuration
 
-This directory contains Nginx configuration files for the DocuFlow AI reverse proxy.
+This directory contains Nginx configuration files for the ConvertXAI reverse proxy.
 
 ## Files
 

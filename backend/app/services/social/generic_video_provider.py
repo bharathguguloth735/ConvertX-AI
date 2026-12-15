@@ -1,28 +1,31 @@
 """
-DocuFlow AI — Turbocharged Generic Public Video & Media Provider
+ConvertXAI — Turbocharged Generic Public Video & Media Provider
 Supports YouTube, TikTok, Twitter/X, Facebook, Reddit, Vimeo, and general public video URLs.
 Uses fast oEmbed detection, URL normalization, parallel segment downloads, and smart caching.
 """
-import os
-import re
-import time
+
 import asyncio
 import logging
+import os
+import re
 import tempfile
+import time
+from typing import Any, Dict, List, Optional, Tuple, cast
+
 import httpx
-from typing import List, Optional, Tuple, Dict, Any
 
-from app.services.social.provider_base import (
-    SocialMediaProvider,
-    SocialMediaMetadata,
-    MediaOption,
-)
 from app.services.social.instagram_provider import get_ffmpeg_path
+from app.services.social.provider_base import (
+    MediaOption,
+    SocialMediaMetadata,
+    SocialMediaProvider,
+    select_progressive_video_url,
+)
 
-logger = logging.getLogger("docuflow.social.generic_video")
+logger = logging.getLogger("convertxai.social.generic_video")
 
 # Directory for storing temporary social downloads before cleanup
-TEMP_SOCIAL_DIR = os.path.join(tempfile.gettempdir(), "docuflow_social_media")
+TEMP_SOCIAL_DIR = os.path.join(tempfile.gettempdir(), "convertxai_social_media")
 os.makedirs(TEMP_SOCIAL_DIR, exist_ok=True)
 
 # In-memory fast metadata cache: url -> (timestamp, metadata)
@@ -62,10 +65,15 @@ def clean_video_url(url: str) -> str:
         short_match = re.search(r"youtu\.be/([a-zA-Z0-9_-]{11})", clean)
         if short_match:
             return f"https://www.youtube.com/watch?v={short_match.group(1)}"
-        # Shorts URL: youtube.com/shorts/XXXXXXXXXXX
-        shorts_match = re.search(r"youtube\.com/shorts/([a-zA-Z0-9_-]{11})", clean)
-        if shorts_match:
-            return f"https://www.youtube.com/shorts/{shorts_match.group(1)}"
+        # Shorts or Live URL: youtube.com/shorts/XXXXXXXXXXX or youtube.com/live/XXXXXXXXXXX
+        shorts_or_live = re.search(r"youtube\.com/(?:shorts|live|embed)/([a-zA-Z0-9_-]{11})", clean)
+        if shorts_or_live:
+            kind = "shorts" if "/shorts/" in clean else "watch?v="
+            return (
+                f"https://www.youtube.com/shorts/{shorts_or_live.group(1)}"
+                if kind == "shorts"
+                else f"https://www.youtube.com/watch?v={shorts_or_live.group(1)}"
+            )
 
     # General tracking query cleanup (utm_*, igsh, fbclid, ref, etc.)
     clean = re.sub(r"([?&])(utm_[^&=]+|igsh|fbclid|ref|si|t|feature)=[^&]*", "", clean)
@@ -94,8 +102,12 @@ class GenericVideoProvider(SocialMediaProvider):
             return False, "This URL is not supported."
 
         clean = clean_video_url(url)
-        if not (clean.startswith("http://") or clean.startswith("https://")):
-            return False, "Please enter a valid HTTP or HTTPS URL."
+        from app.security.url_safety import validate_external_url
+
+        try:
+            validate_external_url(clean, allow_http=True, resolve_dns=True)
+        except ValueError as exc:
+            return False, f"Invalid or unsafe URL: {exc}"
 
         return True, "Valid public video URL"
 
@@ -229,21 +241,32 @@ class GenericVideoProvider(SocialMediaProvider):
             ydl_opts["ffmpeg_location"] = ffmpeg_path
 
         try:
-            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-                info = ydl.extract_info(url, download=False)
-                if not info:
+            with yt_dlp.YoutubeDL(cast(Any, ydl_opts)) as ydl:
+                raw_info = ydl.extract_info(url, download=False)
+                if not raw_info:
                     return None
+                info = cast(Dict[str, Any], raw_info)
 
-                title = info.get("title") or f"Public Video ({subplatform.title()})"
-                uploader = info.get("uploader") or info.get("channel") or "Creator"
-                thumbnail_url = info.get("thumbnail")
-                duration = info.get("duration")
-                video_url = info.get("url")
-                media_id = str(info.get("id") or "video")
+                title = str(info.get("title") or f"Public Video ({subplatform.title()})")
+                uploader = str(info.get("uploader") or info.get("channel") or "Creator")
+                raw_thumb = info.get("thumbnail")
+                thumbnail_url: Optional[str] = raw_thumb if isinstance(raw_thumb, str) else None
+                raw_duration = info.get("duration")
+                duration: Optional[int] = (
+                    int(raw_duration) if isinstance(raw_duration, (int, float)) and raw_duration > 0 else None
+                )
+                video_url = select_progressive_video_url(info)
+                raw_id = info.get("id")
+                media_id: str = (
+                    raw_id if isinstance(raw_id, str) and raw_id else (str(raw_id) if raw_id is not None else "video")
+                )
 
                 # Build options
                 options: List[MediaOption] = []
-                filesize = info.get("filesize") or info.get("filesize_approx") or 25000000
+                raw_filesize = info.get("filesize") or info.get("filesize_approx")
+                filesize: int = (
+                    int(raw_filesize) if isinstance(raw_filesize, (int, float)) and raw_filesize > 0 else 25000000
+                )
 
                 options.append(
                     MediaOption(
@@ -263,7 +286,7 @@ class GenericVideoProvider(SocialMediaProvider):
                         format="mp4",
                         quality="720p SD",
                         media_type="video",
-                        file_size_approx=int(filesize * 0.5),
+                        file_size_approx=filesize // 2,
                         downloadable=True,
                     )
                 )
@@ -274,7 +297,7 @@ class GenericVideoProvider(SocialMediaProvider):
                         format="mp3",
                         quality="192kbps",
                         media_type="audio",
-                        file_size_approx=int((duration or 180) * 24000),
+                        file_size_approx=(duration or 180) * 24000,
                         downloadable=True,
                     )
                 )
@@ -314,13 +337,16 @@ class GenericVideoProvider(SocialMediaProvider):
         meta = await self.get_metadata(url)
         return meta.options
 
-    async def download_permitted_media(
-        self, url: str, option_id: str
-    ) -> Tuple[bytes, str, str]:
+    async def download_permitted_media(self, url: str, option_id: str) -> Tuple[bytes, str, str]:
         cleaned_url = clean_video_url(url)
         meta = await self.get_metadata(cleaned_url)
         subplatform = self.detect_subplatform(cleaned_url)
-        media_id = meta.raw_info.get("id") if meta.raw_info else "media"
+        raw_media_id = meta.raw_info.get("id") if meta.raw_info else None
+        media_id: str = (
+            raw_media_id
+            if isinstance(raw_media_id, str) and raw_media_id
+            else (str(raw_media_id) if raw_media_id is not None else "media")
+        )
 
         selected_option = next((o for o in meta.options if o.id == option_id), None)
         if not selected_option:
@@ -366,18 +392,15 @@ class GenericVideoProvider(SocialMediaProvider):
                 "concurrent_fragment_downloads": 8,
                 "http_chunk_size": 10485760,
                 "buffersize": 1048576,
-                "nocheckcertificate": True,
             }
             if ffmpeg_path:
                 ydl_opts["ffmpeg_location"] = ffmpeg_path
 
-            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            with yt_dlp.YoutubeDL(cast(Any, ydl_opts)) as ydl:
                 ydl.download([url])
 
             downloaded = [
-                os.path.join(temp_dir, f)
-                for f in os.listdir(temp_dir)
-                if os.path.isfile(os.path.join(temp_dir, f))
+                os.path.join(temp_dir, f) for f in os.listdir(temp_dir) if os.path.isfile(os.path.join(temp_dir, f))
             ]
             if not downloaded:
                 raise ValueError("Could not extract video stream.")
@@ -417,7 +440,6 @@ class GenericVideoProvider(SocialMediaProvider):
                 "concurrent_fragment_downloads": 8,
                 "http_chunk_size": 10485760,
                 "buffersize": 1048576,
-                "nocheckcertificate": True,
             }
             if ffmpeg_path:
                 ydl_opts["ffmpeg_location"] = ffmpeg_path
@@ -429,13 +451,11 @@ class GenericVideoProvider(SocialMediaProvider):
                     }
                 ]
 
-            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            with yt_dlp.YoutubeDL(cast(Any, ydl_opts)) as ydl:
                 ydl.download([url])
 
             downloaded = [
-                os.path.join(temp_dir, f)
-                for f in os.listdir(temp_dir)
-                if os.path.isfile(os.path.join(temp_dir, f))
+                os.path.join(temp_dir, f) for f in os.listdir(temp_dir) if os.path.isfile(os.path.join(temp_dir, f))
             ]
             if not downloaded:
                 raise ValueError("Could not extract audio stream.")

@@ -1,30 +1,31 @@
 """
-DocuFlow AI — Audio Service
+ConvertXAI — Audio Service
 Robust, high-performance audio processing powered directly by FFmpeg.
 Compatible with Python 3.13+ (no pyaudioop/audioop/ffprobe failures).
 """
-import io
+
 import os
 import re
-import sys
 import shutil
 import subprocess
+import sys
 import tempfile
-from pathlib import Path
-from typing import Optional, List, Tuple
+from typing import List, Optional
 
 # ─── Python 3.13+ pyaudioop / audioop compatibility polyfill ─────────────────
 try:
     import audioop
-    if 'pyaudioop' not in sys.modules:
-        sys.modules['pyaudioop'] = audioop
+
+    if "pyaudioop" not in sys.modules:
+        sys.modules["pyaudioop"] = audioop
 except ImportError:
     import importlib
-    for _name in ('audioop_lts', 'pyaudioop'):
+
+    for _name in ("audioop_lts", "pyaudioop"):
         try:
             _mod = importlib.import_module(_name)
-            sys.modules['audioop'] = _mod
-            sys.modules['pyaudioop'] = _mod
+            sys.modules["audioop"] = _mod
+            sys.modules["pyaudioop"] = _mod
             break
         except ImportError:
             pass
@@ -38,6 +39,7 @@ class AudioService:
         """Locate ffmpeg executable from imageio_ffmpeg, PATH, or environment."""
         try:
             import imageio_ffmpeg
+
             exe = imageio_ffmpeg.get_ffmpeg_exe()
             if exe and os.path.exists(exe):
                 # Ensure directory is in PATH and ffmpeg.exe alias exists
@@ -123,8 +125,13 @@ class AudioService:
                 return f.read()
 
     @staticmethod
-    def cut_audio(audio_bytes: bytes, start_seconds: float, end_seconds: float,
-                  input_format: str = "mp3", output_format: str = "mp3") -> bytes:
+    def cut_audio(
+        audio_bytes: bytes,
+        start_seconds: float,
+        end_seconds: float,
+        input_format: str = "mp3",
+        output_format: str = "mp3",
+    ) -> bytes:
         """Cut audio from start to end time with accurate timing."""
         in_fmt = input_format.lower().lstrip(".")
         out_fmt = output_format.lower().lstrip(".")
@@ -140,12 +147,20 @@ class AudioService:
                 f.write(audio_bytes)
 
             codec_flags = AudioService._get_codec_flags(out_fmt)
-            cmd = [
-                ffmpeg_bin, "-y",
-                "-ss", f"{start:.3f}",
-                "-i", in_path,
-                "-t", f"{duration:.3f}",
-            ] + codec_flags + [out_path]
+            cmd = (
+                [
+                    ffmpeg_bin,
+                    "-y",
+                    "-ss",
+                    f"{start:.3f}",
+                    "-i",
+                    in_path,
+                    "-t",
+                    f"{duration:.3f}",
+                ]
+                + codec_flags
+                + [out_path]
+            )
 
             result = subprocess.run(cmd, capture_output=True, timeout=300)
             if result.returncode != 0:
@@ -156,8 +171,9 @@ class AudioService:
                 return f.read()
 
     @staticmethod
-    def merge_audio(audio_bytes_list: List[bytes], formats: Optional[List[str]] = None,
-                    output_format: str = "mp3") -> bytes:
+    def merge_audio(
+        audio_bytes_list: List[bytes], formats: Optional[List[str]] = None, output_format: str = "mp3"
+    ) -> bytes:
         """Merge multiple audio files into one."""
         if not audio_bytes_list:
             raise ValueError("No audio files provided")
@@ -180,10 +196,13 @@ class AudioService:
             out_path = os.path.join(tmpdir, f"output.{out_fmt}")
             codec_flags = AudioService._get_codec_flags(out_fmt)
 
-            cmd = [ffmpeg_bin, "-y"] + inputs_cmd + [
-                "-filter_complex", filter_complex,
-                "-map", "[out]"
-            ] + codec_flags + [out_path]
+            cmd = (
+                [ffmpeg_bin, "-y"]
+                + inputs_cmd
+                + ["-filter_complex", filter_complex, "-map", "[out]"]
+                + codec_flags
+                + [out_path]
+            )
 
             result = subprocess.run(cmd, capture_output=True, timeout=300)
             if result.returncode != 0:
@@ -194,8 +213,9 @@ class AudioService:
                 return f.read()
 
     @staticmethod
-    def split_audio(audio_bytes: bytes, input_format: str = "mp3",
-                    segment_seconds: float = 60, output_format: str = "mp3") -> List[bytes]:
+    def split_audio(
+        audio_bytes: bytes, input_format: str = "mp3", segment_seconds: float = 60, output_format: str = "mp3"
+    ) -> List[bytes]:
         """Split audio into segments of given duration."""
         info = AudioService.get_audio_info(audio_bytes, input_format)
         total_duration = info.get("duration_seconds", 0)
@@ -211,16 +231,14 @@ class AudioService:
         return segments
 
     @staticmethod
-    def compress_audio(audio_bytes: bytes, input_format: str = "mp3",
-                       bitrate: str = "128k") -> bytes:
+    def compress_audio(audio_bytes: bytes, input_format: str = "mp3", bitrate: str = "128k") -> bytes:
         """Compress audio by reducing bitrate."""
         in_fmt = input_format.lower().lstrip(".")
         codec_flags = ["-c:a", "libmp3lame", "-b:a", bitrate]
         return AudioService._run_ffmpeg(codec_flags, audio_bytes, f".{in_fmt}", ".mp3")
 
     @staticmethod
-    def convert_format(audio_bytes: bytes, input_format: str, output_format: str,
-                       bitrate: str = "192k") -> bytes:
+    def convert_format(audio_bytes: bytes, input_format: str, output_format: str, bitrate: str = "192k") -> bytes:
         """Convert audio from one format to another."""
         in_fmt = input_format.lower().lstrip(".")
         out_fmt = output_format.lower().lstrip(".")
@@ -228,8 +246,7 @@ class AudioService:
         return AudioService._run_ffmpeg(codec_flags, audio_bytes, f".{in_fmt}", f".{out_fmt}")
 
     @staticmethod
-    def change_speed(audio_bytes: bytes, speed: float = 1.5,
-                     input_format: str = "mp3") -> bytes:
+    def change_speed(audio_bytes: bytes, speed: float = 1.5, input_format: str = "mp3") -> bytes:
         """Change audio playback speed without changing pitch using atempo filter."""
         in_fmt = input_format.lower().lstrip(".")
         speed = max(0.5, min(2.0, float(speed)))
@@ -237,16 +254,14 @@ class AudioService:
         return AudioService._run_ffmpeg(codec_flags, audio_bytes, f".{in_fmt}", f".{in_fmt}")
 
     @staticmethod
-    def change_volume(audio_bytes: bytes, db_change: float = 6.0,
-                      input_format: str = "mp3") -> bytes:
+    def change_volume(audio_bytes: bytes, db_change: float = 6.0, input_format: str = "mp3") -> bytes:
         """Change audio volume by decibels."""
         in_fmt = input_format.lower().lstrip(".")
         codec_flags = ["-filter:a", f"volume={db_change}dB"] + AudioService._get_codec_flags(in_fmt)
         return AudioService._run_ffmpeg(codec_flags, audio_bytes, f".{in_fmt}", f".{in_fmt}")
 
     @staticmethod
-    def fade_in(audio_bytes: bytes, duration_ms: int = 3000,
-                input_format: str = "mp3") -> bytes:
+    def fade_in(audio_bytes: bytes, duration_ms: int = 3000, input_format: str = "mp3") -> bytes:
         """Apply fade in effect."""
         in_fmt = input_format.lower().lstrip(".")
         dur_s = max(0.1, duration_ms / 1000.0)
@@ -254,20 +269,20 @@ class AudioService:
         return AudioService._run_ffmpeg(codec_flags, audio_bytes, f".{in_fmt}", f".{in_fmt}")
 
     @staticmethod
-    def fade_out(audio_bytes: bytes, duration_ms: int = 3000,
-                 input_format: str = "mp3") -> bytes:
+    def fade_out(audio_bytes: bytes, duration_ms: int = 3000, input_format: str = "mp3") -> bytes:
         """Apply fade out effect."""
         in_fmt = input_format.lower().lstrip(".")
         info = AudioService.get_audio_info(audio_bytes, in_fmt)
         total_dur = max(0.5, info.get("duration_seconds", 5.0))
         dur_s = max(0.1, min(total_dur, duration_ms / 1000.0))
         start_s = max(0.0, total_dur - dur_s)
-        codec_flags = ["-filter:a", f"afade=t=out:st={start_s:.3f}:d={dur_s:.3f}"] + AudioService._get_codec_flags(in_fmt)
+        codec_flags = ["-filter:a", f"afade=t=out:st={start_s:.3f}:d={dur_s:.3f}"] + AudioService._get_codec_flags(
+            in_fmt
+        )
         return AudioService._run_ffmpeg(codec_flags, audio_bytes, f".{in_fmt}", f".{in_fmt}")
 
     @staticmethod
-    def extract_from_video(video_bytes: bytes, video_format: str = "mp4",
-                           output_format: str = "mp3") -> bytes:
+    def extract_from_video(video_bytes: bytes, video_format: str = "mp4", output_format: str = "mp3") -> bytes:
         """Extract audio track from a video file."""
         v_fmt = video_format.lower().lstrip(".")
         out_fmt = output_format.lower().lstrip(".")

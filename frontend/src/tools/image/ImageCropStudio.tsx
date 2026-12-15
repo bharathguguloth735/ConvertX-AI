@@ -5,12 +5,16 @@ import {
   Download, RefreshCw, ZoomIn, ZoomOut,
   Ratio, SlidersHorizontal, Lock, Unlock, Copy, Check,
   RotateCw, RotateCcw, FlipHorizontal, FlipVertical,
-  Circle, Square, ArrowLeftRight, Sparkles, ShieldCheck,
+  Circle, Square, ArrowLeftRight, ShieldCheck,
   Upload, HardDrive
 } from 'lucide-react';
 import BackToToolsButton from '@/components/BackToToolsButton';
+import { GuestModeBanner } from '../common/GuestModeBanner';
 import apiClient from '@/api/client';
 import toast from 'react-hot-toast';
+import { SubscriptionDownloadGate, SubscriptionRequiredModal } from '@/components/SubscriptionDownloadGate';
+import { useToolSubscriptionGate } from '@/hooks/useToolSubscriptionGate';
+import { useToolKeyboardAndPaste } from '@/hooks/useToolKeyboardAndPaste';
 
 // ─── Preset Definitions ───────────────────────────────────────────────────────
 
@@ -59,6 +63,8 @@ interface CropRect {
 }
 
 export const ImageCropStudio: React.FC = () => {
+  const gate = useToolSubscriptionGate('image-crop', 'Crop Image');
+  const [showUpgradeModal, setShowUpgradeModal] = useState(false);
   // File & image state
   const [file, setFile] = useState<File | null>(null);
   const [sourceImage, setSourceImage] = useState<HTMLImageElement | null>(null);
@@ -202,19 +208,17 @@ export const ImageCropStudio: React.FC = () => {
     maxSize: 50 * 1024 * 1024,
   });
 
-  // Handle clipboard image paste (Ctrl+V)
-  useEffect(() => {
-    const handlePaste = (e: ClipboardEvent) => {
-      if (e.clipboardData && e.clipboardData.files.length > 0) {
-        const item = e.clipboardData.files[0];
-        if (item.type.startsWith('image/')) {
-          loadFromBlobOrFile(item, item.name || 'pasted-image.png');
-        }
-      }
-    };
-    window.addEventListener('paste', handlePaste);
-    return () => window.removeEventListener('paste', handlePaste);
-  }, [loadFromBlobOrFile]);
+  // Handle clipboard image paste (Ctrl+V) and Enter to crop/export
+  useToolKeyboardAndPaste({
+    acceptExtensions: ['image/*'],
+    multiple: false,
+    onPasteFiles: (pasted) => loadFromBlobOrFile(pasted[0], pasted[0].name || 'pasted-image.png'),
+    pasteToastLabel: 'Image Cropper',
+    unsupportedPasteMessage: 'Only image files (JPG, PNG, WebP, BMP, TIFF) can be pasted here.',
+    onSubmit: () => handleDirectDownload(),
+    canSubmit: Boolean(file && !isProcessing && !showUpgradeModal),
+    disabled: showUpgradeModal,
+  });
 
   // ─── Recalculate Stage Size on Resize ───────────────────────────────────────
 
@@ -598,6 +602,10 @@ export const ImageCropStudio: React.FC = () => {
   };
 
   const handleDirectDownload = async () => {
+    if (gate.isSubscriptionLocked) {
+      setShowUpgradeModal(true);
+      return;
+    }
     setIsProcessing(true);
     const toastId = toast.loading('Exporting cropped image...');
 
@@ -633,6 +641,10 @@ export const ImageCropStudio: React.FC = () => {
   };
 
   const handleCopyToClipboard = async () => {
+    if (gate.isSubscriptionLocked) {
+      setShowUpgradeModal(true);
+      return;
+    }
     try {
       const { blob } = await renderFinalCroppedBlob();
       // Ensure PNG format for ClipboardItem API support
@@ -678,14 +690,14 @@ export const ImageCropStudio: React.FC = () => {
   });
 
   return (
-    <div className="min-h-screen pt-24 sm:pt-28 pb-16 sm:pb-20 px-3 sm:px-6 max-w-7xl mx-auto text-slate-800 relative z-10">
+    <div className="pt-[66px] sm:pt-[72px] pb-4 sm:pb-6 px-3 sm:px-6 max-w-7xl mx-auto w-full text-slate-800 relative z-10">
 
       {/* ─── FAST-ACCESS TOP COMMAND & BREADCRUMB BAR ─── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 mb-5 border-b border-slate-200/80">
-        <div className="flex items-center gap-3">
+      <div className="flex items-center justify-between gap-3 pb-2.5 mb-3 border-b border-slate-200/80">
+        <div className="flex items-center gap-3 min-w-0">
           <BackToToolsButton />
-          <div className="h-5 w-px bg-slate-200 hidden sm:block" />
-          <div className="flex items-center gap-2 text-xs font-mono text-slate-500">
+          <div className="h-4 w-px bg-slate-200 hidden md:block shrink-0" />
+          <div className="hidden md:flex items-center gap-2 text-xs font-medium text-slate-500 whitespace-nowrap">
             <span className="font-semibold text-slate-700">Image Tools</span>
             <span>/</span>
             <span className="text-blue-600 font-bold">Image Cropper Studio</span>
@@ -711,10 +723,12 @@ export const ImageCropStudio: React.FC = () => {
         )}
       </div>
 
+      <GuestModeBanner className="mb-3.5 sm:mb-4" />
+
       {/* ─── HEADER TITLE BAR ─── */}
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3.5">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-blue-600 via-indigo-600 to-violet-600 text-white flex items-center justify-center shadow-md flex-shrink-0">
+          <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-brand-600 to-brand-500 text-white flex items-center justify-center shadow-md flex-shrink-0">
             <Crop className="w-6 h-6" />
           </div>
           <div>
@@ -1326,7 +1340,6 @@ export const ImageCropStudio: React.FC = () => {
                 <div className="pt-2 border-t border-slate-100 space-y-2">
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
-                      <Sparkles className="w-3.5 h-3.5 text-blue-600" />
                       Live Crop Preview
                     </span>
                     <span className="font-mono text-slate-500 font-semibold">
@@ -1484,33 +1497,43 @@ export const ImageCropStudio: React.FC = () => {
 
               {/* Action Buttons: Direct Download + Clipboard Copy */}
               <div className="pt-2 border-t border-slate-100 space-y-2">
-                <button
-                  type="button"
-                  onClick={handleDirectDownload}
-                  disabled={isProcessing}
-                  className="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600 hover:from-blue-700 hover:to-indigo-700 text-white font-extrabold text-sm shadow-lg shadow-blue-500/25 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-                >
-                  <Download className="w-4 h-4" />
-                  <span>{isProcessing ? 'Processing Crop...' : 'Download Cropped Image'}</span>
-                </button>
+                <SubscriptionDownloadGate gate={gate} actionLabel="downloading the cropped image">
+                  <div className="space-y-2">
+                    <button
+                      type="button"
+                      onClick={handleDirectDownload}
+                      disabled={isProcessing}
+                      className="w-full py-3.5 px-4 rounded-2xl bg-brand-600 hover:bg-brand-700 text-white font-extrabold text-sm shadow-md shadow-brand-500/20 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                    >
+                      <Download className="w-4 h-4" />
+                      <span>{isProcessing ? 'Processing Crop...' : 'Download Cropped Image'}</span>
+                    </button>
 
-                <button
-                  type="button"
-                  onClick={handleCopyToClipboard}
-                  className="w-full py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition-colors flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  {hasCopied ? (
-                    <>
-                      <Check className="w-3.5 h-3.5 text-emerald-600" />
-                      <span className="text-emerald-700">Copied to Clipboard!</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-3.5 h-3.5 text-slate-500" />
-                      <span>Copy Cropped Image to Clipboard</span>
-                    </>
-                  )}
-                </button>
+                    <button
+                      type="button"
+                      onClick={handleCopyToClipboard}
+                      className="w-full py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                    >
+                      {hasCopied ? (
+                        <>
+                          <Check className="w-3.5 h-3.5 text-emerald-600" />
+                          <span className="text-emerald-700">Copied to Clipboard!</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3.5 h-3.5 text-slate-500" />
+                          <span>Copy Cropped Image to Clipboard</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </SubscriptionDownloadGate>
+                <SubscriptionRequiredModal
+                  isOpen={showUpgradeModal}
+                  onClose={() => setShowUpgradeModal(false)}
+                  gate={gate}
+                  actionLabel="downloading or copying the cropped image"
+                />
               </div>
 
               {/* Security & Quality Guarantee */}

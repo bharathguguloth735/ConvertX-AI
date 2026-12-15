@@ -16,10 +16,8 @@ Such legacy databases should be migrated with:
     alembic downgrade base && alembic upgrade head
 to start fresh, or keep running this no-op stamp.
 """
+
 from typing import Sequence, Union
-
-from alembic import op
-
 
 # revision identifiers, used by Alembic.
 revision: str = "a1f2c3d4e5b6"

@@ -1,24 +1,33 @@
 """
-DocuFlow AI — Contact & Policy Support API
+ConvertXAI — Contact & Policy Support API
 Handles inquiries from /contact and in-page legal policy support dialogs,
 generates tracked Support Ticket IDs, persists to relational and document stores,
 and enables real-time ticket status tracking.
 """
-import uuid
+
 import logging
 from datetime import datetime, timezone
-from typing import Optional, Dict, Any
-from fastapi import APIRouter, HTTPException, status, Depends
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, EmailStr
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func
 
+from app.config import settings
 from app.database import get_db
-from app.models.core import SupportTicket
-from app.services.email.email_service import email_service
 from app.database_mongo import get_mongo_db
+from app.models.core import SupportTicket, generate_short_ticket_id
+from app.security.captcha import verify_captcha_dependency
+from app.security.input_sanitizer import sanitize_email, sanitize_text
+from app.services.dependencies import get_email_service
+from app.services.email.email_service import (
+    SAFE_EMAIL_FAILURE_MESSAGE,
+    EmailService,
+    sanitize_public_email_error,
+)
 
-logger = logging.getLogger("docuflow.contact")
+logger = logging.getLogger("convertxai.contact")
 router = APIRouter(tags=["Contact & Support"])
 
 
@@ -43,21 +52,38 @@ def _mask_email(email: str) -> str:
     return f"{masked}@{domain}"
 
 
-@router.post("/api/contact")
-@router.post("/contact")
+async def generate_unique_ticket_id(db: AsyncSession) -> str:
+    """
+    Generate a clean, memorable ConvertXAI Ticket ID formatted as CNAI-XXXXX (5 digits).
+    Ensures collision-free uniqueness across the database (e.g. CNAI-48291).
+    """
+    for _ in range(15):
+        candidate = generate_short_ticket_id()
+        existing = await db.scalar(select(SupportTicket.id).where(SupportTicket.id == candidate))
+        if not existing:
+            return candidate
+    return generate_short_ticket_id()
+
+
+@router.post("/api/contact", dependencies=[Depends(verify_captcha_dependency)])
+@router.post("/contact", dependencies=[Depends(verify_captcha_dependency)])
 async def submit_contact_form(
     data: ContactFormRequest,
     db: AsyncSession = Depends(get_db),
+    mail_service: EmailService = Depends(get_email_service),
 ):
     """
     Process incoming support requests, legal policy questions, and general feedback.
     Generates a tracked Ticket ID, persists to SQL SupportTicket table (for Admin Panel)
     and MongoDB, and dispatches confirmation & alert emails.
     """
-    clean_name = data.name.strip()
-    clean_email = data.email.lower().strip()
-    clean_subject = data.subject.strip() or "General Inquiry"
-    clean_message = data.message.strip()
+    # Security Essential #6: Sanitize all user-supplied text inputs
+    clean_name = sanitize_text(data.name, field_name="contact_name", max_length=200)
+    clean_email = sanitize_email(data.email)
+    clean_subject = sanitize_text(
+        data.subject.strip() or "General Inquiry", field_name="contact_subject", max_length=255
+    )
+    clean_message = sanitize_text(data.message, field_name="contact_message", max_length=5000)
 
     if not clean_name or not clean_message:
         raise HTTPException(
@@ -65,15 +91,31 @@ async def submit_contact_form(
             detail="Name and message cannot be empty.",
         )
 
-    # 1. Generate unique, human-friendly Ticket ID (e.g. DF-7C3A8F12)
-    ticket_id = f"DF-{uuid.uuid4().hex[:8].upper()}"
+    # 1. Generate unique, short, memorable Ticket ID (e.g. CNAI-48291)
+    ticket_id = await generate_unique_ticket_id(db)
 
-    # Auto-adjust priority if legal or billing
+    # Auto-adjust priority if legal, compliance, complaint, or billing
     clean_priority = (data.priority or "medium").lower()
     if clean_priority not in ("low", "medium", "high", "urgent"):
         clean_priority = "medium"
     subj_lower = clean_subject.lower()
-    if any(k in subj_lower for k in ["legal", "privacy", "gdpr", "billing", "refund", "charge"]):
+    if any(
+        k in subj_lower
+        for k in [
+            "legal",
+            "privacy",
+            "gdpr",
+            "dpdp",
+            "grievance",
+            "erasure",
+            "consent",
+            "compliance",
+            "complaint",
+            "billing",
+            "refund",
+            "charge",
+        ]
+    ):
         clean_priority = "high"
 
     # 2. Persist in SQL SupportTicket model for Admin Panel
@@ -111,31 +153,62 @@ async def submit_contact_form(
     except Exception as e:
         logger.warning(f"Could not persist contact inquiry to MongoDB: {e}")
 
-    # 4. Send acknowledgment to user with Ticket ID
-    user_res = await email_service.send_contact_confirmation_email(
-        to_email=clean_email,
-        name=clean_name,
-        subject=clean_subject,
-        ticket_id=ticket_id,
-    )
+    # 4. Send acknowledgment to user with Ticket Token and status tracking URL
+    track_url = f"{settings.frontend_url.rstrip('/')}/contact?ticket_id={ticket_id}"
+    try:
+        user_res = await mail_service.send_contact_confirmation_email(
+            to_email=clean_email,
+            name=clean_name,
+            subject=clean_subject,
+            ticket_id=ticket_id,
+            track_url=track_url,
+        )
+    except Exception as exc:
+        logger.warning(f"Unexpected confirmation email error for ticket {ticket_id}: {exc}")
+        user_res = {"success": False, "error": SAFE_EMAIL_FAILURE_MESSAGE}
 
     # 5. Send notification alert to admin with Ticket ID
-    admin_res = await email_service.send_admin_contact_alert(
-        sender_name=clean_name,
-        sender_email=clean_email,
-        subject=clean_subject,
-        message=clean_message,
-        ticket_id=ticket_id,
+    try:
+        admin_res = await mail_service.send_admin_contact_alert(
+            sender_name=clean_name,
+            sender_email=clean_email,
+            subject=clean_subject,
+            message=clean_message,
+            ticket_id=ticket_id,
+        )
+    except Exception as exc:
+        logger.warning(f"Unexpected admin alert email error for ticket {ticket_id}: {exc}")
+        admin_res = {"success": False, "error": SAFE_EMAIL_FAILURE_MESSAGE}
+
+    confirmation_sent = bool(user_res.get("success", False))
+    confirmation_error = (
+        None if confirmation_sent else sanitize_public_email_error(user_res.get("error") or SAFE_EMAIL_FAILURE_MESSAGE)
+    )
+    admin_alert_sent = bool(admin_res.get("success", False))
+    admin_alert_error = (
+        None if admin_alert_sent else sanitize_public_email_error(admin_res.get("error") or SAFE_EMAIL_FAILURE_MESSAGE)
     )
 
-    logger.info(f"Support ticket {ticket_id} from {clean_email} [{clean_subject}] | user_email={user_res.get('success')}, admin_alert={admin_res.get('success')}")
+    logger.info(
+        f"Support ticket {ticket_id} from {clean_email} [{clean_subject}] | "
+        f"user_email={confirmation_sent}, admin_alert={admin_alert_sent}"
+    )
+
+    msg = (
+        f"Email sent successfully. Your ticket #{ticket_id} has been registered and confirmation was sent to {clean_email}."
+        if confirmation_sent
+        else f"Your ticket #{ticket_id} has been registered, but email sending failed. We regret the inconvenience."
+    )
 
     return {
         "success": True,
         "ticket_id": ticket_id,
-        "message": f"Your support ticket #{ticket_id} has been registered! Our team will respond within 2 business days.",
-        "confirmation_sent": user_res.get("success", False),
-        "admin_alert_sent": admin_res.get("success", False),
+        "track_url": track_url,
+        "message": msg,
+        "confirmation_sent": confirmation_sent,
+        "confirmation_error": confirmation_error,
+        "admin_alert_sent": admin_alert_sent,
+        "admin_alert_error": admin_alert_error,
     }
 
 
@@ -157,8 +230,29 @@ async def get_ticket_status(
             detail="Ticket ID cannot be empty.",
         )
 
+    # Build potential candidate variants for flexible, user-friendly lookups
+    candidate_ids = {raw_id.lower()}
+    raw_upper = raw_id.upper()
+
+    # Short CNAI-XXXXX lookup (also supports CNAI12345 or bare 5-digit number)
+    if raw_upper.startswith("CNAI") and not raw_upper.startswith("CNAI-"):
+        candidate_ids.add(f"cnai-{raw_id[4:].strip()}".lower())
+    if raw_upper.startswith("CNAI-"):
+        candidate_ids.add(f"cnai{raw_id[5:].strip()}".lower())
+    # Legacy CT-XXXXXXX lookup compatibility
+    if raw_upper.startswith("CT") and not raw_upper.startswith("CT-"):
+        candidate_ids.add(f"ct-{raw_id[2:].strip()}".lower())
+    if raw_upper.startswith("CT-"):
+        candidate_ids.add(f"ct{raw_id[3:].strip()}".lower())
+    # Bare digits lookup
+    if raw_id.isdigit():
+        candidate_ids.add(f"cnai-{raw_id}".lower())
+        candidate_ids.add(f"cnai{raw_id}".lower())
+        candidate_ids.add(f"ct-{raw_id}".lower())
+        candidate_ids.add(f"ct{raw_id}".lower())
+
     # 1. Look up in SQL SupportTicket table
-    query = select(SupportTicket).where(func.lower(SupportTicket.id) == raw_id.lower())
+    query = select(SupportTicket).where(func.lower(SupportTicket.id).in_(list(candidate_ids)))
     result = await db.execute(query)
     ticket = result.scalar_one_or_none()
 
@@ -167,12 +261,8 @@ async def get_ticket_status(
         try:
             mongo_db = get_mongo_db()
             if mongo_db is not None:
-                m_rec = await mongo_db["contact_inquiries"].find_one({
-                    "$or": [
-                        {"ticket_id": raw_id.upper()},
-                        {"ticket_id": raw_id},
-                    ]
-                })
+                m_filter = [{"ticket_id": c.upper()} for c in candidate_ids] + [{"ticket_id": c} for c in candidate_ids]
+                m_rec = await mongo_db["contact_inquiries"].find_one({"$or": m_filter})
                 if m_rec:
                     return {
                         "found": True,
@@ -187,7 +277,7 @@ async def get_ticket_status(
                             "admin_notes": m_rec.get("admin_notes"),
                             "created_at": m_rec.get("created_at"),
                             "updated_at": m_rec.get("created_at"),
-                        }
+                        },
                     }
         except Exception as e:
             logger.warning(f"Mongo ticket fallback check error: {e}")
@@ -210,5 +300,5 @@ async def get_ticket_status(
             "admin_notes": ticket.admin_notes,
             "created_at": ticket.created_at.isoformat() if ticket.created_at else None,
             "updated_at": ticket.updated_at.isoformat() if ticket.updated_at else None,
-        }
+        },
     }

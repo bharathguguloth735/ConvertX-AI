@@ -1,24 +1,26 @@
 """
-DocuFlow AI — Social Media Service Registry & Storage Manager
+ConvertXAI — Social Media Service Registry & Storage Manager
 Central service to manage providers, temporary media caching, and cleanup.
 """
-import os
+
+import asyncio
 import glob
-import logging
 import hashlib
 import json
-import uuid
+import logging
+import os
 import time
-import asyncio
-from datetime import datetime, timezone, timedelta
-from typing import Dict, List, Optional, Tuple, Any
-from app.config import settings
-from app.services.social.provider_base import SocialMediaProvider, SocialMediaMetadata, MediaOption
-from app.services.social.instagram_provider import InstagramProvider
-from app.services.social.generic_video_provider import GenericVideoProvider
-from app.security.rate_limiter import _get_redis_client
+import uuid
+from datetime import datetime, timezone
+from typing import Dict, Optional, Tuple
 
-logger = logging.getLogger("docuflow.social.service")
+from app.config import settings
+from app.security.rate_limiter import _get_redis_client
+from app.services.social.generic_video_provider import GenericVideoProvider
+from app.services.social.instagram_provider import InstagramProvider
+from app.services.social.provider_base import SocialMediaMetadata, SocialMediaProvider
+
+logger = logging.getLogger("convertxai.social.service")
 
 # Directory for storing temporary social downloads before cleanup
 TEMP_SOCIAL_DIR = os.path.join(settings.storage_local_path, "social_temp")
@@ -45,21 +47,62 @@ class SocialMediaService:
         self._providers[provider.platform_name.lower()] = provider
         logger.info(f"Registered SocialMediaProvider: {provider.platform_name}")
 
-    def get_provider_for_url(self, url: str, platform_hint: Optional[str] = None) -> Optional[SocialMediaProvider]:
-        """Find matching provider for URL with optional platform hint."""
+    @staticmethod
+    def _normalize_url_input(url: str) -> str:
+        """Extract HTTP/HTTPS URL from share text or prepend https:// for bare supported domains."""
         if not url:
+            return ""
+        raw = url.strip()
+        if not raw:
+            return ""
+        import re
+
+        match = re.search(r"https?://[^\s<>\"']+", raw, re.IGNORECASE)
+        if match:
+            return match.group(0).rstrip(".,);]>")
+        known_hosts = (
+            "instagram.com",
+            "www.instagram.com",
+            "instagr.am",
+            "youtube.com",
+            "www.youtube.com",
+            "m.youtube.com",
+            "youtu.be",
+            "tiktok.com",
+            "www.tiktok.com",
+            "twitter.com",
+            "www.twitter.com",
+            "x.com",
+            "www.x.com",
+            "facebook.com",
+            "www.facebook.com",
+            "fb.watch",
+            "vimeo.com",
+            "reddit.com",
+            "www.reddit.com",
+        )
+        for token in raw.split():
+            cleaned_tok = token.rstrip(".,);]>")
+            lowered_tok = cleaned_tok.lower()
+            if any(lowered_tok.startswith(host + "/") or lowered_tok == host for host in known_hosts):
+                return f"https://{cleaned_tok}"
+        return raw
+
+    def get_provider_for_url(self, url: str, platform_hint: Optional[str] = None) -> Optional[SocialMediaProvider]:
+        """Find matching provider for URL without allowing stale UI tab hints to reject other valid video URLs."""
+        normalized_url = self._normalize_url_input(url)
+        if not normalized_url:
             return None
-        clean_url = url.strip().lower()
+        clean_url = normalized_url.strip().lower()
         if "instagram.com" in clean_url or "instagr.am" in clean_url:
             return self._providers.get("instagram")
-        
-        # If user explicitly selected instagram tab
-        if platform_hint == "instagram":
-            return self._providers.get("instagram")
 
-        # Fallback to generic video provider for any web URL
+        # Any valid HTTP/HTTPS URL routes to GenericVideoProvider (even if stale tab hint was "instagram")
         if clean_url.startswith("http://") or clean_url.startswith("https://"):
             return self._providers.get("video_url")
+
+        if platform_hint == "instagram":
+            return self._providers.get("instagram")
 
         return None
 
@@ -68,33 +111,40 @@ class SocialMediaService:
         Validate URL syntax & provider support.
         Returns (is_valid, platform, message).
         """
-        provider = self.get_provider_for_url(url, platform_hint)
+        normalized_url = self._normalize_url_input(url)
+        provider = self.get_provider_for_url(normalized_url, platform_hint)
         if not provider:
             return False, "unknown", "This URL is not supported."
 
-        is_valid, msg = provider.validate_url(url)
+        is_valid, msg = provider.validate_url(normalized_url)
         return is_valid, provider.platform_name, msg or ("Valid URL" if is_valid else "This URL is not supported.")
 
     async def analyze_url(self, url: str, platform_hint: Optional[str] = None) -> SocialMediaMetadata:
         """
         Analyze public URL and retrieve metadata & media options.
         """
-        provider = self.get_provider_for_url(url, platform_hint)
+        normalized_url = self._normalize_url_input(url)
+        provider = self.get_provider_for_url(normalized_url, platform_hint)
         if not provider:
             raise ValueError("This URL is not supported.")
 
-        return await provider.get_metadata(url)
+        return await provider.get_metadata(normalized_url)
 
-    async def download_media(self, url: str, option_id: str, platform_hint: Optional[str] = None) -> Tuple[bytes, str, str]:
+    async def download_media(
+        self, url: str, option_id: str, platform_hint: Optional[str] = None
+    ) -> Tuple[bytes, str, str]:
         """
         Download user-selected option of permitted public media.
         Uses distributed Redis locking to prevent duplicate parallel downloads
         of viral media content, with deduplication caching and local fallback.
         Returns (content_bytes, filename, mime_type).
         """
-        provider = self.get_provider_for_url(url, platform_hint)
+        normalized_url = self._normalize_url_input(url)
+        provider = self.get_provider_for_url(normalized_url, platform_hint)
         if not provider:
             raise ValueError("This URL is not supported.")
+
+        url = normalized_url
 
         url_hash = hashlib.sha256(f"{url.strip().lower()}:{option_id}".encode()).hexdigest()
         lock_key = f"lock:media_download:{url_hash}"

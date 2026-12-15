@@ -1,25 +1,31 @@
 """
-DocuFlow AI — PDF Celery Tasks
+ConvertXAI — PDF Celery Tasks
 """
+
 import uuid
 from datetime import datetime, timezone
-from celery import shared_task
+from typing import Any, Optional
+
+from app.workers._db import get_sync_session
 from app.workers.celery_app import celery_app
 
 
 def _get_sync_db():
-    """Get a synchronous SQLAlchemy session for Celery workers."""
-    from sqlalchemy import create_engine
-    from sqlalchemy.orm import sessionmaker
-    from app.config import settings
-    engine = create_engine(settings.sync_database_url)
-    SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
-    return SessionLocal()
+    """Get a synchronous SQLAlchemy session for Celery workers from the shared engine."""
+    return get_sync_session()
 
 
-def _update_job(db, job_id: str, status: str, progress: int = 0,
-                output_file_id: str = None, error_message: str = None, result: dict = None):
-    from app.models import ProcessingJob, JobStatus
+def _update_job(
+    db,
+    job_id: str,
+    status: str,
+    progress: int = 0,
+    output_file_id: Optional[str] = None,
+    error_message: Optional[str] = None,
+    result: Optional[Any] = None,
+):
+    from app.models import ProcessingJob
+
     job = db.query(ProcessingJob).filter(ProcessingJob.id == job_id).first()
     if job:
         job.status = status
@@ -31,47 +37,85 @@ def _update_job(db, job_id: str, status: str, progress: int = 0,
             job.output_file_id = output_file_id
         if error_message:
             job.error_message = error_message
-        if result:
+        if result is not None:
             import json
+
             job.result = json.dumps(result) if isinstance(result, (dict, list)) else str(result)
         if status == "completed":
             job.completed_at = now
             if job.started_at:
-                job.processing_time_ms = int(
-                    (job.completed_at - job.started_at).total_seconds() * 1000
-                )
+                job.processing_time_ms = int((job.completed_at - job.started_at).total_seconds() * 1000)
         db.commit()
 
-        # Trigger webhook if job hits a terminal state
+        # Broadcast real-time WebSocket progress update
+        try:
+            from app.services.websocket_manager import publish_job_progress
+
+            publish_job_progress(
+                job_id=job.id,
+                status=status,
+                progress=progress,
+                output_file_id=output_file_id,
+                error_message=error_message,
+                result=job.result,
+            )
+        except Exception:
+            pass
+
+        # Emit CloudEvent on terminal state so decoupled subscribers dispatch webhooks/telemetry
         if status in ("completed", "failed"):
-            from app.worker.tasks import dispatch_webhook_task
-            payload = {
-                "job_id": job.id,
-                "status": status,
-                "tool_type": job.job_type,
-                "output_file_id": job.output_file_id,
-                "error_message": job.error_message
-            }
             try:
-                dispatch_webhook_task.delay(job.user_id, f"job.{status}", payload)
+                from app.core.event_bus import CloudEvent, EventTypes, event_bus
+                from app.services.event_subscribers import register_default_event_subscribers
+
+                register_default_event_subscribers(event_bus)
+                event_type = EventTypes.JOB_COMPLETED if status == "completed" else EventTypes.JOB_FAILED
+                event_bus.publish_sync(
+                    CloudEvent(
+                        source="/convertxai/workers/pdf",
+                        type=event_type,
+                        subject=job.id,
+                        data={
+                            "user_id": job.user_id,
+                            "job_id": job.id,
+                            "status": status,
+                            "tool_type": job.job_type,
+                            "output_file_id": job.output_file_id,
+                            "error_message": job.error_message,
+                            "skip_ws": True,
+                        },
+                    )
+                )
             except Exception as e:
                 import logging
-                logging.getLogger("docuflow.tasks").warning(f"Failed to queue webhook task: {e}")
+
+                logging.getLogger("convertxai.tasks").warning(f"Failed to publish job event: {e}")
 
 
-def _create_output_file(db, user_id: str, filename: str, storage_path: str,
-                        mime_type: str, size: int, tool_type: str, category: str):
-    from app.models import File, FileStatus, ToolCategory
+def _create_output_file(
+    db,
+    user_id: str,
+    filename: str,
+    storage_path: str,
+    mime_type: str,
+    size: int,
+    tool_type: str,
+    category: str,
+    file_hash: Optional[str] = None,
+):
+    from app.models import File, FileStatus
+
     f = File(
         id=str(uuid.uuid4()),
         user_id=user_id,
+        file_hash=file_hash,
         original_filename=filename,
         stored_filename=filename,
         storage_path=storage_path,
         mime_type=mime_type,
         file_size=size,
         file_extension="." + filename.rsplit(".", 1)[-1] if "." in filename else "",
-        status=FileStatus.COMPLETED,
+        status=FileStatus.COMPLETED.value,
         tool_type=tool_type,
         is_output=True,
         category=category,
@@ -81,11 +125,23 @@ def _create_output_file(db, user_id: str, filename: str, storage_path: str,
     return f.id
 
 
-@celery_app.task(bind=True, name="pdf.convert")
+@celery_app.task(
+    bind=True,
+    name="pdf.convert",
+    max_retries=3,
+    default_retry_delay=10,
+    retry_backoff=True,
+    retry_backoff_max=120,
+    retry_jitter=True,
+    time_limit=600,
+    soft_time_limit=540,
+)
 def pdf_convert_task(self, job_id: str, input_path: str, user_id: str, options: dict):
     """Background task for PDF conversion operations."""
+    from celery.exceptions import SoftTimeLimitExceeded
+
     from app.services.pdf.pdf_service import PDFService
-    from app.services.storage.storage_service import storage, generate_storage_path
+    from app.services.storage.storage_service import generate_storage_path, storage
 
     db = _get_sync_db()
     try:
@@ -230,13 +286,32 @@ def pdf_convert_task(self, job_id: str, input_path: str, user_id: str, options: 
             out_path = generate_storage_path(user_id, out_filename, "outputs")
             storage.upload_sync(output_bytes, out_path, output_mime)
 
-            output_file_id = _create_output_file(
-                db, user_id, out_filename, out_path, output_mime,
-                len(output_bytes), operation, "pdf"
-            )
-            _update_job(db, job_id, "completed", 100, output_file_id=output_file_id,
-                        result={"output_file_id": output_file_id, "size": len(output_bytes)})
+            import hashlib
 
+            out_hash = hashlib.sha256(output_bytes).hexdigest()
+            output_file_id = _create_output_file(
+                db,
+                user_id,
+                out_filename,
+                out_path,
+                output_mime,
+                len(output_bytes),
+                operation,
+                "pdf",
+                file_hash=out_hash,
+            )
+            _update_job(
+                db,
+                job_id,
+                "completed",
+                100,
+                output_file_id=output_file_id,
+                result={"output_file_id": output_file_id, "size": len(output_bytes)},
+            )
+
+    except SoftTimeLimitExceeded:
+        _update_job(db, job_id, "failed", 0, error_message="Task exceeded time limit and was cancelled.")
+        raise
     except Exception as e:
         _update_job(db, job_id, "failed", error_message=str(e)[:500])
         raise

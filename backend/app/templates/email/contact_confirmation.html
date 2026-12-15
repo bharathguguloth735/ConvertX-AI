@@ -1,18 +1,69 @@
 {% extends "email/base.html" %}
 
+{% block badge %}
+<div class="badge">Support &amp; Feedback Inquiry</div>
+{% endblock %}
+
 {% block content %}
 <h1>Thank You for Contacting {{ app_name }}</h1>
-<p>Hello <strong>{{ name }}</strong>,</p>
-<p>We have received your message regarding <strong>{{ subject }}</strong>. Our support and engineering team will review your inquiry and respond within <strong>2 business days</strong>.</p>
-<div class="card">
-    {% if ticket_id %}
-    <div style="margin-bottom: 12px; padding: 8px 12px; background: rgba(59, 130, 246, 0.15); border-radius: 6px; border: 1px solid #3b82f6; display: inline-block;">
-        <span style="font-size: 11px; text-transform: uppercase; color: #93c5fd; font-weight: bold; letter-spacing: 0.5px;">Ticket ID:</span>
-        <span style="font-family: monospace; font-size: 15px; font-weight: bold; color: #60a5fa; margin-left: 6px;">{{ ticket_id }}</span>
+
+<p>Dear <strong>{{ name }}</strong>,</p>
+
+<p>
+    Thank you for reaching out to us and sharing your valuable feedback. Your inquiry has been successfully received and registered in our support queue.
+</p>
+
+<!-- Ticket Token Card -->
+<div class="card" style="border-left: 4px solid #ef4444; background: #0f172a; padding: 20px; border-radius: 8px; margin: 20px 0;">
+    <div style="font-size: 11px; text-transform: uppercase; color: #94a3b8; font-weight: 700; letter-spacing: 0.05em; margin-bottom: 6px;">
+        Your Official Ticket Token
     </div>
-    {% endif %}
-    <p style="margin: 0; font-size: 13px; color: #94a3b8;"><strong>Inquiry Subject:</strong> {{ subject }}</p>
-    <p style="margin: 6px 0 0 0; font-size: 12px; color: #64748b;">Save your Ticket ID to check real-time resolution status at any time.</p>
+    <div style="font-family: monospace; font-size: 26px; font-weight: 900; color: #f87171; letter-spacing: 1px; margin-bottom: 8px;">
+        #{{ ticket_id }}
+    </div>
+    <p style="margin: 0; font-size: 13px; color: #cbd5e1; line-height: 1.5;">
+        This is your unique tracking token. Please keep it for your reference to verify and monitor the progress of your submitted query.
+    </p>
 </div>
-<p>If you have urgent details to add, simply reply to this email or quote Ticket Reference <strong>{{ ticket_id or '' }}</strong>.</p>
+
+<!-- Team Verification Notice -->
+<div style="margin: 20px 0; padding: 16px; background: rgba(59, 130, 246, 0.08); border: 1px solid rgba(59, 130, 246, 0.25); border-radius: 8px;">
+    <p style="margin: 0 0 6px 0; font-size: 14px; font-weight: 700; color: #60a5fa;">
+        ✔ Verification by the Team
+    </p>
+    <p style="margin: 0; font-size: 13px; color: #cbd5e1; line-height: 1.6;">
+        Our dedicated engineering and support team is actively reviewing and verifying the details of your submitted inquiry. We aim to provide a comprehensive response within <strong>2 business days</strong>.
+    </p>
+</div>
+
+<p style="font-size: 14px; color: #cbd5e1; line-height: 1.6;">
+    You can check and track the live verification status of your query at any time using our online tracking portal:
+</p>
+
+{% if track_url %}
+<div style="text-align: center; margin: 24px 0;">
+    <a href="{{ track_url }}" class="btn" style="background: #dc2626; color: #ffffff; padding: 12px 28px; border-radius: 8px; text-decoration: none; font-weight: 700; display: inline-block;">
+        Track Query Status Now &rarr;
+    </a>
+</div>
+{% endif %}
+
+<!-- Inquiry Details Breakdown -->
+<div style="margin-top: 24px; padding-top: 16px; border-top: 1px solid #334155; font-size: 13px; color: #94a3b8; line-height: 1.6;">
+    <p style="margin: 0 0 6px 0;"><strong>Inquiry Subject:</strong> {{ subject }}</p>
+    <p style="margin: 0 0 6px 0;"><strong>Registered Email:</strong> {{ to_email or name }}</p>
+    <p style="margin: 0 0 16px 0;"><strong>Current Status:</strong> <span style="color: #60a5fa; font-weight: 700;">Received &amp; Under Verification</span></p>
+    <p style="margin: 0; font-size: 12px; color: #64748b;">
+        If you have urgent updates, screenshots, or additional details to share, simply reply directly to this email with your Ticket Token <strong>#{{ ticket_id }}</strong> quoted in the subject.
+    </p>
+</div>
+
+<p style="margin-top: 24px; font-size: 14px; color: #cbd5e1;">
+    Thank you once again for your feedback, patience, and support.
+</p>
+
+<p style="margin: 4px 0 0 0; font-size: 14px; color: #f8fafc; font-weight: 600;">
+    Warm regards,<br>
+    The {{ app_name }} Support &amp; Engineering Team
+</p>
 {% endblock %}

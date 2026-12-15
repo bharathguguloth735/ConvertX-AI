@@ -15,14 +15,14 @@ export const EnterprisePlanCard: React.FC<EnterprisePlanCardProps> = ({
 }) => {
   return (
     <div className="space-y-6">
-      <div className="bg-white rounded-3xl p-6 sm:p-8 border-2 border-indigo-200/90 shadow-md space-y-6 relative overflow-hidden">
+      <div className="bg-white rounded-3xl p-6 sm:p-8 border-2 border-slate-200 shadow-md space-y-6 relative overflow-hidden">
         {/* Ambient Background Accent */}
-        <div className="absolute top-0 right-0 w-96 h-96 bg-gradient-to-br from-indigo-500/10 via-purple-500/10 to-transparent rounded-full blur-3xl pointer-events-none -mr-20 -mt-20" />
+        <div className="absolute top-0 right-0 w-96 h-96 bg-gradient-to-br from-slate-900/5 via-brand-500/5 to-transparent rounded-full blur-3xl pointer-events-none -mr-20 -mt-20" />
 
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 border-b border-slate-100 pb-6 relative z-10">
           <div className="space-y-2">
             <div className="flex items-center gap-2.5 flex-wrap">
-              <span className="px-3 py-1 rounded-full text-[11px] font-black uppercase bg-gradient-to-r from-indigo-600 to-purple-600 text-white flex items-center gap-1.5 shadow-xs">
+              <span className="px-3 py-1 rounded-full text-[11px] font-black uppercase bg-slate-900 text-white flex items-center gap-1.5 shadow-xs">
                 <Crown className="w-3.5 h-3.5 text-amber-300" />
                 Subscribed Plan: Enterprise VIP
               </span>
@@ -35,21 +35,21 @@ export const EnterprisePlanCard: React.FC<EnterprisePlanCardProps> = ({
               </span>
             </div>
             <h2 className="text-2xl sm:text-3xl font-black text-slate-900">
-              DocuFlow Enterprise VIP Plan
+              ConvertXAI Enterprise VIP Plan
             </h2>
             <p className="text-slate-600 text-sm max-w-2xl font-medium leading-relaxed">
-              You are subscribed to the highest tier on DocuFlow AI. Your account operates with dedicated SLA compute, multi-gigabyte processing bandwidth, unlimited AI intelligence, and private REST API infrastructure. No upgrades are required.
+              You are subscribed to the highest tier on ConvertXAI. Your account operates with dedicated SLA compute, multi-gigabyte processing bandwidth, unlimited AI intelligence, and private REST API infrastructure. No upgrades are required.
             </p>
           </div>
 
           <div className="bg-slate-50 border border-slate-200 rounded-2xl p-5 text-right shrink-0 min-w-[220px]">
             <p className="text-xs font-semibold text-slate-500">Plan Rate</p>
             <div className="flex items-baseline justify-end gap-1 my-1">
-              <span className="text-3xl font-black text-indigo-700">₹4,999</span>
+              <span className="text-3xl font-black text-slate-900">₹4,999</span>
               <span className="text-xs font-medium text-slate-500">/month</span>
             </div>
-            <div className="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-900 bg-indigo-100/70 border border-indigo-200 px-2.5 py-0.5 rounded-full">
-              <ShieldCheck className="w-3.5 h-3.5 text-indigo-700" /> 100% Unlocked
+            <div className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-800 bg-slate-100 border border-slate-200 px-2.5 py-0.5 rounded-full">
+              <ShieldCheck className="w-3.5 h-3.5 text-slate-700" /> 100% Unlocked
             </div>
           </div>
         </div>
@@ -131,10 +131,10 @@ export const EnterprisePlanCard: React.FC<EnterprisePlanCardProps> = ({
               </div>
               <h4 className="text-sm font-bold text-slate-900">AI Intelligence & Q&A</h4>
               <p className="text-xs text-slate-600 leading-relaxed">
-                Unlimited AI Summarizer, Document Q&A RAG, OCR Scanner, and Invoice Classifier running on VIP GPU priority.
+                Unlimited AI Document Analyzer, Document Q&A RAG, OCR Scanner, and Invoice Classifier running on VIP GPU priority.
               </p>
               <p className="text-[11px] font-semibold text-slate-500 pt-1 border-t border-slate-200/60">
-                Current Usage: <strong>{aiUsed} AI requests</strong> (Uncapped)
+                Current Usage: <strong>{aiUsed} AI credits used</strong> (Uncapped)
               </p>
             </div>
 
@@ -164,7 +164,7 @@ export const EnterprisePlanCard: React.FC<EnterprisePlanCardProps> = ({
                   <Key className="w-5 h-5 text-indigo-600" />
                 </div>
                 <span className="text-[11px] font-black uppercase text-indigo-700 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded-full">
-                  ✓ Dedicated
+                  Dedicated
                 </span>
               </div>
               <h4 className="text-sm font-bold text-slate-900">Dedicated REST API & Webhooks</h4>
@@ -200,7 +200,7 @@ export const EnterprisePlanCard: React.FC<EnterprisePlanCardProps> = ({
               Launch Batch ZIP Studio
             </Link>
             <Link
-              to="/tools/ai/summarize"
+              to="/tools/ai/analyzer"
               className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs border border-slate-200 transition-colors flex items-center gap-1.5"
             >
               <Bot className="w-3.5 h-3.5 text-purple-600" />

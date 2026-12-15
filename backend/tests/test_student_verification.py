@@ -1,9 +1,10 @@
 """
-DocuFlow AI — Student Verification & ₹9 Plan Tests
+ConvertXAI — Student Verification & ₹9 Plan Tests
 """
+
 import pytest
-from app.services.student.student_verification_service import StudentVerificationService
 from app.models.student import StudentVerificationStatus
+from app.services.student.student_verification_service import StudentVerificationService
 
 
 def test_evaluate_ocr_text_high_confidence():
@@ -41,9 +42,10 @@ def test_evaluate_ocr_text_low_confidence():
 
 @pytest.mark.asyncio
 async def test_duplicate_student_id_detection():
-    from app.database import create_tables, AsyncSessionLocal
-    from app.models.student import StudentVerification, StudentVerificationStatus
     import uuid
+
+    from app.database import AsyncSessionLocal, create_tables
+    from app.models.student import StudentVerification
 
     await create_tables()
 
@@ -75,3 +77,95 @@ async def test_duplicate_student_id_detection():
         self_check = await StudentVerificationService.check_duplicate_id(db, roll_num, user_a)
         assert self_check is None
 
+
+@pytest.mark.asyncio
+async def test_image_student_id_ocr_auto_approval_and_status(mock_user, auth_headers, async_client):
+    """Uploading a readable PNG student ID card extracts text via OCR and unlocks ₹99 pricing."""
+    import io
+
+    from PIL import Image, ImageDraw
+
+    img = Image.new("RGB", (900, 420), "white")
+    draw = ImageDraw.Draw(img)
+    draw.text(
+        (40, 40),
+        "NATIONAL UNIVERSITY\nSTUDENT IDENTITY CARD\nName: Mock Student\nRoll No: 22BCE0412\nValid 2026",
+        fill="black",
+    )
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+
+    res = await async_client.post(
+        "/api/student/verify-id",
+        headers=auth_headers,
+        data={
+            "student_name": "Mock Student",
+            "college_name": "National University",
+            "student_id_number": "22BCE0412",
+            "graduation_year": "2027",
+            "dpdp_consent": "true",
+        },
+        files={"file": ("student_id.png", buf.getvalue(), "image/png")},
+    )
+    assert res.status_code == 200
+    payload = res.json()
+    assert payload["status"] == "approved"
+    assert payload["confidence"] >= 0.60
+
+    status_res = await async_client.get("/api/student/status", headers=auth_headers)
+    assert status_res.status_code == 200
+    status_data = status_res.json()
+    assert status_data["verified"] is True
+    assert status_data["is_eligible_for_9_rupees"] is True
+    assert status_data["is_eligible_for_student_pricing"] is True
+    assert status_data["student_price"] == 99.0
+    assert status_data["discounted_price"] == 99.0
+
+
+@pytest.mark.asyncio
+async def test_student_pricing_consistent_99_inr_across_payment_endpoints(mock_user, auth_headers, async_client):
+    """Razorpay and Stripe catalogs both price Student Plan at ₹99.00 INR and reject stale ₹9 orders."""
+    from app.api.payments import GLOBAL_PLAN_PRICING, PLAN_PRICING
+
+    assert PLAN_PRICING["student"]["price"] == 99.0
+    assert GLOBAL_PLAN_PRICING["student"]["prices"]["INR"] == 99.0
+
+    order_res = await async_client.post(
+        "/api/payments/create-order",
+        headers=auth_headers,
+        json={"plan_id": "student", "billing_name": "Student User", "billing_email": mock_user.email},
+    )
+    assert order_res.status_code == 200
+    order_data = order_res.json()
+    assert order_data["amount"] == 99.0
+    assert order_data["currency"] == "INR"
+
+    bad_verify = await async_client.post(
+        "/api/payments/verify",
+        headers=auth_headers,
+        json={
+            "order_id": order_data["order_id"],
+            "order_token": order_data["order_token"],
+            "transaction_id": f"txn_bad_{order_data['order_id']}",
+            "plan_id": "student",
+            "amount": 9.0,
+            "payment_method": "Razorpay",
+        },
+    )
+    assert bad_verify.status_code == 400
+
+    good_verify = await async_client.post(
+        "/api/payments/verify",
+        headers=auth_headers,
+        json={
+            "order_id": order_data["order_id"],
+            "order_token": order_data["order_token"],
+            "transaction_id": f"txn_ok_{order_data['order_id']}",
+            "plan_id": "student",
+            "amount": 99.0,
+            "payment_method": "Razorpay",
+        },
+    )
+    assert good_verify.status_code == 200
+    assert good_verify.json()["plan"] == "student"
+    assert good_verify.json()["amount"] == 99.0

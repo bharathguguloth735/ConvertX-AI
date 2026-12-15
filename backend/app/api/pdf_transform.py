@@ -1,24 +1,27 @@
 """
-DocuFlow AI — PDF Transform API Router
+ConvertXAI — PDF Transform API Router
 Handles PDF document transformations: compression, repair, margin cropping, rotation, watermarking, and page numbering.
 """
-import uuid
-import logging
-from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
-from sqlalchemy.ext.asyncio import AsyncSession
-import fitz
 
-from app.database import get_db
-from app.models import User, File as FileModel, FileStatus, ToolCategory
-from app.security.dependencies import get_current_user_or_guest
-from app.services.storage.storage_service import storage, generate_storage_path
-from app.services.pdf.pdf_service import PDFService
-from app.security.ai_safety import validate_pdf_resource_limits
+import logging
+import uuid
+from typing import Optional
+
+import fitz
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.api.pdf_common import _upload_temp_file, clean_file_stem
+from app.database import get_db
+from app.models import File as FileModel
+from app.models import FileStatus, ToolCategory, User
+from app.security.ai_safety import validate_pdf_resource_limits
+from app.security.dependencies import get_current_user_or_guest
+from app.services.pdf.pdf_service import PDFService
+from app.services.storage.storage_service import generate_storage_path, storage
 
 router = APIRouter(tags=["PDF Transformations"])
-logger = logging.getLogger("docuflow.api.pdf.transform")
+logger = logging.getLogger("convertxai.api.pdf.transform")
 
 
 @router.post("/compress")
@@ -254,12 +257,18 @@ async def add_watermark(
         out_path = generate_storage_path(current_user.id, out_name, "outputs")
         await storage.upload(watermarked, out_path, "application/pdf")
         out_file = FileModel(
-            id=str(uuid.uuid4()), user_id=current_user.id,
-            original_filename=out_name, stored_filename=out_name,
-            storage_path=out_path, mime_type="application/pdf",
-            file_size=len(watermarked), file_extension=".pdf",
-            status=FileStatus.COMPLETED, tool_type="watermark",
-            category=ToolCategory.PDF, is_output=True,
+            id=str(uuid.uuid4()),
+            user_id=current_user.id,
+            original_filename=out_name,
+            stored_filename=out_name,
+            storage_path=out_path,
+            mime_type="application/pdf",
+            file_size=len(watermarked),
+            file_extension=".pdf",
+            status=FileStatus.COMPLETED,
+            tool_type="watermark",
+            category=ToolCategory.PDF,
+            is_output=True,
         )
         db.add(out_file)
         await db.flush()
@@ -297,12 +306,18 @@ async def add_page_numbers(
         await storage.upload(numbered, out_path, "application/pdf")
 
         out_file = FileModel(
-            id=str(uuid.uuid4()), user_id=current_user.id,
-            original_filename=out_name, stored_filename=out_name,
-            storage_path=out_path, mime_type="application/pdf",
-            file_size=len(numbered), file_extension=".pdf",
-            status=FileStatus.COMPLETED, tool_type="add_page_numbers",
-            category=ToolCategory.PDF, is_output=True,
+            id=str(uuid.uuid4()),
+            user_id=current_user.id,
+            original_filename=out_name,
+            stored_filename=out_name,
+            storage_path=out_path,
+            mime_type="application/pdf",
+            file_size=len(numbered),
+            file_extension=".pdf",
+            status=FileStatus.COMPLETED,
+            tool_type="add_page_numbers",
+            category=ToolCategory.PDF,
+            is_output=True,
         )
         db.add(out_file)
         await db.flush()

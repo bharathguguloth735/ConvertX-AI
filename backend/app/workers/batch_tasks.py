@@ -1,15 +1,18 @@
-"""DocuFlow AI — Batch Processing Celery Task"""
+"""ConvertXAI — Batch Processing Celery Task"""
+
 import io
 import uuid
 import zipfile
+
 from app.workers.celery_app import celery_app
 
 
-@celery_app.task(bind=True, name="batch.process")
+@celery_app.task(bind=True, name="batch.process", time_limit=3600, soft_time_limit=3540)
 def batch_process_task(self, batch_id: str, user_id: str, options: dict):
-    from app.workers.pdf_tasks import _get_sync_db
-    from app.models import BatchJob, JobStatus
+
+    from app.models import BatchJob
     from app.services.storage.storage_service import storage
+    from app.workers.pdf_tasks import _get_sync_db
 
     db = _get_sync_db()
     try:
@@ -35,12 +38,15 @@ def batch_process_task(self, batch_id: str, user_id: str, options: dict):
 
                 if operation == "convert_image":
                     from app.services.image.image_service import ImageService
+
                     out_bytes = ImageService.convert_format(fb, output_format.upper())
                 elif operation == "compress_image":
                     from app.services.image.image_service import ImageService
+
                     out_bytes = ImageService.compress(fb, quality=int(options.get("quality", 70)))
                 elif operation == "pdf_to_txt":
                     from app.services.pdf.pdf_service import PDFService
+
                     text = PDFService.pdf_to_text(fb)
                     out_bytes = text.encode("utf-8")
                     out_name = f"{uuid.uuid4().hex[:8]}.txt"
@@ -72,17 +78,27 @@ def batch_process_task(self, batch_id: str, user_id: str, options: dict):
         batch.status = "completed"
         db.commit()
 
-        # Trigger completion webhook
+        # Emit decoupled CloudEvent for completion webhooks & observability
         try:
-            from app.worker.tasks import dispatch_webhook_task
-            payload = {
-                "batch_id": batch.id,
-                "status": "completed",
-                "processed_files": batch.processed_files,
-                "failed_files": batch.failed_files,
-                "output_zip_path": batch.output_zip_path
-            }
-            dispatch_webhook_task.delay(user_id, "batch.completed", payload)
+            from app.core.event_bus import CloudEvent, EventTypes, event_bus
+            from app.services.event_subscribers import register_default_event_subscribers
+
+            register_default_event_subscribers(event_bus)
+            event_bus.publish_sync(
+                CloudEvent(
+                    source="/convertxai/workers/batch",
+                    type=EventTypes.BATCH_COMPLETED,
+                    subject=batch.id,
+                    data={
+                        "user_id": user_id,
+                        "batch_id": batch.id,
+                        "status": "completed",
+                        "processed_files": batch.processed_files,
+                        "failed_files": batch.failed_files,
+                        "output_zip_path": batch.output_zip_path,
+                    },
+                )
+            )
         except Exception:
             pass
 
@@ -91,19 +107,28 @@ def batch_process_task(self, batch_id: str, user_id: str, options: dict):
             batch.status = "failed"
             batch.error_message = str(e)[:500]
             db.commit()
-            
-            # Trigger failure webhook
+
+            # Emit decoupled CloudEvent for failure webhooks & observability
             try:
-                from app.worker.tasks import dispatch_webhook_task
-                payload = {
-                    "batch_id": batch.id,
-                    "status": "failed",
-                    "error_message": batch.error_message
-                }
-                dispatch_webhook_task.delay(user_id, "batch.failed", payload)
+                from app.core.event_bus import CloudEvent, EventTypes, event_bus
+                from app.services.event_subscribers import register_default_event_subscribers
+
+                register_default_event_subscribers(event_bus)
+                event_bus.publish_sync(
+                    CloudEvent(
+                        source="/convertxai/workers/batch",
+                        type=EventTypes.BATCH_FAILED,
+                        subject=batch.id,
+                        data={
+                            "user_id": user_id,
+                            "batch_id": batch.id,
+                            "status": "failed",
+                            "error_message": batch.error_message,
+                        },
+                    )
+                )
             except Exception:
                 pass
         raise
     finally:
         db.close()
-

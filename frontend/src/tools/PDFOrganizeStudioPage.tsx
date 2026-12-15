@@ -1,4 +1,4 @@
-// DocuFlow AI — Interactive PDF Organize & Page Reorder Studio
+// ConvertXAI — Interactive PDF Organize & Page Reorder Studio
 import React, { useState, useEffect } from 'react';
 import { useDropzone } from 'react-dropzone';
 import {
@@ -9,7 +9,6 @@ import {
   Copy,
   Download,
   Loader2,
-  Sparkles,
   FileText,
   RotateCcw,
   CheckCircle2,
@@ -20,10 +19,15 @@ import {
 } from 'lucide-react';
 import api from '@/api/client';
 import toast from 'react-hot-toast';
-import { getDownloadUrlWithToken } from '@/utils/downloadHelper';
+import { downloadFile, getDownloadUrlWithToken } from '@/utils/downloadHelper';
 import { BackToToolsButton } from '@/components/BackToToolsButton';
+import { SubscriptionDownloadGate } from '@/components/SubscriptionDownloadGate';
+import { useToolSubscriptionGate } from '@/hooks/useToolSubscriptionGate';
 import { ToolDropZone } from './common/ToolDropZone';
+import { GuestModeBanner } from './common/GuestModeBanner';
 import { organizeLocally, downloadLocalPDF } from '@/utils/clientPdfEngine';
+import { CustomOutputNameField, buildFinalFilename } from './common/CustomOutputNameField';
+import { useToolKeyboardAndPaste } from '@/hooks/useToolKeyboardAndPaste';
 
 interface PageItem {
   id: string;
@@ -35,17 +39,33 @@ interface PageItem {
 }
 
 export const PDFOrganizeStudioPage: React.FC = () => {
+  const gate = useToolSubscriptionGate('pdf-organize', 'Organize PDF');
   const [file, setFile] = useState<File | null>(null);
   const [pages, setPages] = useState<PageItem[]>([]);
   const [isLoadingPages, setIsLoadingPages] = useState<boolean>(false);
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
   const [localInstantMode, setLocalInstantMode] = useState<boolean>(false);
+  const [customFilename, setCustomFilename] = useState<string>('');
   const [result, setResult] = useState<{
     download_url: string;
     filename: string;
     size?: number;
     pages?: number;
   } | null>(null);
+
+  // Scroll to Result Card at top when conversion completes, preventing footer clamping
+  useEffect(() => {
+    if (result) {
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+      if (document.documentElement) document.documentElement.scrollTop = 0;
+      if (document.body) document.body.scrollTop = 0;
+
+      const timer = setTimeout(() => {
+        window.scrollTo({ top: 0, left: 0, behavior: 'smooth' });
+      }, 50);
+      return () => clearTimeout(timer);
+    }
+  }, [result]);
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     accept: { 'application/pdf': ['.pdf'] },
@@ -57,29 +77,20 @@ export const PDFOrganizeStudioPage: React.FC = () => {
     },
   });
 
-  // Global Clipboard Paste Handler (Ctrl+V)
-  useEffect(() => {
-    const handlePaste = (e: ClipboardEvent) => {
-      const items = e.clipboardData?.items;
-      if (!items) return;
-      for (let i = 0; i < items.length; i++) {
-        if (items[i].kind === 'file') {
-          const f = items[i].getAsFile();
-          if (f && (f.type === 'application/pdf' || /\.pdf$/i.test(f.name))) {
-            handleLoadPDF(f);
-            toast.success(`Loaded ${f.name} from clipboard!`);
-            break;
-          }
-        }
-      }
-    };
-    window.addEventListener('paste', handlePaste);
-    return () => window.removeEventListener('paste', handlePaste);
-  }, []);
-
+  // Global Ctrl+V PDF Paste & Enter to Save Organized PDF via shared hook
+  useToolKeyboardAndPaste({
+    acceptExtensions: ['pdf'],
+    multiple: false,
+    onPasteFiles: (pasted) => handleLoadPDF(pasted[0]),
+    pasteToastLabel: 'Organize PDF',
+    unsupportedPasteMessage: 'Only PDF files can be pasted into Organize PDF.',
+    onSubmit: () => handleSaveOrganizedPDF(),
+    canSubmit: Boolean(file && pages.length > 0 && !isProcessing && !result),
+  });
 
   const handleLoadPDF = async (selectedFile: File) => {
     setFile(selectedFile);
+    setCustomFilename(`${selectedFile.name.replace(/\.[^/.]+$/, '')}_organized.pdf`);
     setResult(null);
     setIsLoadingPages(true);
 
@@ -172,6 +183,7 @@ export const PDFOrganizeStudioPage: React.FC = () => {
   const handleSaveOrganizedPDF = async () => {
     if (!file || pages.length === 0) return;
     setIsProcessing(true);
+    const finalDocName = buildFinalFilename(customFilename, `${file.name.replace(/\.[^/.]+$/, '')}_organized.pdf`, 'pdf');
 
     // ⚡ Local Instant Mode: process entirely in-browser with pdf-lib (zero upload)
     if (localInstantMode) {
@@ -180,8 +192,22 @@ export const PDFOrganizeStudioPage: React.FC = () => {
         const rotations: Record<number, number> = {};
         pages.forEach((p) => { if (p.rotation !== 0) rotations[p.originalPage - 1] = p.rotation; });
         const localResult = await organizeLocally(file, orderedIndices, rotations);
-        downloadLocalPDF(localResult);
-        toast.success(`⚡ Organized locally — ${localResult.pageCount} pages, no upload!`);
+        const namedLocal = { ...localResult, filename: finalDocName };
+        const blob = new Blob([namedLocal.bytes.buffer as ArrayBuffer], { type: 'application/pdf' });
+        const blobUrl = URL.createObjectURL(blob);
+        window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+        setResult({
+          download_url: blobUrl,
+          filename: finalDocName,
+          size: namedLocal.sizeBytes,
+          pages: namedLocal.pageCount,
+        });
+        if (!gate.isSubscriptionLocked) {
+          downloadLocalPDF(namedLocal);
+          toast.success(`⚡ Organized locally — ${localResult.pageCount} pages, no upload!`);
+        } else {
+          toast.success(`Organized ${localResult.pageCount} pages! Upgrade below to download your file.`);
+        }
       } catch (err: any) {
         toast.error('Local processing failed: ' + (err?.message || 'Unknown error'));
       } finally {
@@ -200,11 +226,13 @@ export const PDFOrganizeStudioPage: React.FC = () => {
       const fd = new FormData();
       fd.append('file', file);
       fd.append('pages', JSON.stringify(pageSpecs));
+      fd.append('custom_filename', finalDocName);
 
       const res = await api.post('/pdf/organize', fd, {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
 
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
       setResult(res.data);
       toast.success('PDF successfully organized!');
     } catch (err: any) {
@@ -215,40 +243,61 @@ export const PDFOrganizeStudioPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen pt-20 pb-20 px-4 sm:px-6 relative z-10">
-      <div className="max-w-6xl mx-auto">
+    <div className="pt-[66px] sm:pt-[72px] pb-4 sm:pb-6 px-3 sm:px-6 relative z-10 text-slate-900 dark:text-slate-100">
+      <div className="max-w-6xl mx-auto space-y-3">
         {/* Top Header */}
-        <div className="flex items-center justify-between mb-6">
-          <BackToToolsButton defaultCategory="pdf" />
-          <div className="flex items-center gap-3">
+        <div className="flex items-center justify-between gap-2 sm:gap-3 pb-2.5 border-b border-slate-200/80 dark:border-slate-800">
+          <div className="flex items-center gap-3 min-w-0">
+            <BackToToolsButton defaultCategory="pdf" />
+            <div className="h-4 w-px bg-slate-200 dark:bg-slate-800 hidden md:block shrink-0" />
+            <div className="hidden md:flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap">
+              <span className="font-bold text-slate-800 dark:text-slate-200">Organize PDF</span>
+              <span className="text-slate-300 dark:text-slate-600">•</span>
+              <span className="text-slate-400 dark:text-slate-500">Interactive Studio</span>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {/* Zero Upload Mode Toggle */}
             <button
+              type="button"
               onClick={() => setLocalInstantMode((v) => !v)}
               title={localInstantMode ? 'Switch to Server Mode' : 'Enable Local Instant Mode (Zero Upload)'}
-              className={`flex items-center gap-2 text-xs font-semibold px-3 py-1.5 rounded-full border transition-all ${
+              className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 sm:px-3 py-1.5 rounded-full border transition-all cursor-pointer whitespace-nowrap shrink-0 select-none shadow-2xs ${
                 localInstantMode
-                  ? 'bg-emerald-50 text-emerald-700 border-emerald-300 shadow-emerald-100 shadow-sm'
-                  : 'bg-slate-50 text-slate-500 border-slate-200 hover:border-blue-300 hover:text-blue-600'
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-300 hover:bg-emerald-100/60'
+                  : 'bg-slate-50 text-slate-600 border-slate-200 hover:border-blue-300 hover:text-blue-600 hover:bg-white'
               }`}
             >
               {localInstantMode ? (
-                <><ShieldCheck className="w-3.5 h-3.5" /><span>⚡ Zero Upload ON</span></>
+                <>
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                  <span className="hidden md:inline whitespace-nowrap">Zero Upload</span>
+                  <span className="md:hidden whitespace-nowrap">Local</span>
+                </>
               ) : (
-                <><Zap className="w-3.5 h-3.5" /><span>Local Mode</span></>
+                <>
+                  <Zap className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                  <span className="hidden md:inline whitespace-nowrap">Local Mode</span>
+                  <span className="md:hidden whitespace-nowrap">Local</span>
+                </>
               )}
             </button>
-            <div className="flex items-center gap-2 text-xs font-semibold px-3 py-1.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
-              <Sparkles className="w-3.5 h-3.5 text-blue-600" />
-              <span>Interactive PDF Studio</span>
+            <div className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 sm:px-3 py-1.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 shadow-2xs whitespace-nowrap shrink-0 select-none">
+              <FileText className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+              <span className="hidden md:inline whitespace-nowrap">Interactive PDF Studio</span>
+              <span className="md:hidden whitespace-nowrap">PDF Studio</span>
             </div>
           </div>
         </div>
 
+        <GuestModeBanner className="mb-3.5 sm:mb-4" />
+
         {file && (
-          <div className="text-center mb-8">
+          <div className="text-center mb-4">
             <h1 className="text-3xl sm:text-4xl font-extrabold text-slate-900 mb-2 tracking-tight flex items-center justify-center gap-3">
               <span className="text-3xl">🗂️</span>
-              <span>Organize <span className="bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 bg-clip-text text-transparent">PDF</span></span>
+              <span>Organize <span className="text-brand-600">PDF</span></span>
             </h1>
             <p className="text-slate-600 text-sm sm:text-base max-w-lg mx-auto font-medium">
               Sort, reorder, rotate, duplicate, or delete pages in your PDF document with live visual preview.
@@ -293,22 +342,34 @@ export const PDFOrganizeStudioPage: React.FC = () => {
             <p className="text-slate-600 text-xs sm:text-sm mb-6">
               Your new document with {pages.length} organized pages is ready for download.
             </p>
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
-              <a
-                href={getDownloadUrlWithToken(result.download_url, result.filename || 'organized.pdf')}
-                download={result.filename || 'organized.pdf'}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs py-3 px-8 rounded-xl shadow-md shadow-blue-500/20 transition-all"
-              >
-                <Download className="w-4 h-4" />
-                <span>Download Organized PDF</span>
-              </a>
+            <div className={`flex flex-col ${gate.isSubscriptionLocked ? 'items-stretch max-w-md mx-auto' : 'sm:flex-row items-center justify-center'} gap-3`}>
+              {(() => {
+                const dlName = buildFinalFilename(customFilename, result.filename || 'organized.pdf', 'pdf');
+                return (
+                  <SubscriptionDownloadGate gate={gate} actionLabel="downloading the organized PDF">
+                    <a
+                      href={result.download_url.startsWith('blob:') ? result.download_url : getDownloadUrlWithToken(result.download_url, dlName)}
+                      download={dlName}
+                      onClick={(e) => {
+                        if (result.download_url.startsWith('blob:')) return;
+                        e.preventDefault();
+                        downloadFile(result.download_url, dlName);
+                      }}
+                      className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs py-3 px-8 rounded-xl shadow-md shadow-blue-500/20 transition-all"
+                    >
+                      <Download className="w-4 h-4" />
+                      <span>Download Organized PDF</span>
+                    </a>
+                  </SubscriptionDownloadGate>
+                );
+              })()}
               <button
                 onClick={() => {
                   setFile(null);
                   setPages([]);
                   setResult(null);
                 }}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs py-3 px-6 rounded-xl border border-slate-200 transition-all"
+                className={`w-full ${gate.isSubscriptionLocked ? '' : 'sm:w-auto'} inline-flex items-center justify-center gap-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs py-3 px-6 rounded-xl border border-slate-200 transition-all`}
               >
                 <RefreshCw className="w-4 h-4" />
                 <span>Organize Another PDF</span>
@@ -320,6 +381,20 @@ export const PDFOrganizeStudioPage: React.FC = () => {
         {/* Pages Organizer Grid */}
         {file && !isLoadingPages && !result && (
           <div className="space-y-6">
+            {/* Custom Output Name */}
+            <div className="max-w-2xl mx-auto">
+              <CustomOutputNameField
+                value={customFilename}
+                onChange={setCustomFilename}
+                extension="pdf"
+                defaultName={file ? `${file.name.replace(/\.[^/.]+$/, '')}_organized.pdf` : 'organized.pdf'}
+                placeholder="organized_document.pdf"
+                onResetDefault={() =>
+                  setCustomFilename(file ? `${file.name.replace(/\.[^/.]+$/, '')}_organized.pdf` : 'organized.pdf')
+                }
+              />
+            </div>
+
             {/* Control Bar */}
             <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs flex flex-wrap items-center justify-between gap-4">
               <div className="flex items-center gap-3">

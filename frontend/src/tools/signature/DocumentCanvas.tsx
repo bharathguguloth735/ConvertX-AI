@@ -3,7 +3,7 @@ import { TextSpan, PlacedElement, PagePreview, ActiveToolMode } from './types';
 import { PlacedElementRenderer } from './PlacedElementRenderer';
 
 export interface DocumentCanvasProps {
-  pageContainerRef: React.RefObject<HTMLDivElement>;
+  pageContainerRef: React.RefObject<HTMLDivElement | null>;
   handleCanvasClick: (e: React.MouseEvent<HTMLDivElement>) => void;
   pageWidth: number;
   pageHeight: number;
@@ -24,8 +24,8 @@ export interface DocumentCanvasProps {
     isBold?: boolean,
     fontFamily?: string
   ) => number;
-  handleElementMouseDown: (
-    e: React.MouseEvent,
+  handleElementPointerDown: (
+    e: React.PointerEvent,
     elId: string,
     action?: 'drag' | 'resize'
   ) => void;
@@ -51,7 +51,7 @@ export const DocumentCanvas: React.FC<DocumentCanvasProps> = ({
   elements,
   selectedElementId,
   measureTextWidth,
-  handleElementMouseDown,
+  handleElementPointerDown,
   setSelectedElementId,
   setElements,
   pushHistory,
@@ -127,7 +127,7 @@ export const DocumentCanvas: React.FC<DocumentCanvasProps> = ({
             zoom={zoom}
             isSelected={selectedElementId === el.id}
             measureTextWidth={measureTextWidth}
-            handleElementMouseDown={handleElementMouseDown}
+            handleElementPointerDown={handleElementPointerDown}
             setSelectedElementId={setSelectedElementId}
             setElements={setElements}
             pushHistory={pushHistory}

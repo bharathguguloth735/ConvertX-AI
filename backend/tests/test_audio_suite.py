@@ -1,16 +1,14 @@
 """
-Unit and integration tests for DocuFlow AI Audio Suite.
+Unit and integration tests for ConvertXAI Audio Suite.
 Tests all audio transformations from upload to download.
 """
-import io
-import os
-import subprocess
-import pytest
-from httpx import AsyncClient, ASGITransport
 
+import subprocess
+
+import pytest
 from app.main import app
 from app.services.audio.audio_service import AudioService
-from app.services.storage.storage_service import storage
+from httpx import ASGITransport, AsyncClient
 
 
 @pytest.fixture(scope="module")
@@ -18,11 +16,16 @@ def sample_mp3_bytes():
     """Generate a valid 3-second test MP3 file using FFmpeg."""
     ffmpeg = AudioService._get_ffmpeg()
     cmd = [
-        ffmpeg, "-y",
-        "-f", "lavfi",
-        "-i", "sine=frequency=440:duration=3",
-        "-c:a", "libmp3lame",
-        "-f", "mp3",
+        ffmpeg,
+        "-y",
+        "-f",
+        "lavfi",
+        "-i",
+        "sine=frequency=440:duration=3",
+        "-c:a",
+        "libmp3lame",
+        "-f",
+        "mp3",
         "pipe:1",
     ]
     proc = subprocess.run(cmd, capture_output=True, check=True)

@@ -374,7 +374,7 @@ export const AdminRefundModal: React.FC<AdminRefundModalProps> = ({
               <select
                 value={reasonPreset}
                 onChange={(e) => setReasonPreset(e.target.value)}
-                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white font-medium text-slate-800 focus:outline-none focus:border-brand-500"
+                className="w-full pl-3 pr-8 py-2 text-xs rounded-xl border border-slate-200 bg-white font-medium text-slate-800 focus:outline-none focus:border-brand-500 appearance-none cursor-pointer"
               >
                 {REASON_PRESETS.map((r) => (
                   <option key={r} value={r}>{r}</option>

@@ -1,0 +1,75 @@
+# ==============================================================================
+# ConvertXAI — Hermetic Test Orchestration Compose File
+# Usage:
+#   docker compose -f docker-compose.test.yml run --rm test-runner
+#
+# Features:
+# - Self-contained isolated Postgres & Redis instances
+# - Complete system binaries (FFmpeg, Tesseract OCR, libmagic, Poppler)
+# - Zero SQLite locking issues under concurrent test runs
+# - Automated test coverage reporting
+# ==============================================================================
+
+version: "3.8"
+
+services:
+  db_test:
+    image: pgvector/pgvector:pg16
+    container_name: convertxai_db_test
+    environment:
+      POSTGRES_USER: convertxai_test
+      POSTGRES_PASSWORD: test_secure_password_123
+      POSTGRES_DB: convertxai_test_db
+    tmpfs:
+      - /var/lib/postgresql/data  # High-speed in-memory database for testing
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U convertxai_test -d convertxai_test_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+
+  redis_test:
+    image: redis:7-alpine
+    container_name: convertxai_redis_test
+    tmpfs:
+      - /data  # In-memory transient caching for test speed
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+
+  test-runner:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: convertxai_test_runner
+    depends_on:
+      db_test:
+        condition: service_healthy
+      redis_test:
+        condition: service_healthy
+    environment:
+      - APP_ENV=development
+      - TESTING=true
+      - convertxai_TESTING=true
+      - DATABASE_URL=postgresql+asyncpg://convertxai_test:test_secure_password_123@db_test:5432/convertxai_test_db
+      - SYNC_DATABASE_URL=postgresql://convertxai_test:test_secure_password_123@db_test:5432/convertxai_test_db
+      - REDIS_URL=redis://redis_test:6379/0
+      - CELERY_broker_url=redis://redis_test:6379/1
+      - CELERY_result_backend=redis://redis_test:6379/2
+      - APP_SECRET_KEY=test-jwt-secret-key-for-hermetic-testing-32chars
+      - JWT_SECRET=test-jwt-secret-key-for-hermetic-testing-32chars
+      - STORAGE_PROVIDER=local
+      - STORAGE_LOCAL_PATH=/tmp/convertxai_test_uploads
+      - FIRST_ADMIN_EMAIL=admin@test.local
+      - FIRST_ADMIN_PASSWORD=AdminStrongPass123!
+    volumes:
+      - ./backend:/app
+    working_dir: /app
+    command: >
+      bash -c "pip install -q pytest pytest-asyncio pytest-cov httpx &&
+               pytest -v --cov=app --cov-report=term-missing tests/test_security_bounds.py tests/test_auth_flow.py tests/test_ownership.py"
+

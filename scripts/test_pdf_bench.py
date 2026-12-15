@@ -2,7 +2,7 @@
 import urllib.request
 import time
 
-boundary = "----DocuFlowTestBoundary"
+boundary = "----convertxaiTestBoundary"
 with open("real_test.pdf", "rb") as f:
     pdf_bytes = f.read()
 

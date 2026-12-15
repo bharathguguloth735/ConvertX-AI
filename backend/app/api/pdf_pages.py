@@ -1,24 +1,28 @@
 """
-DocuFlow AI — PDF Pages Management API Router
+ConvertXAI — PDF Pages Management API Router
 Handles structural operations: merge, split, page extraction, page reordering/organizing, deletion, and addition.
 """
-import uuid
+
 import json
 import logging
+import uuid
 from typing import List, Optional, Tuple
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.pdf_common import _parse_page_ranges, _upload_temp_file, clean_file_stem
 from app.database import get_db
-from app.models import User, File as FileModel, FileStatus, ToolCategory
-from app.security.dependencies import get_current_user_or_guest
-from app.services.storage.storage_service import storage, generate_storage_path
-from app.services.pdf.pdf_service import PDFService
+from app.models import File as FileModel
+from app.models import FileStatus, ToolCategory, User
 from app.security.ai_safety import validate_pdf_resource_limits
-from app.api.pdf_common import _upload_temp_file, _parse_page_ranges, clean_file_stem
+from app.security.dependencies import get_current_user_or_guest
+from app.security.file_validation import sanitize_filename
+from app.services.pdf.pdf_service import PDFService
+from app.services.storage.storage_service import generate_storage_path, storage
 
 router = APIRouter(tags=["PDF Pages"])
-logger = logging.getLogger("docuflow.api.pdf.pages")
+logger = logging.getLogger("convertxai.api.pdf.pages")
 
 
 @router.post("/merge")
@@ -117,7 +121,7 @@ async def split_pdf(
         else:
             raw_parts = PDFService.split_pdf(file_bytes, max(1, pages_per_split))
             for idx, p_bytes in enumerate(raw_parts):
-                generated_parts.append((f"{base}_part{idx+1}.pdf", p_bytes))
+                generated_parts.append((f"{base}_part{idx + 1}.pdf", p_bytes))
 
         results = []
         for i, (out_name, part_bytes) in enumerate(generated_parts):
@@ -141,12 +145,14 @@ async def split_pdf(
             )
             db.add(out_file)
             await db.flush()
-            results.append({
-                "part": i + 1,
-                "file_id": out_file.id,
-                "filename": out_name,
-                "download_url": storage.get_url(out_file.id, out_name),
-            })
+            results.append(
+                {
+                    "part": i + 1,
+                    "file_id": out_file.id,
+                    "filename": out_name,
+                    "download_url": storage.get_url(out_file.id, out_name),
+                }
+            )
 
         return {"status": "completed", "parts": results}
     except Exception as e:
@@ -170,12 +176,18 @@ async def extract_pages(
         out_path = generate_storage_path(current_user.id, out_name, "outputs")
         await storage.upload(extracted, out_path, "application/pdf")
         out_file = FileModel(
-            id=str(uuid.uuid4()), user_id=current_user.id,
-            original_filename=out_name, stored_filename=out_name,
-            storage_path=out_path, mime_type="application/pdf",
-            file_size=len(extracted), file_extension=".pdf",
-            status=FileStatus.COMPLETED, tool_type="extract",
-            category=ToolCategory.PDF, is_output=True,
+            id=str(uuid.uuid4()),
+            user_id=current_user.id,
+            original_filename=out_name,
+            stored_filename=out_name,
+            storage_path=out_path,
+            mime_type="application/pdf",
+            file_size=len(extracted),
+            file_extension=".pdf",
+            status=FileStatus.COMPLETED,
+            tool_type="extract",
+            category=ToolCategory.PDF,
+            is_output=True,
         )
         db.add(out_file)
         await db.flush()
@@ -208,10 +220,7 @@ async def organize_pdf(
             raw_specs = json.loads(pages)
             for item in raw_specs:
                 if isinstance(item, dict):
-                    page_specs.append({
-                        "page": int(item.get("page", 1)),
-                        "rotation": int(item.get("rotation", 0))
-                    })
+                    page_specs.append({"page": int(item.get("page", 1)), "rotation": int(item.get("rotation", 0))})
                 elif isinstance(item, (int, str)):
                     page_specs.append({"page": int(item), "rotation": 0})
         else:
@@ -225,12 +234,18 @@ async def organize_pdf(
         await storage.upload(organized_bytes, out_path, "application/pdf")
 
         out_file = FileModel(
-            id=str(uuid.uuid4()), user_id=current_user.id,
-            original_filename=out_name, stored_filename=out_name,
-            storage_path=out_path, mime_type="application/pdf",
-            file_size=len(organized_bytes), file_extension=".pdf",
-            status=FileStatus.COMPLETED, tool_type="organize",
-            category=ToolCategory.PDF, is_output=True,
+            id=str(uuid.uuid4()),
+            user_id=current_user.id,
+            original_filename=out_name,
+            stored_filename=out_name,
+            storage_path=out_path,
+            mime_type="application/pdf",
+            file_size=len(organized_bytes),
+            file_extension=".pdf",
+            status=FileStatus.COMPLETED,
+            tool_type="organize",
+            category=ToolCategory.PDF,
+            is_output=True,
             parent_file_id=db_file.id,
         )
         db.add(out_file)
@@ -251,7 +266,8 @@ async def organize_pdf(
 @router.post("/remove-pages")
 async def remove_pages(
     file: UploadFile = File(...),
-    pages: str = Form(...),
+    pages: str = Form(""),
+    custom_filename: Optional[str] = Form(None),
     current_user: User = Depends(get_current_user_or_guest),
     db: AsyncSession = Depends(get_db),
 ):
@@ -259,18 +275,36 @@ async def remove_pages(
     db_file, file_bytes = await _upload_temp_file(file, current_user.id, db, current_user)
     try:
         page_nums = _parse_page_ranges(pages)
+        if not page_nums:
+            raise HTTPException(400, "Please select or enter at least 1 valid page number to remove (e.g. 2, 4-6).")
+
+        original_pages = PDFService.get_page_count(file_bytes)
         page_nums_zero = [p - 1 for p in page_nums]
         cleaned = PDFService.delete_pages(file_bytes, page_nums_zero)
-        out_name = f"{db_file.original_filename.rsplit('.', 1)[0]}_removed.pdf"
+        remaining_pages = PDFService.get_page_count(cleaned)
+
+        stem = db_file.original_filename.rsplit(".", 1)[0]
+        if custom_filename and custom_filename.strip():
+            safe_name = sanitize_filename(custom_filename.strip())
+            out_name = safe_name if safe_name.lower().endswith(".pdf") else f"{safe_name}.pdf"
+        else:
+            out_name = f"{stem}_removed.pdf"
+
         out_path = generate_storage_path(current_user.id, out_name, "outputs")
         await storage.upload(cleaned, out_path, "application/pdf")
         out_file = FileModel(
-            id=str(uuid.uuid4()), user_id=current_user.id,
-            original_filename=out_name, stored_filename=out_name,
-            storage_path=out_path, mime_type="application/pdf",
-            file_size=len(cleaned), file_extension=".pdf",
-            status=FileStatus.COMPLETED, tool_type="remove_pages",
-            category=ToolCategory.PDF, is_output=True,
+            id=str(uuid.uuid4()),
+            user_id=current_user.id,
+            original_filename=out_name,
+            stored_filename=out_name,
+            storage_path=out_path,
+            mime_type="application/pdf",
+            file_size=len(cleaned),
+            file_extension=".pdf",
+            status=FileStatus.COMPLETED,
+            tool_type="remove_pages",
+            category=ToolCategory.PDF,
+            is_output=True,
         )
         db.add(out_file)
         await db.flush()
@@ -279,7 +313,15 @@ async def remove_pages(
             "output_file_id": out_file.id,
             "filename": out_name,
             "download_url": storage.get_url(out_file.id, out_name),
+            "size": len(cleaned),
+            "original_pages": original_pages,
+            "removed_count": original_pages - remaining_pages,
+            "remaining_pages": remaining_pages,
         }
+    except HTTPException:
+        raise
+    except ValueError as ve:
+        raise HTTPException(400, str(ve))
     except Exception as e:
         raise HTTPException(500, f"Removal failed: {str(e)[:200]}")
 

@@ -1,9 +1,14 @@
 """
-DocuFlow AI — Social Media Download Model
+ConvertXAI — Social Media Download Model
 """
+
 from datetime import datetime, timezone
 from enum import Enum
-from sqlalchemy import Column, String, Integer, DateTime, Text
+from typing import Optional
+
+from sqlalchemy import DateTime, Integer, String, Text
+from sqlalchemy.orm import Mapped, mapped_column
+
 from app.database import Base
 
 
@@ -20,17 +25,19 @@ class DownloadStatus(str, Enum):
 class SocialMediaDownload(Base):
     __tablename__ = "social_media_downloads"
 
-    id = Column(String(36), primary_key=True, index=True)
-    user_id = Column(String(36), nullable=True, index=True)
-    platform = Column(String(50), nullable=False, default="instagram")
-    source_url = Column(Text, nullable=False)
-    media_type = Column(String(50), nullable=False, default="video")
-    status = Column(String(50), nullable=False, default=DownloadStatus.PENDING.value)
-    file_size = Column(Integer, nullable=True, default=0)
-    filename = Column(String(255), nullable=True)
-    storage_path = Column(Text, nullable=True)
-    title = Column(Text, nullable=True)
-    author = Column(String(100), nullable=True)
-    thumbnail_url = Column(Text, nullable=True)
-    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
-    expires_at = Column(DateTime, nullable=True)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, index=True)
+    user_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
+    platform: Mapped[str] = mapped_column(String(50), nullable=False, default="instagram")
+    source_url: Mapped[str] = mapped_column(Text, nullable=False)
+    media_type: Mapped[str] = mapped_column(String(50), nullable=False, default="video")
+    status: Mapped[str] = mapped_column(String(50), nullable=False, default=DownloadStatus.PENDING.value)
+    file_size: Mapped[Optional[int]] = mapped_column(Integer, nullable=True, default=0)
+    filename: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    storage_path: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    title: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    author: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    thumbnail_url: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None)
+    )
+    expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)

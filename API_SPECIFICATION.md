@@ -1,4 +1,4 @@
-# 📘 ConvertX AI (DocuFlow AI) — API Specification & Reference
+# 📘 ConvertX AI (ConvertXAI) — API Specification & Reference
 
 **Version**: `1.0.0`  
 **Base URL**: `/api` (Production: `https://api.convertx.ai/api` / Local: `http://localhost:8000/api`)  
@@ -109,7 +109,7 @@ Every non-2xx response returns a uniform JSON envelope:
 ### 5.1 Authentication & Account Management
 
 #### `POST /api/auth/register`
-Register a new DocuFlow user account.
+Register a new ConvertXAI user account.
 - **Request Body**:
   ```json
   {
@@ -400,4 +400,4 @@ Kubernetes readiness probe. Evaluates database connection, Redis ping, and stora
   ```
 
 #### `GET /metrics`
-Prometheus metrics format exporter including `docuflow_http_requests_total` and `docuflow_http_request_duration_seconds_sum`.
+Prometheus metrics format exporter including `convertxai_http_requests_total` and `convertxai_http_request_duration_seconds_sum`.

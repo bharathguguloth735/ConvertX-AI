@@ -1,6 +1,7 @@
 import React from 'react';
 import { Navigate, useSearchParams } from 'react-router-dom';
 import { useAuthStore } from '@/store/authStore';
+import { ConvertXPageSkeleton } from '@/components/SkeletonLoaders';
 
 // ─── Auth Guard (Protected User Dashboard) ───────────────────────────────────
 
@@ -19,13 +20,9 @@ export const RequireAdmin: React.FC<{ children: React.ReactNode }> = ({ children
   return <>{children}</>;
 };
 
-// ─── Loading Fallback Spinner ────────────────────────────────────────────────
+// ─── Loading Fallback Page Skeleton ─────────────────────────────────────────
 
-export const PageLoader: React.FC = () => (
-  <div className="min-h-screen flex items-center justify-center">
-    <div className="w-12 h-12 rounded-full border-2 border-brand-500/20 border-t-brand-500 animate-spin" />
-  </div>
-);
+export const PageLoader: React.FC = () => <ConvertXPageSkeleton />;
 
 // ─── PDF Dynamic Operation Wrapper Helper ────────────────────────────────────
 

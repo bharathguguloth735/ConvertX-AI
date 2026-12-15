@@ -1,0 +1,40 @@
+# =============================================================================
+# ConvertXAI — Redocly CLI Configuration for OpenAPI 3.1 SDK & API Docs
+# Build static portal: npx @redocly/cli build-docs docs/openapi.json -o docs/api-reference.html
+# Lint OpenAPI spec:  npx @redocly/cli lint convertxai@v1
+# =============================================================================
+
+extends:
+  - recommended
+
+apis:
+  convertxai@v1:
+    root: ./docs/openapi.json
+    rules:
+      operation-operationId: warn
+      no-unused-components: warn
+
+theme:
+  openapi:
+    htmlTemplate: ./docs/api-reference.html
+    generateCodeSamples:
+      languages:
+        - lang: curl
+          label: cURL
+        - lang: JavaScript
+          label: TypeScript / JS
+        - lang: Python
+          label: Python (httpx)
+    theme:
+      colors:
+        primary:
+          main: "#7c3aed"
+      typography:
+        fontSize: "15px"
+        fontFamily: "Inter, system-ui, sans-serif"
+      sidebar:
+        backgroundColor: "#0f172a"
+        textColor: "#e2e8f0"
+    scrollYOffset: 60
+    expandResponses: "200,201"
+    sortOperationsAlphabetically: true

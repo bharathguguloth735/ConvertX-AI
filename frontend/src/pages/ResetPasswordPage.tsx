@@ -1,9 +1,8 @@
-// DocuFlow AI — Password Reset Page
+// ConvertXAI — Password Reset Page
 import React, { useState, useEffect } from 'react';
 import { useSearchParams, useNavigate, Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Eye, EyeOff, Loader2, CheckCircle2, XCircle, KeyRound, ArrowRight, ShieldCheck } from 'lucide-react';
-import toast from 'react-hot-toast';
+import { Eye, EyeOff, Loader2, CheckCircle2, XCircle, KeyRound, ArrowRight, ShieldCheck, AlertCircle, X } from 'lucide-react';
 import apiClient from '@/api/client';
 
 export const ResetPasswordPage: React.FC = () => {
@@ -57,21 +56,22 @@ export const ResetPasswordPage: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setErrorMessage('');
 
     if (newPassword.length < 8) {
-      toast.error('Password must be at least 8 characters long');
+      setErrorMessage('Password must be at least 8 characters long');
       return;
     }
     if (!/[A-Z]/.test(newPassword)) {
-      toast.error('Password must contain at least one uppercase letter');
+      setErrorMessage('Password must contain at least one uppercase letter');
       return;
     }
     if (!/[0-9]/.test(newPassword)) {
-      toast.error('Password must contain at least one number');
+      setErrorMessage('Password must contain at least one number');
       return;
     }
     if (newPassword !== confirmPassword) {
-      toast.error('Passwords do not match');
+      setErrorMessage('Passwords do not match');
       return;
     }
 
@@ -82,30 +82,40 @@ export const ResetPasswordPage: React.FC = () => {
         new_password: newPassword,
       });
       setIsSuccess(true);
-      toast.success('Password reset successfully!');
     } catch (err: any) {
       const msg = err.response?.data?.detail || 'Failed to reset password. Please try again.';
-      toast.error(msg);
+      setErrorMessage(msg);
     } finally {
       setIsSubmitting(false);
     }
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center relative overflow-hidden bg-gradient-to-br from-slate-900 via-purple-950 to-slate-900 px-4 py-12">
-      {/* Background radial glow */}
-      <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-purple-600/20 rounded-full blur-[120px] pointer-events-none" />
+    <div className="min-h-screen flex items-center justify-center relative overflow-hidden bg-[#FFFDFD] px-4 pt-8 pb-24 sm:py-12">
+      {/* Balanced Light Warm Crimson Ambient Background Shade */}
+      <div className="fixed inset-0 pointer-events-none bg-[radial-gradient(ellipse_at_top,rgba(239,68,68,0.02)_0%,rgba(254,226,226,0.028)_35%,rgba(255,253,253,0)_70%)]" />
+      <div className="fixed top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[480px] h-[480px] bg-brand-500/[0.02] rounded-full blur-[120px] pointer-events-none" />
 
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.4 }}
-        className="w-full max-w-md bg-white rounded-3xl shadow-2xl border border-slate-100 p-8 sm:p-10 relative z-10"
+        className="w-full max-w-md bg-white rounded-3xl shadow-[0_20px_60px_-15px_rgba(220,38,38,0.09)] border border-rose-200/60 p-6 sm:p-10 relative z-10"
       >
+        <Link to="/" className="inline-flex items-center gap-2 mb-5 group">
+          <img
+            src="/logo.png"
+            alt="ConvertXAI Logo"
+            className="w-8 h-8 object-contain group-hover:scale-105 transition-transform drop-shadow-xs"
+          />
+          <span className="font-black text-base tracking-tight text-slate-900">
+            ConvertX<span className="gradient-text">AI</span>
+          </span>
+        </Link>
         {/* State 1: Verifying token */}
         {verifying && (
           <div className="text-center py-8">
-            <Loader2 className="w-12 h-12 text-[#7c3aed] animate-spin mx-auto mb-4" />
+            <Loader2 className="w-12 h-12 text-brand-600 animate-spin mx-auto mb-4" />
             <h2 className="text-xl font-bold text-slate-800 mb-2">Verifying Link...</h2>
             <p className="text-sm text-slate-500">Checking your password reset security token.</p>
           </div>
@@ -117,16 +127,16 @@ export const ResetPasswordPage: React.FC = () => {
             <div className="w-16 h-16 rounded-2xl bg-rose-50 text-rose-500 flex items-center justify-center mx-auto mb-4 shadow-xs">
               <XCircle className="w-9 h-9" />
             </div>
-            <h2 className="text-2xl font-black text-slate-900 tracking-tight mb-2">
+            <h2 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight mb-2">
               Invalid or Expired Link
             </h2>
-            <p className="text-sm text-slate-600 leading-relaxed mb-6">
+            <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed mb-6">
               {errorMessage}
             </p>
             <div className="space-y-3">
               <Link
                 to="/login"
-                className="block w-full py-3 px-4 bg-[#7c3aed] hover:bg-[#6d28d9] text-white font-bold rounded-xl text-center shadow-lg shadow-purple-500/20 transition-all text-sm"
+                className="block w-full py-3 px-4 bg-gradient-to-r from-[#dc2626] to-[#ef4444] hover:from-[#b91c1c] hover:to-[#dc2626] text-white font-bold rounded-xl text-center shadow-lg shadow-red-600/20 transition-all text-sm"
               >
                 Back to Login
               </Link>
@@ -140,15 +150,15 @@ export const ResetPasswordPage: React.FC = () => {
             <div className="w-16 h-16 rounded-2xl bg-emerald-50 text-emerald-500 flex items-center justify-center mx-auto mb-4 shadow-xs">
               <CheckCircle2 className="w-9 h-9" />
             </div>
-            <h2 className="text-2xl font-black text-slate-900 tracking-tight mb-2">
+            <h2 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight mb-2">
               Password Reset Complete!
             </h2>
-            <p className="text-sm text-slate-600 leading-relaxed mb-6">
+            <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed mb-6">
               Your password has been successfully updated. All previous active sessions have been invalidated for your security.
             </p>
             <button
               onClick={() => navigate('/login')}
-              className="w-full py-3.5 px-4 bg-gradient-to-r from-[#7c3aed] to-[#6d28d9] hover:from-[#6d28d9] hover:to-[#5b21b6] text-white font-bold rounded-xl text-center shadow-lg shadow-purple-500/25 transition-all text-sm flex items-center justify-center gap-2"
+              className="w-full py-3.5 px-4 bg-gradient-to-r from-[#dc2626] to-[#ef4444] hover:from-[#b91c1c] hover:to-[#dc2626] text-white font-bold rounded-xl text-center shadow-lg shadow-red-600/25 transition-all text-sm flex items-center justify-center gap-2"
             >
               Sign In to Your Account <ArrowRight className="w-4 h-4" />
             </button>
@@ -159,20 +169,35 @@ export const ResetPasswordPage: React.FC = () => {
         {!verifying && tokenValid && !isSuccess && (
           <div>
             <div className="flex items-center gap-3 mb-6">
-              <div className="w-11 h-11 rounded-2xl bg-purple-50 text-[#7c3aed] flex items-center justify-center shadow-xs">
+              <div className="w-11 h-11 rounded-2xl bg-rose-50 text-brand-600 flex items-center justify-center shadow-xs">
                 <KeyRound className="w-6 h-6" />
               </div>
               <div>
-                <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
+                <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
                   Set New Password
                 </h1>
                 {tokenEmail && (
-                  <p className="text-xs text-slate-500 font-medium">For {tokenEmail}</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">For {tokenEmail}</p>
                 )}
               </div>
             </div>
 
             <form onSubmit={handleSubmit} className="space-y-5">
+              {errorMessage && (
+                <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 text-red-500 shrink-0" />
+                    <span>{errorMessage}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setErrorMessage('')}
+                    className="text-red-400 hover:text-red-700 transition-colors shrink-0"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
               {/* New Password */}
               <div>
                 <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
@@ -186,7 +211,7 @@ export const ResetPasswordPage: React.FC = () => {
                     placeholder="Enter at least 8 characters"
                     required
                     autoFocus
-                    className="w-full px-4 py-3 rounded-xl border border-slate-200 text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#7c3aed] focus:ring-4 focus:ring-[#7c3aed]/10 transition-all text-sm font-medium pr-11"
+                    className="w-full px-4 py-3 rounded-xl border border-slate-200 text-slate-800 placeholder-slate-400 focus:outline-none focus:border-brand-600 focus:ring-4 focus:ring-brand-500/15 transition-all text-sm font-medium pr-11"
                   />
                   <button
                     type="button"
@@ -210,7 +235,7 @@ export const ResetPasswordPage: React.FC = () => {
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     placeholder="Re-enter your new password"
                     required
-                    className="w-full px-4 py-3 rounded-xl border border-slate-200 text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#7c3aed] focus:ring-4 focus:ring-[#7c3aed]/10 transition-all text-sm font-medium pr-11"
+                    className="w-full px-4 py-3 rounded-xl border border-slate-200 text-slate-800 placeholder-slate-400 focus:outline-none focus:border-brand-600 focus:ring-4 focus:ring-brand-500/15 transition-all text-sm font-medium pr-11"
                   />
                   <button
                     type="button"
@@ -239,7 +264,7 @@ export const ResetPasswordPage: React.FC = () => {
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="w-full py-3.5 px-4 bg-gradient-to-r from-[#7c3aed] to-[#6d28d9] hover:from-[#6d28d9] hover:to-[#5b21b6] text-white font-bold rounded-xl shadow-lg shadow-purple-500/25 transition-all text-sm flex items-center justify-center gap-2 disabled:opacity-50"
+                className="w-full py-3.5 px-4 bg-gradient-to-r from-[#dc2626] to-[#ef4444] hover:from-[#b91c1c] hover:to-[#dc2626] text-white font-bold rounded-xl shadow-lg shadow-red-600/25 transition-all text-sm flex items-center justify-center gap-2 disabled:opacity-50"
               >
                 {isSubmitting ? (
                   <>
@@ -252,7 +277,7 @@ export const ResetPasswordPage: React.FC = () => {
             </form>
 
             <div className="mt-6 text-center">
-              <Link to="/login" className="text-xs text-[#7c3aed] font-bold hover:underline">
+              <Link to="/login" className="text-xs text-brand-600 font-bold hover:underline">
                 Back to Sign In
               </Link>
             </div>

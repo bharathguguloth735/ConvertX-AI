@@ -1,40 +1,84 @@
 """
-DocuFlow AI — Student Verification Service
+ConvertXAI — Student Verification Service
 Extracts text from student ID cards, scores academic validity,
 detects anti-fraud duplicates, and handles auto-approval.
 """
-import re
+
 import json
-import uuid
 import logging
-from datetime import datetime, timezone, timedelta
-from typing import Dict, Any, Optional, List, Tuple
+import re
+import uuid
+from datetime import datetime, timedelta, timezone
+from typing import Any, Dict, List, Optional, Tuple
+
+from sqlalchemy import and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, and_
 
 from app.models.student import StudentVerification, StudentVerificationStatus
-from app.services.storage.storage_service import storage, generate_storage_path
+from app.services.storage.storage_service import generate_storage_path, storage
 
-logger = logging.getLogger("docuflow.student")
+logger = logging.getLogger("convertxai.student")
 
 
 class StudentVerificationService:
     """Service to process student ID cards, extract text, verify student status and manage plan eligibility."""
 
     ACADEMIC_KEYWORDS = [
-        "student", "identity card", "id card", "college", "university", "institute",
-        "school", "campus", "department", "polytechnic", "academy", "engineering",
-        "technology", "vidyalaya", "faculty", "institution", "degree", "bachelor", "master"
+        "student",
+        "identity card",
+        "id card",
+        "college",
+        "university",
+        "institute",
+        "school",
+        "campus",
+        "department",
+        "polytechnic",
+        "academy",
+        "engineering",
+        "technology",
+        "vidyalaya",
+        "faculty",
+        "institution",
+        "degree",
+        "bachelor",
+        "master",
     ]
 
     ROLL_KEYWORDS = [
-        "roll", "enrollment", "registration", "reg no", "reg.", "hall ticket",
-        "id no", "admission", "scholar", "prn", "usn", "matric", "card no", "pin"
+        "roll",
+        "enrollment",
+        "registration",
+        "reg no",
+        "reg.",
+        "hall ticket",
+        "id no",
+        "admission",
+        "scholar",
+        "prn",
+        "usn",
+        "matric",
+        "card no",
+        "pin",
     ]
 
     VALIDITY_KEYWORDS = [
-        "valid", "expires", "expiry", "batch", "academic year", "session",
-        "semester", "year", "2023", "2024", "2025", "2026", "2027", "2028", "2029", "2030"
+        "valid",
+        "expires",
+        "expiry",
+        "batch",
+        "academic year",
+        "session",
+        "semester",
+        "year",
+        "2023",
+        "2024",
+        "2025",
+        "2026",
+        "2027",
+        "2028",
+        "2029",
+        "2030",
     ]
 
     @classmethod
@@ -141,10 +185,7 @@ class StudentVerificationService:
 
     @classmethod
     async def check_duplicate_id(
-        cls,
-        db: AsyncSession,
-        student_id_number: str,
-        current_user_id: str
+        cls, db: AsyncSession, student_id_number: str, current_user_id: str
     ) -> Optional[StudentVerification]:
         """Check if this student ID number has already been registered by a different account."""
         clean_id = student_id_number.strip().lower()
@@ -152,14 +193,68 @@ class StudentVerificationService:
             and_(
                 func.lower(StudentVerification.student_id_number) == clean_id,
                 StudentVerification.user_id != current_user_id,
-                StudentVerification.status.in_([
-                    StudentVerificationStatus.APPROVED.value,
-                    StudentVerificationStatus.PENDING_REVIEW.value
-                ])
+                StudentVerification.status.in_(
+                    [StudentVerificationStatus.APPROVED.value, StudentVerificationStatus.PENDING_REVIEW.value]
+                ),
             )
         )
         result = await db.execute(stmt)
         return result.scalars().first()
+
+    @classmethod
+    def _extract_document_text(cls, file_bytes: bytes, filename: str, mime_type: str) -> str:
+        """Extract text from PDFs (with scanned-page OCR fallback) and ID card images via RapidOCR."""
+        is_pdf = mime_type == "application/pdf" or filename.lower().endswith(".pdf")
+        if is_pdf:
+            try:
+                from app.api.ai_common import _extract_pdf_text_with_ocr_fallback
+
+                raw = _extract_pdf_text_with_ocr_fallback(file_bytes, filename, min_native_words=3)
+                cleaned = re.sub(
+                    r"---\s*Page\s*\d+\s*---|\[No text detected on page\]|No recognizable text found in document\.",
+                    " ",
+                    raw or "",
+                ).strip()
+                return cleaned
+            except Exception as e:
+                logger.warning(f"PDF extraction failed for student ID '{filename}': {e}")
+                return ""
+
+        # Image ID card (JPEG / PNG / WebP): normalize orientation/resolution and run OCR
+        try:
+            import io
+
+            from PIL import Image, ImageEnhance, ImageOps
+
+            from app.api.ocr import _perform_ocr_on_image_bytes
+
+            img = Image.open(io.BytesIO(file_bytes))
+            img = ImageOps.exif_transpose(img)
+            if img.mode not in ("RGB", "L"):
+                img = img.convert("RGB")
+            w, h = img.size
+            if w > 0 and w < 800:
+                scale = min(2.5, 800 / w)
+                img = img.resize((round(w * scale), round(h * scale)), Image.Resampling.LANCZOS)
+            elif max(w, h) > 2400:
+                img.thumbnail((2400, 2400), Image.Resampling.LANCZOS)
+
+            buf = io.BytesIO()
+            img.save(buf, format="PNG")
+            ocr_text, _, _, _ = _perform_ocr_on_image_bytes(buf.getvalue())
+
+            if len((ocr_text or "").split()) < 3:
+                enhanced = ImageEnhance.Contrast(img.convert("RGB")).enhance(1.8)
+                enh_buf = io.BytesIO()
+                enhanced.save(enh_buf, format="PNG")
+                retry_text, _, _, _ = _perform_ocr_on_image_bytes(enh_buf.getvalue())
+                if len((retry_text or "").split()) > len((ocr_text or "").split()):
+                    ocr_text = retry_text
+
+            return (ocr_text or "").strip()
+        except Exception as e:
+            logger.warning(f"Image OCR failed for student ID '{filename}': {e}")
+            return ""
 
     @classmethod
     async def process_student_id_upload(
@@ -192,18 +287,12 @@ class StudentVerificationService:
         storage_path = generate_storage_path(user_id=user_id, filename=filename, subfolder="student_ids")
         await storage.upload(file_bytes=file_bytes, path=storage_path, content_type=mime_type)
 
-        # 3. Extract text from uploaded document if PDF
-        extracted_text = ""
-        is_pdf = mime_type == "application/pdf" or filename.lower().endswith(".pdf")
-
-        if is_pdf:
-            try:
-                import fitz
-                doc = fitz.open(stream=file_bytes, filetype="pdf")
-                extracted_text = " ".join([page.get_text() for page in doc])
-            except Exception as e:
-                logger.warning(f"Direct text extraction failed for student ID: {e}")
-                extracted_text = ""
+        # 3. Extract text from uploaded PDF (with OCR fallback) or ID card image
+        extracted_text = cls._extract_document_text(
+            file_bytes=file_bytes,
+            filename=filename,
+            mime_type=mime_type,
+        )
 
         # 4. Evaluate extracted text & compute confidence score
         confidence, detected_keywords, breakdown = cls.evaluate_extracted_text(
@@ -226,7 +315,9 @@ class StudentVerificationService:
         if confidence >= 0.60:
             status = StudentVerificationStatus.APPROVED.value
             reviewed_by = "AI_AUTO_VERIFIER"
-            message = "Congratulations! Your student ID card has been verified automatically. ₹99 Student Plan unlocked!"
+            message = (
+                "Congratulations! Your student ID card has been verified automatically. ₹99 Student Plan unlocked!"
+            )
         elif confidence >= 0.30 or (student_name and college_name and student_id_number):
             status = StudentVerificationStatus.PENDING_REVIEW.value
             reviewed_by = "PENDING_ADMIN_REVIEW"
@@ -298,9 +389,7 @@ class StudentVerificationService:
         }
 
     @classmethod
-    async def get_user_verification(
-        cls, db: AsyncSession, user_id: str
-    ) -> Optional[StudentVerification]:
+    async def get_user_verification(cls, db: AsyncSession, user_id: str) -> Optional[StudentVerification]:
         """Fetch latest student verification status for user."""
         stmt = select(StudentVerification).where(StudentVerification.user_id == user_id)
         result = await db.execute(stmt)

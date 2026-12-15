@@ -2,6 +2,8 @@ import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Check, Download } from 'lucide-react';
 import { downloadFile } from '@/utils/downloadHelper';
+import { SubscriptionDownloadGate } from '@/components/SubscriptionDownloadGate';
+import type { ToolSubscriptionGateState } from '@/hooks/useToolSubscriptionGate';
 
 interface DownloadSuccessDialogProps {
   downloadResult: {
@@ -10,11 +12,13 @@ interface DownloadSuccessDialogProps {
     size: number;
   } | null;
   onClose: () => void;
+  gate?: ToolSubscriptionGateState;
 }
 
 export const DownloadSuccessDialog: React.FC<DownloadSuccessDialogProps> = ({
   downloadResult,
   onClose,
+  gate,
 }) => {
   return (
     <AnimatePresence>
@@ -26,8 +30,8 @@ export const DownloadSuccessDialog: React.FC<DownloadSuccessDialogProps> = ({
             exit={{ scale: 0.95, opacity: 0 }}
             className="bg-white rounded-3xl shadow-2xl border border-slate-200 max-w-md w-full p-6 text-center space-y-4"
           >
-            <div className="w-14 h-14 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto border border-emerald-200">
-              <Check className="w-7 h-7 stroke-[3]" />
+            <div className="w-14 h-14 rounded-2xl bg-emerald-50 text-emerald-700 flex items-center justify-center mx-auto border border-emerald-200/90 shadow-2xs">
+              <Check className="w-7 h-7 stroke-[3] text-emerald-600" />
             </div>
 
             <div className="space-y-1">
@@ -50,20 +54,26 @@ export const DownloadSuccessDialog: React.FC<DownloadSuccessDialogProps> = ({
               </div>
             </div>
 
-            <div className="flex flex-col sm:flex-row items-center gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => downloadFile(downloadResult.download_url, downloadResult.filename)}
-                className="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-md shadow-emerald-600/20 flex items-center justify-center gap-1.5 transition cursor-pointer"
-              >
-                <Download className="w-4 h-4" />
-                <span>Download Again</span>
-              </button>
+            <div className="flex flex-col gap-2 pt-2">
+              {gate?.isSubscriptionLocked ? (
+                <SubscriptionDownloadGate gate={gate} actionLabel="downloading the edited PDF">
+                  <span />
+                </SubscriptionDownloadGate>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => downloadFile(downloadResult.download_url, downloadResult.filename)}
+                  className="w-full py-2.5 px-4 rounded-xl bg-brand-600 hover:bg-brand-700 active:bg-brand-800 text-white font-bold text-xs shadow-md shadow-brand-500/20 flex items-center justify-center gap-1.5 transition cursor-pointer"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>Download Again</span>
+                </button>
+              )}
 
               <button
                 type="button"
                 onClick={onClose}
-                className="w-full py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition"
+                className="w-full py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition cursor-pointer"
               >
                 Continue Editing
               </button>

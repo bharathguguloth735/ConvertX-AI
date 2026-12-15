@@ -109,7 +109,7 @@ export function PaymentsView() {
   return (
     <div className="space-y-4">
       {/* Search & Filter Toolbar */}
-      <div className="bg-white p-3.5 rounded-2xl border border-slate-200/80 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-3">
+      <div className="bg-white p-3.5 rounded-2xl border border-slate-200/80 shadow-xs flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
         <div className="relative w-full sm:w-72">
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
@@ -117,16 +117,16 @@ export function PaymentsView() {
             placeholder="Search by Txn ID, Email, UID..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-9 pr-3 py-1.5 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-brand-500 font-medium"
+            className="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-brand-500 font-medium"
           />
         </div>
 
-        <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
-          <Filter className="w-3.5 h-3.5 text-slate-400" />
-          <div className="flex bg-slate-100 p-0.5 rounded-xl text-xs font-bold text-slate-600">
+        <div className="flex items-center gap-2 w-full sm:w-auto justify-start sm:justify-end flex-wrap">
+          <Filter className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+          <div className="flex bg-slate-100 p-0.5 rounded-xl text-xs font-bold text-slate-600 shrink-0">
             <button
               onClick={() => setStatusFilter('all')}
-              className={`px-3 py-1 rounded-lg transition-colors ${
+              className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
                 statusFilter === 'all' ? 'bg-white text-slate-900 shadow-xs' : 'hover:text-slate-900'
               }`}
             >
@@ -134,7 +134,7 @@ export function PaymentsView() {
             </button>
             <button
               onClick={() => setStatusFilter('success')}
-              className={`px-3 py-1 rounded-lg transition-colors ${
+              className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
                 statusFilter === 'success' ? 'bg-white text-emerald-700 shadow-xs' : 'hover:text-slate-900'
               }`}
             >
@@ -142,7 +142,7 @@ export function PaymentsView() {
             </button>
             <button
               onClick={() => setStatusFilter('refunded')}
-              className={`px-3 py-1 rounded-lg transition-colors ${
+              className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
                 statusFilter === 'refunded' ? 'bg-white text-rose-700 shadow-xs' : 'hover:text-slate-900'
               }`}
             >
@@ -155,7 +155,7 @@ export function PaymentsView() {
       {/* Main Transactions Table */}
       <Table headers={['Date', 'Txn ID', 'User / Contact', 'Plan', 'Amount', 'Method', 'Status', 'Actions']}>
         {filteredItems.map((p) => {
-          let hasRefund = p.status === 'refunded';
+          const hasRefund = p.status === 'refunded';
           return (
             <tr key={p.id} className="hover:bg-slate-50/70 transition-colors">
               <td className="px-4 py-3.5 text-xs text-slate-500 font-medium whitespace-nowrap">
@@ -199,7 +199,7 @@ export function PaymentsView() {
                 {p.status === 'success' && (
                   <button
                     onClick={() => setActiveRefundTxn(p)}
-                    className="inline-flex items-center gap-1 text-xs py-1.5 px-3 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-xl border border-rose-200/60 font-bold transition-colors shadow-2xs hover:shadow-xs active:scale-95"
+                    className="inline-flex items-center gap-1.5 text-xs py-1.5 px-3 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-xl border border-rose-200/80 font-bold transition-all shadow-2xs hover:shadow-xs active:scale-95 cursor-pointer whitespace-nowrap"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                     <span>Refund</span>
@@ -209,7 +209,7 @@ export function PaymentsView() {
                 {hasRefund && (
                   <button
                     onClick={() => setActiveDetailsTxn(p)}
-                    className="inline-flex items-center gap-1 text-xs py-1 px-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg border border-slate-200 font-semibold transition-colors"
+                    className="inline-flex items-center gap-1.5 text-xs py-1.5 px-3 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl border border-slate-200 font-semibold transition-all cursor-pointer whitespace-nowrap"
                     title="View refund ledger & external gateway info"
                   >
                     <FileText className="w-3.5 h-3.5 text-slate-500" />

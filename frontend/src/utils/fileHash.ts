@@ -1,5 +1,5 @@
 /**
- * DocuFlow AI — Client-Side File Hashing & Pre-flight Deduplication
+ * ConvertXAI — Client-Side File Hashing & Pre-flight Deduplication
  * Computes SHA-256 cryptographic hashes in browser memory to identify identical files
  * without uploading them again, saving network bandwidth and latency.
  */
@@ -20,7 +20,7 @@ export interface CachedFileInfo {
   metadata?: Record<string, any>;
 }
 
-const HASH_CACHE_PREFIX = 'docuflow_file_hash_';
+const HASH_CACHE_PREFIX = 'convertxai_file_hash_';
 
 export function getCachedFileResult(hash: string): CachedFileInfo | null {
   try {

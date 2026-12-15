@@ -1,19 +1,63 @@
 
+/**
+ * @fileoverview Post-Conversion User Rating and Feedback Modal Component.
+ * Allows users to submit star ratings (1-5) and qualitative feedback after completing
+ * file conversions, triggering celebratory animations and API persistence.
+ */
 import React, { useState, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Star, X, MessageSquare, Send, CheckCircle2, Sparkles } from 'lucide-react';
+import { Star, X, MessageSquare, Send, CheckCircle2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { ratingApi } from '@/api/ratingApi';
 
-interface RatingModalProps {
+/**
+ * Props for configuring the `RatingModal` dialog component.
+ */
+export interface RatingModalProps {
+  /**
+   * The identifier of the conversion tool just utilized (e.g., 'pdf_merge', 'video_cut').
+   */
   toolType: string;
+
+  /**
+   * Optional broad tool category (e.g., 'pdf', 'audio', 'video', 'ai').
+   */
   category?: string;
+
+  /**
+   * Optional anonymous session or job identifier for correlating feedback.
+   */
   sessionId?: string;
+
+  /**
+   * Callback invoked when the modal is closed, dismissed, or auto-completed.
+   */
   onDismiss: () => void;
 }
 
 const STAR_LABELS = ['', 'Poor', 'Fair', 'Good', 'Great', 'Excellent!'];
 
+/**
+ * `RatingModal` Component
+ *
+ * Renders an animated modal dialog prompting the user to submit an interactive star rating (1-5)
+ * and optional qualitative feedback after completing a file processing action.
+ *
+ * @param {RatingModalProps} props - Component properties.
+ * @returns {React.ReactElement} The accessible feedback modal.
+ *
+ * @example
+ * ```tsx
+ * {showRating && (
+ *   <RatingModal
+ *     toolType="pdf_compress"
+ *     category="pdf"
+ *     sessionId={currentJobId}
+ *     onDismiss={() => setShowRating(false)}
+ *   />
+ * )}
+ * ```
+ */
 const RatingModal: React.FC<RatingModalProps> = ({
   toolType,
   category,
@@ -104,7 +148,7 @@ const RatingModal: React.FC<RatingModalProps> = ({
             </motion.div>
             <h3 className="text-slate-900 font-bold text-lg mb-1">Thank you! 🎉</h3>
             <p className="text-slate-500 text-sm">
-              Your feedback helps us improve DocuFlow AI.
+              Your feedback helps us improve ConvertXAI.
             </p>
             {/* Stars replay animation */}
             <motion.div
@@ -139,7 +183,7 @@ const RatingModal: React.FC<RatingModalProps> = ({
             {/* Header */}
             <div className="flex items-center gap-2 mb-1">
               <div className="w-7 h-7 rounded-lg bg-brand-50 flex items-center justify-center">
-                <Sparkles className="w-3.5 h-3.5 text-brand-600" />
+                <MessageSquare className="w-3.5 h-3.5 text-brand-600" />
               </div>
               <p className="text-slate-900 font-bold text-sm">Rate your experience</p>
             </div>

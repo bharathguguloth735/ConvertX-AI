@@ -1,20 +1,34 @@
 """
-DocuFlow AI — Integration and Unit Tests for Admin Panel Expansion (Phase 2)
+ConvertXAI — Integration and Unit Tests for Admin Panel Expansion (Phase 2)
 Tests: Support Tickets, Tool Management, Security Center, and System Settings.
 """
-import pytest
+
 import uuid
-from app.database import create_tables, AsyncSessionLocal
-from app.models.core import User, UserRole, SubscriptionPlan, Session, SupportTicket, IPBan
-from app.security.auth import hash_password
+
+import pytest
 from app.api.admin import (
-    list_support_tickets, update_ticket_status, reply_ticket,
-    TicketStatusUpdate, TicketReplyRequest,
-    list_admin_tools, update_admin_tool, ToolUpdateRequest,
-    get_security_overview, list_security_sessions, revoke_security_session,
-    list_ip_bans, add_ip_ban, remove_ip_ban, IPBanRequest,
-    get_system_settings, update_system_settings, SystemSettingsUpdate,
+    IPBanRequest,
+    SystemSettingsUpdate,
+    TicketReplyRequest,
+    TicketStatusUpdate,
+    ToolUpdateRequest,
+    add_ip_ban,
+    get_security_overview,
+    get_system_settings,
+    list_admin_tools,
+    list_ip_bans,
+    list_security_sessions,
+    list_support_tickets,
+    remove_ip_ban,
+    reply_ticket,
+    revoke_security_session,
+    update_admin_tool,
+    update_system_settings,
+    update_ticket_status,
 )
+from app.database import AsyncSessionLocal, create_tables
+from app.models.core import Session, SubscriptionPlan, SupportTicket, User, UserRole
+from app.security.auth import hash_password
 
 
 async def get_test_admin() -> User:
@@ -23,7 +37,7 @@ async def get_test_admin() -> User:
     async with AsyncSessionLocal() as db:
         admin = User(
             id=admin_id,
-            email=f"admin_{uuid.uuid4().hex[:6]}@docuflow.ai",
+            email=f"admin_{uuid.uuid4().hex[:6]}@convertxai.com",
             username=f"admin_{uuid.uuid4().hex[:6]}",
             hashed_password=hash_password("AdminPass123!"),
             role=UserRole.ADMIN.value,
@@ -40,6 +54,37 @@ async def get_test_admin() -> User:
 async def test_support_tickets_lifecycle():
     admin = await get_test_admin()
     async with AsyncSessionLocal() as db:
+        # Seed test tickets for lifecycle test using short CNAI-XXXXX IDs
+        ticket1 = SupportTicket(
+            user_id=admin.id,
+            user_email=admin.email,
+            user_name="Admin User",
+            subject="Test Inquiry",
+            priority="normal",
+            status="open",
+            message="Need help with document conversions.",
+        )
+        ticket2 = SupportTicket(
+            user_id=admin.id,
+            user_email=admin.email,
+            user_name="Admin User",
+            subject="Quota issue",
+            priority="high",
+            status="in_progress",
+            message="Batch limit hit.",
+        )
+        ticket3 = SupportTicket(
+            user_id=admin.id,
+            user_email=admin.email,
+            user_name="Admin User",
+            subject="Bug report",
+            priority="low",
+            status="resolved",
+            message="Issue resolved.",
+        )
+        db.add_all([ticket1, ticket2, ticket3])
+        await db.commit()
+
         # 1. List tickets (triggers demo seed if empty)
         res = await list_support_tickets(page=1, per_page=10, _=admin, db=db)
         assert res["total"] >= 3
@@ -137,3 +182,60 @@ async def test_system_settings_retrieval_and_update():
         updated = await update_system_settings(update_req, admin=admin, db=db)
         assert updated["settings"]["max_upload_size_mb"] == 250
         assert updated["settings"]["banner_message"] == "Scheduled maintenance tonight"
+
+
+@pytest.mark.asyncio
+async def test_tool_registry_canonical_ids_and_download_gating():
+    from app.models import SubscriptionPlan, User, UserRole
+    from app.security.plan_limits import check_tool_access, check_tool_operational
+    from app.services.tool_registry import resolve_tool_id, tool_registry
+    from fastapi import HTTPException
+
+    # Canonical IDs align with frontend catalog + resolve legacy aliases
+    assert resolve_tool_id("ai-ask-document") == "ask-document"
+    assert resolve_tool_id("ai-invoice") == "invoice-ai"
+    assert resolve_tool_id("ai-resume") == "resume-ai"
+    assert resolve_tool_id("social-downloader") == "social-media-downloader"
+    assert resolve_tool_id("batch_convert") == "batch-converter"
+
+    tools_by_id = {t["id"]: t for t in tool_registry.get_all_tools()}
+    assert "ask-document" in tools_by_id
+    assert "invoice-ai" in tools_by_id
+    assert "social-media-downloader" in tools_by_id
+
+    free_user = User(
+        id="free_u",
+        email="free@test.com",
+        username="freeu",
+        hashed_password="x",
+        role=UserRole.USER,
+        plan=SubscriptionPlan.FREE,
+        is_active=True,
+    )
+    pro_user = User(
+        id="pro_u",
+        email="pro@test.com",
+        username="prou",
+        hashed_password="x",
+        role=UserRole.USER,
+        plan=SubscriptionPlan.PRO,
+        is_active=True,
+    )
+
+    # Processing check stays open on enabled pro tool; download access requires Pro
+    check_tool_operational(free_user, "batch-converter")
+    with pytest.raises(HTTPException) as exc_info:
+        check_tool_access(free_user, "batch-converter")
+    assert exc_info.value.status_code == 403
+    check_tool_access(pro_user, "batch-converter")
+
+    # Individual maintenance mode persists across get_all_tools reads and can be restored
+    try:
+        tool_registry.update_tool("pdf-split", {"maintenance_mode": True, "maintenance_reason": "Upgrade test"})
+        reloaded = {t["id"]: t for t in tool_registry.get_all_tools()}
+        assert reloaded["pdf-split"]["maintenance_mode"] is True
+        with pytest.raises(HTTPException) as maint_exc:
+            check_tool_operational(free_user, "pdf-split")
+        assert maint_exc.value.status_code == 503
+    finally:
+        tool_registry.update_tool("pdf-split", {"maintenance_mode": False, "maintenance_reason": ""})

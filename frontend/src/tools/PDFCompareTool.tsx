@@ -1,6 +1,6 @@
-// DocuFlow AI — PDF Compare Studio
+// ConvertXAI — PDF Compare Studio
 // Side-by-side diff viewer: two PDFs, text extraction + diff via backend
-import React, { useState, useRef, useCallback } from 'react';
+import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import {
   Upload, X, ZoomIn, ZoomOut, ChevronLeft, ChevronRight, Download,
@@ -10,7 +10,11 @@ import {
 import apiClient from '@/api/client';
 import toast from 'react-hot-toast';
 import BackToToolsButton from '@/components/BackToToolsButton';
+import { GuestModeBanner } from './common/GuestModeBanner';
 import { useDropzone } from 'react-dropzone';
+import { SubscriptionRequiredModal } from '@/components/SubscriptionDownloadGate';
+import { useToolSubscriptionGate } from '@/hooks/useToolSubscriptionGate';
+import { useToolKeyboardAndPaste } from '@/hooks/useToolKeyboardAndPaste';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 interface PageData {
@@ -77,7 +81,7 @@ const FileDrop: React.FC<{
         </div>
         <button
           onClick={onClear}
-          className="w-8 h-8 rounded-xl bg-slate-100 hover:bg-red-50 border border-slate-200 hover:border-red-200 text-slate-400 hover:text-red-500 flex items-center justify-center transition-all"
+          className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-red-50 dark:hover:bg-red-950/60 border border-slate-200 dark:border-slate-700 hover:border-red-200 dark:hover:border-red-800 text-slate-400 hover:text-red-500 flex items-center justify-center transition-all cursor-pointer"
           title="Remove file"
         >
           <X className="w-4 h-4" />
@@ -89,19 +93,18 @@ const FileDrop: React.FC<{
   return (
     <div
       {...getRootProps()}
-      className={`relative rounded-2xl border-2 border-dashed p-6 text-center cursor-pointer transition-all duration-200 min-h-[120px] flex flex-col items-center justify-center gap-2 ${
-        isDragActive
-          ? `${accentBorder} ${accentBg} scale-[1.01]`
-          : 'border-slate-300 bg-slate-50 hover:border-slate-400 hover:bg-white'
-      }`}
+      className={`relative rounded-2xl border-2 border-dashed p-6 text-center cursor-pointer transition-all duration-200 min-h-[120px] flex flex-col items-center justify-center gap-2 ${isDragActive
+        ? `${accentBorder} ${accentBg} scale-[1.01]`
+        : 'border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 hover:border-brand-400 dark:hover:border-brand-500 hover:bg-white dark:hover:bg-slate-800'
+        }`}
     >
       <input {...getInputProps()} />
       <div className={`w-11 h-11 rounded-2xl ${accentBg} border ${accentBorder} flex items-center justify-center`}>
         <Upload className={`w-5 h-5 ${accent}`} />
       </div>
       <div>
-        <p className="text-sm font-bold text-slate-700">{isDragActive ? 'Drop PDF here' : `Upload PDF ${side}`}</p>
-        <p className="text-xs text-slate-400 mt-0.5">{label}</p>
+        <p className="text-sm font-bold text-slate-700 dark:text-slate-200">{isDragActive ? 'Drop PDF here' : `Upload PDF ${side}`}</p>
+        <p className="text-xs text-slate-400 dark:text-slate-500 mt-0.5">{label}</p>
       </div>
     </div>
   );
@@ -131,6 +134,20 @@ export const PDFCompareTool: React.FC = () => {
   const [fileB, setFileB] = useState<File | null>(null);
   const [result, setResult] = useState<CompareResult | null>(null);
   const [isComparing, setIsComparing] = useState(false);
+
+  // Scroll to comparison result at top when completed, preventing footer clamping
+  useEffect(() => {
+    if (result) {
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+      if (document.documentElement) document.documentElement.scrollTop = 0;
+      if (document.body) document.body.scrollTop = 0;
+
+      const timer = setTimeout(() => {
+        window.scrollTo({ top: 0, left: 0, behavior: 'smooth' });
+      }, 50);
+      return () => clearTimeout(timer);
+    }
+  }, [result]);
   const [currentPage, setCurrentPage] = useState(1);
   const [zoom, setZoom] = useState(1.0);
   const [scrollSync, setScrollSync] = useState(true);
@@ -172,6 +189,7 @@ export const PDFCompareTool: React.FC = () => {
       fd.append('file_b', fileB);
       fd.append('dpi', '120');
       const { data } = await apiClient.post('/pdf/compare', fd, { headers: { 'Content-Type': 'multipart/form-data' } });
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
       setResult(data);
       if (data.total_changes === 0) toast.success('The two PDFs are identical — no differences found!');
       else toast.success(`Found ${data.total_changes} change(s) between the documents.`);
@@ -183,10 +201,42 @@ export const PDFCompareTool: React.FC = () => {
     }
   };
 
+  const gate = useToolSubscriptionGate('pdf-compare', 'Compare PDF');
+  const [showUpgradeModal, setShowUpgradeModal] = useState(false);
+
+  useToolKeyboardAndPaste({
+    acceptExtensions: ['pdf'],
+    multiple: true,
+    onPasteFiles: (pasted) => {
+      if (pasted.length >= 2) {
+        setFileA(pasted[0]);
+        setFileB(pasted[1]);
+        setResult(null);
+      } else if (!fileA) {
+        setFileA(pasted[0]);
+        setResult(null);
+      } else {
+        setFileB(pasted[0]);
+        setResult(null);
+      }
+    },
+    pasteToastLabel: 'Compare PDF',
+    unsupportedPasteMessage: 'Only PDF files can be pasted into Compare PDF.',
+    onSubmit: () => handleCompare(),
+    canSubmit: Boolean(fileA && fileB && !isComparing && !result && !showUpgradeModal),
+    onEscape: () => setResult(null),
+    canEscape: Boolean(result),
+    disabled: showUpgradeModal,
+  });
+
   const handleDownloadReport = () => {
     if (!result) return;
+    if (gate.isSubscriptionLocked) {
+      setShowUpgradeModal(true);
+      return;
+    }
     const lines = [
-      'DocuFlow AI — PDF Comparison Report',
+      'ConvertXAI — PDF Comparison Report',
       '='.repeat(60),
       `Generated: ${new Date().toLocaleString()}`,
       `Document A: ${fileA?.name ?? 'Unknown'}`,
@@ -221,52 +271,78 @@ export const PDFCompareTool: React.FC = () => {
   const pageB = result?.pages_b?.find((p) => p.page_number === currentPage);
   const changesOnPage = (result?.changes ?? []).filter((c) => c.page === currentPage);
 
+  // Sync browser back button so hitting back in Diff Studio returns to Upload Screen
+  React.useEffect(() => {
+    if (!result) return;
+
+    window.history.pushState({ diffView: true }, '');
+
+    const handlePopState = () => {
+      setResult(null);
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+    };
+  }, [result]);
+
+  const handleExitDiff = () => {
+    setResult(null);
+    if (window.history.state?.diffView) {
+      window.history.back();
+    }
+    return true;
+  };
+
   // ── Upload screen ────────────────────────────────────────────────────────────
   if (!result) {
     return (
-      <div className="min-h-screen bg-slate-50 flex flex-col pt-16 sm:pt-20 pb-16 px-4">
+      <div className="bg-transparent relative z-10 flex flex-col pt-[66px] sm:pt-[74px] pb-4 sm:pb-6 px-3 sm:px-4 text-slate-900 dark:text-slate-100">
         <div className="max-w-5xl mx-auto w-full">
-          <div className="mb-6">
+          <div className="mb-3">
             <BackToToolsButton
               defaultCategory="pdf"
               label="Back to PDF Tools"
-              className="text-xs font-semibold text-slate-600 hover:text-slate-900 bg-white hover:bg-slate-100 px-3 py-1.5 rounded-xl border border-slate-200/90 shadow-sm inline-flex items-center gap-1.5 transition"
+              className="text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 px-3 py-1.5 rounded-xl border border-slate-200/90 dark:border-slate-700 shadow-sm inline-flex items-center gap-1.5 transition"
             />
           </div>
 
+          <GuestModeBanner className="mb-4" />
+
           {/* Hero */}
-          <div className="text-center mb-10">
-            <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-indigo-50 to-blue-50 border border-indigo-200/60 flex items-center justify-center mx-auto mb-4 shadow-sm">
-              <GitCompare className="w-8 h-8 text-indigo-600" />
+          <div className="text-center mb-6">
+            <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-brand-50 to-indigo-50 dark:from-brand-950/60 dark:to-indigo-950/40 border border-brand-200/60 dark:border-brand-800/60 flex items-center justify-center mx-auto mb-4 shadow-sm">
+              <GitCompare className="w-8 h-8 text-brand-600 dark:text-brand-400" />
             </div>
-            <h1 className="text-3xl sm:text-4xl font-black text-slate-900 tracking-tight mb-2">Compare PDF</h1>
-            <p className="text-slate-500 text-sm sm:text-base max-w-lg mx-auto leading-relaxed">
+            <h1 className="text-3xl sm:text-4xl font-black text-slate-900 dark:text-white tracking-tight mb-2">Compare PDF</h1>
+            <p className="text-slate-500 dark:text-slate-400 text-sm sm:text-base max-w-lg mx-auto leading-relaxed">
               Upload two PDF documents to get a side-by-side view with a full change report highlighting every added, removed, and modified line.
             </p>
           </div>
 
           {/* Upload cards */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
-            <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-6 space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+            <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm p-6 space-y-4">
               <div className="flex items-center gap-2">
-                <span className="w-7 h-7 rounded-lg bg-blue-600 text-white text-xs font-black flex items-center justify-center">A</span>
-                <h2 className="text-sm font-bold text-slate-900">Original Document</h2>
+                <span className="w-7 h-7 rounded-lg bg-brand-600 text-white text-xs font-black flex items-center justify-center">A</span>
+                <h2 className="text-sm font-bold text-slate-900 dark:text-white">Original Document</h2>
               </div>
               <FileDrop
                 label="The base PDF to compare from"
                 side="A" file={fileA} onFile={setFileA} onClear={() => setFileA(null)}
-                accent="text-blue-600" accentBg="bg-blue-50" accentBorder="border-blue-200"
+                accent="text-brand-600 dark:text-brand-400" accentBg="bg-brand-50 dark:bg-brand-950/60" accentBorder="border-brand-200 dark:border-brand-800"
               />
             </div>
-            <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-6 space-y-4">
+            <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm p-6 space-y-4">
               <div className="flex items-center gap-2">
-                <span className="w-7 h-7 rounded-lg bg-violet-600 text-white text-xs font-black flex items-center justify-center">B</span>
-                <h2 className="text-sm font-bold text-slate-900">Revised Document</h2>
+                <span className="w-7 h-7 rounded-lg bg-indigo-600 text-white text-xs font-black flex items-center justify-center">B</span>
+                <h2 className="text-sm font-bold text-slate-900 dark:text-white">Revised Document</h2>
               </div>
               <FileDrop
                 label="The updated PDF to compare against"
                 side="B" file={fileB} onFile={setFileB} onClear={() => setFileB(null)}
-                accent="text-violet-600" accentBg="bg-violet-50" accentBorder="border-violet-200"
+                accent="text-indigo-600 dark:text-indigo-400" accentBg="bg-indigo-50 dark:bg-indigo-950/60" accentBorder="border-indigo-200 dark:border-indigo-800"
               />
             </div>
           </div>
@@ -313,45 +389,48 @@ export const PDFCompareTool: React.FC = () => {
 
   // ── Compare Studio ────────────────────────────────────────────────────────────
   return (
-    <div className="min-h-screen bg-slate-100 flex flex-col pt-16">
+    <div className="min-h-screen bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col pt-16">
 
       {/* Top Bar */}
-      <div className="bg-white border-b border-slate-200 px-4 py-2.5 flex items-center gap-2 flex-wrap">
+      <div className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 py-2.5 flex items-center gap-2 flex-wrap">
         <BackToToolsButton
-          defaultCategory="pdf" label="Back"
-          className="text-xs font-semibold text-slate-500 hover:text-slate-900 bg-slate-50 hover:bg-slate-100 px-3 py-1.5 rounded-xl border border-slate-200 inline-flex items-center gap-1.5 transition"
+          defaultCategory="pdf"
+          label="Back to Comparison Setup"
+          title="Return to document selection and upload"
+          onBack={handleExitDiff}
+          className="text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 inline-flex items-center gap-1.5 transition cursor-pointer"
         />
 
         {/* File labels */}
         <div className="flex items-center gap-2 flex-1 min-w-0">
-          <span className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-blue-50 border border-blue-200 text-xs font-bold text-blue-700 max-w-[200px] truncate">
-            <span className="shrink-0 w-4 h-4 rounded-md bg-blue-600 text-white flex items-center justify-center text-[9px] font-black">A</span>
+          <span className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-brand-50 dark:bg-brand-950/60 border border-brand-200 dark:border-brand-800 text-xs font-bold text-brand-700 dark:text-brand-300 max-w-[200px] truncate">
+            <span className="shrink-0 w-4 h-4 rounded-md bg-brand-600 text-white flex items-center justify-center text-[9px] font-black">A</span>
             <span className="truncate">{fileA?.name}</span>
           </span>
           <GitCompare className="w-4 h-4 text-slate-400 shrink-0" />
-          <span className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-violet-50 border border-violet-200 text-xs font-bold text-violet-700 max-w-[200px] truncate">
-            <span className="shrink-0 w-4 h-4 rounded-md bg-violet-600 text-white flex items-center justify-center text-[9px] font-black">B</span>
+          <span className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 text-xs font-bold text-indigo-700 dark:text-indigo-300 max-w-[200px] truncate">
+            <span className="shrink-0 w-4 h-4 rounded-md bg-indigo-600 text-white flex items-center justify-center text-[9px] font-black">B</span>
             <span className="truncate">{fileB?.name}</span>
           </span>
         </div>
 
         {/* Stats */}
         <div className="flex items-center gap-1.5 flex-wrap">
-          <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 text-slate-600">
+          <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300">
             <Layers className="w-3 h-3" />{result.total_changes} changes
           </span>
           {result.added > 0 && (
-            <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700">
+            <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300">
               <Plus className="w-3 h-3" />{result.added}
             </span>
           )}
           {result.removed > 0 && (
-            <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-lg bg-red-50 border border-red-200 text-red-700">
+            <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-lg bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-400">
               <Minus className="w-3 h-3" />{result.removed}
             </span>
           )}
           {result.changed > 0 && (
-            <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-700">
+            <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300">
               <GitCompare className="w-3 h-3" />{result.changed}
             </span>
           )}
@@ -475,11 +554,25 @@ export const PDFCompareTool: React.FC = () => {
               </div>
               <button
                 onClick={handleDownloadReport}
-                className="flex items-center gap-1.5 text-[11px] font-bold px-3 py-1.5 rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 transition shadow-sm"
+                className="flex items-center gap-1.5 text-[11px] font-bold px-3 py-1.5 rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 transition shadow-sm cursor-pointer"
               >
-                <Download className="w-3.5 h-3.5" />Export
+                <Download className="w-3.5 h-3.5" />
+                <span>{gate.isSubscriptionLocked ? 'Export (Upgrade)' : 'Export'}</span>
               </button>
             </div>
+
+            {gate.isSubscriptionLocked && (
+              <div className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-[11px] text-amber-900 flex items-center justify-between gap-2">
+                <span className="font-semibold">Upgrade required to export your comparison report.</span>
+                <button
+                  type="button"
+                  onClick={() => setShowUpgradeModal(true)}
+                  className="font-bold text-amber-800 underline hover:text-amber-950 shrink-0 cursor-pointer"
+                >
+                  Upgrade
+                </button>
+              </div>
+            )}
 
             {/* Search */}
             <div className="relative">
@@ -499,14 +592,13 @@ export const PDFCompareTool: React.FC = () => {
                 <button
                   key={t}
                   onClick={() => setFilterType(t)}
-                  className={`flex-1 text-[10px] font-bold py-1.5 rounded-lg capitalize transition-all ${
-                    filterType === t
-                      ? t === 'added' ? 'bg-emerald-100 text-emerald-700 border border-emerald-200'
-                        : t === 'removed' ? 'bg-red-100 text-red-700 border border-red-200'
+                  className={`flex-1 text-[10px] font-bold py-1.5 rounded-lg capitalize transition-all ${filterType === t
+                    ? t === 'added' ? 'bg-emerald-100 text-emerald-700 border border-emerald-200'
+                      : t === 'removed' ? 'bg-red-100 text-red-700 border border-red-200'
                         : t === 'changed' ? 'bg-amber-100 text-amber-700 border border-amber-200'
-                        : 'bg-indigo-100 text-indigo-700 border border-indigo-200'
-                      : 'bg-slate-50 text-slate-500 border border-transparent hover:bg-slate-100'
-                  }`}
+                          : 'bg-indigo-100 text-indigo-700 border border-indigo-200'
+                    : 'bg-slate-50 text-slate-500 border border-transparent hover:bg-slate-100'
+                    }`}
                 >
                   {t}
                 </button>
@@ -559,6 +651,12 @@ export const PDFCompareTool: React.FC = () => {
           </div>
         </div>
       </div>
+      <SubscriptionRequiredModal
+        isOpen={showUpgradeModal}
+        onClose={() => setShowUpgradeModal(false)}
+        gate={gate}
+        actionLabel="exporting the PDF comparison report"
+      />
     </div>
   );
 };

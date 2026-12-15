@@ -1,34 +1,41 @@
 """
-DocuFlow AI — Social Media Tools API Router
+ConvertXAI — Social Media Tools API Router
 Exposes URL validation, metadata analysis, media download, and history endpoints.
 """
-import uuid
+
 import os
-from datetime import datetime, timezone, timedelta
+import uuid
+from datetime import datetime, timedelta, timezone
 from typing import Dict, Optional
-from fastapi import APIRouter, Depends, HTTPException, status, Request
-from fastapi.responses import FileResponse, Response
-from sqlalchemy.ext.asyncio import AsyncSession
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi.responses import FileResponse, Response, StreamingResponse
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
-from app.models import User, SocialMediaDownload, DownloadStatus
-from app.security.dependencies import get_optional_user, get_current_user, get_current_user_or_guest
-from app.security.rate_limiter import social_rate_limiter
+from app.models import DownloadStatus, SocialMediaDownload, User
 from app.schemas.social import (
-    ValidateURLRequest, ValidateURLResponse,
-    AnalyzeURLRequest, AnalyzeURLResponse, MediaOptionSchema,
-    DownloadMediaRequest, DownloadMediaResponse,
-    SocialMediaHistoryResponse, SocialMediaHistoryItem
+    AnalyzeURLRequest,
+    AnalyzeURLResponse,
+    DownloadMediaRequest,
+    DownloadMediaResponse,
+    MediaOptionSchema,
+    SocialMediaHistoryItem,
+    SocialMediaHistoryResponse,
+    ValidateURLRequest,
+    ValidateURLResponse,
 )
-from app.services.social.social_service import social_service, TEMP_SOCIAL_DIR
+from app.security.dependencies import get_current_user_or_guest, get_optional_user
+from app.security.rate_limiter import social_rate_limiter
+from app.services.social.social_service import TEMP_SOCIAL_DIR, social_service
 
 router = APIRouter(prefix="/api/social", tags=["Social Media Tools"])
 
 import json
 import time
-from typing import Dict, Optional, Tuple, Any
-from app.services.social.provider_base import MediaOption
+from typing import Any, Tuple
+
 from app.security.rate_limiter import _get_redis_client
 
 # Clustered cache: Redis with in-memory fallback and TTL cleanup
@@ -40,7 +47,9 @@ async def save_analyzed_item(item_id: str, item_data: dict, ttl_seconds: int = 9
     serializable = dict(item_data)
     if "options" in serializable and serializable["options"]:
         serializable["options"] = [
-            opt if isinstance(opt, dict) else {
+            opt
+            if isinstance(opt, dict)
+            else {
                 "id": getattr(opt, "id", ""),
                 "label": getattr(opt, "label", ""),
                 "format": getattr(opt, "format", ""),
@@ -187,7 +196,7 @@ async def analyze_social_url(data: AnalyzeURLRequest):
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=error_str,
             )
-    except Exception as e:
+    except Exception:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="We couldn't process this URL. Please verify the link and try again.",
@@ -268,9 +277,7 @@ async def download_social_media(
         )
 
     try:
-        content_bytes, filename, mime_type = await social_service.download_media(
-            item["source_url"], data.option_id
-        )
+        content_bytes, filename, mime_type = await social_service.download_media(item["source_url"], data.option_id)
 
         temp_path = social_service.save_temp_file(content_bytes, filename)
         file_size = len(content_bytes)
@@ -303,6 +310,29 @@ async def download_social_media(
         db.add(db_record)
         await db.flush()
 
+        from app.services.tool_file_mongo import ToolFileRepository
+
+        await ToolFileRepository.save_tool_file(
+            storage_path=f"social/{os.path.basename(filename)}",
+            file_bytes=content_bytes,
+            user_id=user_id or "guest",
+            file_id=download_id,
+            original_filename=os.path.basename(filename),
+            stored_filename=os.path.basename(filename),
+            mime_type=mime_type,
+            tool_type="social_download",
+            category="social",
+            is_output=True,
+            extra_metadata={
+                "platform": item["platform"],
+                "source_url": item["source_url"],
+                "media_type": item["media_type"],
+                "title": item["title"],
+                "author": item["author"],
+            },
+            source="social",
+        )
+
         download_url = f"/api/social/file/{filename}"
 
         return DownloadMediaResponse(
@@ -322,7 +352,7 @@ async def download_social_media(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(ve),
         )
-    except Exception as e:
+    except Exception:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="We couldn't process this URL. Please verify the link and try again.",
@@ -330,18 +360,13 @@ async def download_social_media(
 
 
 @router.get("/file/{filename:path}")
-async def serve_social_media_file(filename: str):
+@router.head("/file/{filename:path}")
+async def serve_social_media_file(filename: str, inline: bool = Query(False)):
     """
     Serve temporary social media download file directly with proper Content-Disposition.
     """
     safe_name = os.path.basename(filename)
     file_path = os.path.join(TEMP_SOCIAL_DIR, safe_name)
-
-    if not os.path.isfile(file_path):
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="The requested file has expired or was not found. Please initiate the download again.",
-        )
 
     ext = safe_name.rsplit(".", 1)[-1].lower() if "." in safe_name else ""
     mime_map = {
@@ -357,53 +382,179 @@ async def serve_social_media_file(filename: str):
 
     import re
     from urllib.parse import quote
-    safe_ascii_name = re.sub(r'[\r\n",;/\\]', '_', safe_name).encode('ascii', 'ignore').decode('ascii').strip()
+
+    safe_ascii_name = re.sub(r'[\r\n",;/\\]', "_", safe_name).encode("ascii", "ignore").decode("ascii").strip()
     if not safe_ascii_name:
         safe_ascii_name = f"media.{ext}" if ext else "download"
-    encoded_name = quote(safe_name, safe='')
+    encoded_name = quote(safe_name, safe="")
+    disposition = (
+        "inline"
+        if inline and media_type not in ("text/html", "image/svg+xml", "application/javascript")
+        else "attachment"
+    )
+    dl_headers = {
+        "Content-Disposition": f"{disposition}; filename=\"{safe_ascii_name}\"; filename*=UTF-8''{encoded_name}",
+        "Access-Control-Expose-Headers": "Content-Disposition, Content-Length",
+        "Accept-Ranges": "bytes",
+        "Cache-Control": "no-cache, no-store, must-revalidate",
+        "Pragma": "no-cache",
+        "Expires": "0",
+    }
+
+    if not os.path.isfile(file_path):
+        from app.services.tool_file_mongo import ToolFileRepository
+
+        mongo_bytes = await ToolFileRepository.get_file_bytes_by_path(f"social/{safe_name}")
+        if mongo_bytes is not None:
+            return Response(content=mongo_bytes, media_type=media_type, headers=dl_headers)
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="The requested file has expired or was not found. Please initiate the download again.",
+        )
 
     return FileResponse(
         path=file_path,
         filename=safe_ascii_name,
         media_type=media_type,
-        headers={
-            "Content-Disposition": f'attachment; filename="{safe_ascii_name}"; filename*=UTF-8\'\'{encoded_name}',
-            "Access-Control-Expose-Headers": "Content-Disposition, Content-Length",
-            "Accept-Ranges": "bytes",
-            "Cache-Control": "no-cache, no-store, must-revalidate",
-            "Pragma": "no-cache",
-            "Expires": "0",
-        },
+        headers=dl_headers,
+        content_disposition_type=disposition,
     )
 
 
-@router.get("/proxy-preview")
-async def proxy_preview_media(url: str):
-    """
-    Safely proxy media previews (thumbnails / images) to bypass CORS and Referer hotlink blocks.
-    """
-    import httpx
-    if not url.startswith("http://") and not url.startswith("https://"):
-        raise HTTPException(status_code=400, detail="Invalid preview URL")
+def _validate_preview_url(url: str) -> str:
+    """Validate preview URL scheme and block private/loopback/DNS-rebound SSRF targets."""
+    from urllib.parse import urlparse
 
-    headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko)",
-        "Referer": "https://www.instagram.com/",
-    }
+    from app.security.url_safety import validate_external_url
 
     try:
-        async with httpx.AsyncClient(timeout=10.0, follow_redirects=True) as client:
-            res = await client.get(url, headers=headers)
-            if res.status_code == 200:
-                ct = res.headers.get("content-type", "image/jpeg")
-                return Response(
-                    content=res.content,
-                    media_type=ct,
-                    headers={"Cache-Control": "public, max-age=86400"},
-                )
-            raise HTTPException(status_code=res.status_code, detail="Preview unavailable")
-    except Exception as e:
+        cleaned = validate_external_url(url, allow_http=True, resolve_dns=True)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid preview URL: {exc}")
+
+    parsed = urlparse(cleaned)
+    return f"{parsed.scheme}://{parsed.netloc}/"
+
+
+def _infer_preview_referer(url: str, default_origin: str) -> str:
+    lowered = url.lower()
+    if any(d in lowered for d in ("instagram.com", "cdninstagram.com", "fbcdn.net", "facebook.com")):
+        return "https://www.instagram.com/"
+    if "tiktok" in lowered:
+        return "https://www.tiktok.com/"
+    if any(d in lowered for d in ("twimg.com", "twitter.com", "x.com")):
+        return "https://x.com/"
+    if any(d in lowered for d in ("youtube.com", "googlevideo.com", "ytimg.com")):
+        return "https://www.youtube.com/"
+    if "vimeo" in lowered:
+        return "https://vimeo.com/"
+    return default_origin
+
+
+@router.get("/proxy-preview")
+async def proxy_preview_media(request: Request, url: str):
+    """
+    Stream social media thumbnails and preview videos with HTTP Range support
+    to bypass browser CORS, Referer, and Cross-Origin-Resource-Policy blocks.
+    """
+    from urllib.parse import urlparse
+
+    import httpx
+
+    default_origin = _validate_preview_url(url)
+    headers = {
+        "User-Agent": (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+        ),
+        "Referer": _infer_preview_referer(url, default_origin),
+    }
+    range_header = request.headers.get("range")
+    if range_header:
+        headers["Range"] = range_header
+
+    client = httpx.AsyncClient(
+        timeout=httpx.Timeout(connect=10.0, read=60.0, write=10.0, pool=10.0),
+        follow_redirects=False,
+    )
+    current_url = url
+    upstream = None
+    try:
+        for _ in range(4):
+            req = client.build_request("GET", current_url, headers=headers)
+            upstream = await client.send(req, stream=True)
+            if upstream.status_code in (301, 302, 303, 307, 308):
+                location = upstream.headers.get("location")
+                await upstream.aclose()
+                upstream = None
+                if not location:
+                    await client.aclose()
+                    raise HTTPException(status_code=502, detail="Invalid upstream redirect")
+                from urllib.parse import urljoin
+
+                next_url = urljoin(current_url, location)
+                _validate_preview_url(next_url)
+                current_url = next_url
+                continue
+            break
+        if upstream is None:
+            await client.aclose()
+            raise HTTPException(status_code=502, detail="Too many upstream redirects")
+    except HTTPException:
+        await client.aclose()
+        raise
+    except Exception:
+        if upstream is not None:
+            await upstream.aclose()
+        await client.aclose()
         raise HTTPException(status_code=502, detail="Failed to load preview media")
+
+    if upstream.status_code not in (200, 206):
+        status_code = upstream.status_code
+        await upstream.aclose()
+        await client.aclose()
+        raise HTTPException(status_code=status_code, detail="Preview unavailable")
+
+    path_lower = urlparse(url).path.lower()
+    raw_ct = upstream.headers.get("content-type", "").split(";")[0].strip().lower()
+    if not raw_ct or raw_ct == "application/octet-stream":
+        if path_lower.endswith(".webm"):
+            media_type = "video/webm"
+        elif any(path_lower.endswith(ext) for ext in (".mp4", ".m4v", ".mov")):
+            media_type = "video/mp4"
+        elif path_lower.endswith(".mp3"):
+            media_type = "audio/mpeg"
+        else:
+            media_type = "image/jpeg"
+    else:
+        media_type = raw_ct
+
+    resp_headers: Dict[str, str] = {
+        "Accept-Ranges": upstream.headers.get("accept-ranges", "bytes"),
+        "Cache-Control": "public, max-age=3600",
+    }
+    for header_name, out_name in (
+        ("content-length", "Content-Length"),
+        ("content-range", "Content-Range"),
+    ):
+        val = upstream.headers.get(header_name)
+        if val:
+            resp_headers[out_name] = val
+
+    async def _stream_chunks():
+        try:
+            async for chunk in upstream.aiter_bytes(chunk_size=65536):
+                yield chunk
+        finally:
+            await upstream.aclose()
+            await client.aclose()
+
+    return StreamingResponse(
+        _stream_chunks(),
+        status_code=upstream.status_code,
+        media_type=media_type,
+        headers=resp_headers,
+    )
 
 
 @router.get("/history", response_model=SocialMediaHistoryResponse)

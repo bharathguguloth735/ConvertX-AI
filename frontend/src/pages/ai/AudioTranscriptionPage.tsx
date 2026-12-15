@@ -1,11 +1,11 @@
-// DocuFlow AI — AudioTranscriptionPage
+// ConvertXAI — AudioTranscriptionPage
 import React, { useState, useRef } from 'react';
 import { useDropzone } from 'react-dropzone';
+import { useToolKeyboardAndPaste } from '@/hooks/useToolKeyboardAndPaste';
 import {
   Upload,
   Loader2,
   Download,
-  Sparkles,
   AlertCircle,
   Copy,
   Check,
@@ -14,7 +14,6 @@ import {
   Languages,
   User,
   Sliders,
-  Info,
   Play,
   Pause,
   RotateCcw,
@@ -32,15 +31,23 @@ import {
   FileAudio,
 } from 'lucide-react';
 import apiClient, { uploadWithProgress, getUserFriendlyErrorMessage } from '@/api/client';
-import { useAuthStore } from '@/store/authStore';
 import toast from 'react-hot-toast';
-import { Link } from 'react-router-dom';
 import { BackToToolsButton } from '@/components/BackToToolsButton';
+import { GuestModeBanner } from '@/tools/common/GuestModeBanner';
 import { ToolDropZone } from '@/tools/common/ToolDropZone';
+import { useAICredits } from '@/hooks/useAICredits';
+import { AICreditTrackerBanner } from '@/components/ai/AICreditTracker';
+import { AICreditGateModal } from '@/components/ai/AICreditGateModal';
 
 // ─── Audio Transcription ──────────────────────────────────────────────────────
 
 export const AudioTranscriptionPage: React.FC = () => {
+  const aiCredits = useAICredits({
+    primaryProcess: 'transcribe',
+    secondaryProcess: 'translate_transcript',
+    processLabel: 'Whisper Transcribe',
+    secondaryLabel: 'Translate Subtitles',
+  });
   const [file, setFile] = useState<File | null>(null);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [result, setResult] = useState<Record<string, any> | null>(null);
@@ -84,7 +91,6 @@ export const AudioTranscriptionPage: React.FC = () => {
   const [editText, setEditText] = useState('');
   const [copied, setCopied] = useState(false);
   const [copiedSummary, setCopiedSummary] = useState(false);
-  const { isAuthenticated } = useAuthStore();
 
   const handleSelectFile = (newFile: File) => {
     if (audioUrl) URL.revokeObjectURL(audioUrl);
@@ -112,6 +118,17 @@ export const AudioTranscriptionPage: React.FC = () => {
     },
     maxFiles: 1,
     maxSize: 500 * 1024 * 1024,
+  });
+
+  useToolKeyboardAndPaste({
+    acceptExtensions: ['audio/*', 'video/*'],
+    multiple: false,
+    onPasteFiles: onDrop,
+    pasteToastLabel: 'Audio Transcription',
+    unsupportedPasteMessage: 'Please paste an audio or video file (MP3, WAV, OGG, FLAC, AAC, M4A, MP4, MOV, WebM).',
+    onSubmit: () => transcribe(),
+    canSubmit: Boolean(file && !loading && !result && !aiCredits.gateReason),
+    disabled: Boolean(aiCredits.gateReason),
   });
 
   // Audio Playback Listeners
@@ -148,7 +165,7 @@ export const AudioTranscriptionPage: React.FC = () => {
       audioRef.current.pause();
       setIsPlaying(false);
     } else {
-      audioRef.current.play().then(() => setIsPlaying(true)).catch(() => {});
+      audioRef.current.play().then(() => setIsPlaying(true)).catch(() => { });
     }
   };
 
@@ -158,7 +175,7 @@ export const AudioTranscriptionPage: React.FC = () => {
     audioRef.current.currentTime = clamped;
     setCurrentTime(clamped);
     if (!isPlaying) {
-      audioRef.current.play().then(() => setIsPlaying(true)).catch(() => {});
+      audioRef.current.play().then(() => setIsPlaying(true)).catch(() => { });
     }
   };
 
@@ -201,9 +218,10 @@ export const AudioTranscriptionPage: React.FC = () => {
         srt: data.srt,
         vtt: data.vtt,
       }));
+      aiCredits.syncCredits(data?.credits);
       toast.success(`Subtitles translated to ${data.language_name || newTargetLang.toUpperCase()}!`);
     } catch (err: any) {
-      toast.error(getUserFriendlyErrorMessage(err));
+      aiCredits.handleAIError(err, getUserFriendlyErrorMessage(err));
     } finally {
       setIsTranslatingLive(false);
     }
@@ -212,6 +230,7 @@ export const AudioTranscriptionPage: React.FC = () => {
   // Transcription & Translation API Call
   const transcribe = async () => {
     if (!file) return;
+    if (!aiCredits.ensureCanRun('transcribe', 'Whisper Transcribe')) return;
     setLoading(true);
     setLoadingProgress(10);
     setLoadingStep('Compressing & preparing audio stream...');
@@ -262,6 +281,7 @@ export const AudioTranscriptionPage: React.FC = () => {
 
       setResult(data);
       setSegments(data.segments || []);
+      aiCredits.syncCredits(data?.credits);
       toast.success(
         task === 'translate'
           ? `Speech translated successfully! (${data.segments?.length || 0} segments)`
@@ -269,7 +289,7 @@ export const AudioTranscriptionPage: React.FC = () => {
       );
     } catch (err: any) {
       clearInterval(timer);
-      toast.error(getUserFriendlyErrorMessage(err));
+      aiCredits.handleAIError(err, getUserFriendlyErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -427,11 +447,10 @@ export const AudioTranscriptionPage: React.FC = () => {
             <button
               type="button"
               onClick={() => handleSetTask('transcribe')}
-              className={`py-1.5 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 ${
-                task === 'transcribe'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
+              className={`py-1.5 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 ${task === 'transcribe'
+                ? 'bg-white text-slate-900 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+                }`}
             >
               <Mic className="w-3.5 h-3.5 text-sky-600" />
               <span>Transcribe</span>
@@ -439,11 +458,10 @@ export const AudioTranscriptionPage: React.FC = () => {
             <button
               type="button"
               onClick={() => handleSetTask('translate')}
-              className={`py-1.5 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 ${
-                task === 'translate'
-                  ? 'bg-white text-purple-700 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
+              className={`py-1.5 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 ${task === 'translate'
+                ? 'bg-white text-purple-700 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+                }`}
             >
               <Globe className="w-3.5 h-3.5 text-purple-600" />
               <span>Audio Translator</span>
@@ -557,7 +575,7 @@ export const AudioTranscriptionPage: React.FC = () => {
 
           <label className="flex items-center justify-between p-2 rounded-xl bg-white border border-slate-200/80 cursor-pointer hover:border-slate-300 transition-colors">
             <div className="flex items-center gap-2">
-              <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+              <FileText className="w-3.5 h-3.5 text-amber-500" />
               <div>
                 <span className="text-xs font-bold text-slate-800 block">AI Executive Summary</span>
                 <span className="text-[10px] text-slate-500">Generate briefing & action items</span>
@@ -581,7 +599,7 @@ export const AudioTranscriptionPage: React.FC = () => {
             type="text"
             value={customPrompt}
             onChange={(e) => setCustomPrompt(e.target.value)}
-            placeholder="e.g. DocuFlow, Kubernetes, Dr. Smith, API endpoints"
+            placeholder="e.g. ConvertXAI, Kubernetes, Dr. Smith, API endpoints"
             className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 outline-none focus:border-sky-500 shadow-2xs"
           />
           <p className="text-[10px] text-slate-400 mt-1">
@@ -614,7 +632,7 @@ export const AudioTranscriptionPage: React.FC = () => {
                 onClick={transcribe}
                 className="btn-primary w-full py-3 flex items-center justify-center gap-2 text-xs font-bold rounded-xl shadow-md cursor-pointer hover:shadow-lg transition-all"
               >
-                <Sparkles className="w-4 h-4 text-white animate-pulse" />
+                <Mic className="w-4 h-4 text-white" />
                 <span>Transcribe with Whisper AI</span>
               </button>
             )}
@@ -636,7 +654,7 @@ export const AudioTranscriptionPage: React.FC = () => {
   );
 
   return (
-    <div className="min-h-screen pt-20 pb-16 px-3 sm:px-4 lg:px-8 relative z-10 text-slate-900 overflow-x-hidden">
+    <div className="pt-[62px] sm:pt-[64px] lg:pt-[70px] pb-4 sm:pb-6 px-3 sm:px-4 lg:px-8 relative z-10 text-slate-900 overflow-x-hidden">
       {/* Hidden file input for replacing file */}
       <input
         ref={fileInputRef}
@@ -660,38 +678,51 @@ export const AudioTranscriptionPage: React.FC = () => {
         />
       )}
 
-      <div className="max-w-7xl mx-auto space-y-6">
+      <div className="max-w-7xl mx-auto space-y-1.5 sm:space-y-2">
         {/* Navigation & Header Status */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200/80">
-          <div className="flex items-center gap-3">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
             <BackToToolsButton defaultCategory="ai" />
-            <div className="h-5 w-px bg-slate-200 hidden sm:block" />
-            <div className="flex items-center gap-2 text-xs font-mono text-slate-500">
-              <span className="font-semibold text-slate-700">Audio Transcription & Intelligence Studio</span>
-              <span>•</span>
-              <span className="text-slate-400">OpenAI Whisper Neural Model</span>
+            <div className="hidden md:flex items-center gap-2 text-xs text-slate-500 font-medium whitespace-nowrap">
+              <span className="font-bold text-slate-800">Audio Transcription</span>
+              <span className="text-slate-300">•</span>
+              <span className="text-slate-500">OpenAI Whisper Neural Model</span>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 text-xs font-semibold px-3 py-1 rounded-full bg-sky-50 text-sky-700 border border-sky-200 shadow-2xs">
-            <Activity className="w-3.5 h-3.5" />
-            <span>Whisper Neural Engine Active</span>
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 sm:gap-2 text-xs font-semibold px-2.5 sm:px-3 py-1 rounded-full bg-sky-50 text-sky-700 border border-sky-200 shadow-2xs whitespace-nowrap">
+              <Activity className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+              <span className="hidden sm:inline">Whisper Neural Engine Active</span>
+              <span className="sm:hidden">Whisper Neural</span>
+            </div>
           </div>
         </div>
 
-        {/* Guest Mode Banner */}
-        {!isAuthenticated && (
-          <div className="rounded-xl px-4 py-2.5 bg-gradient-to-r from-sky-50/90 via-blue-50/70 to-slate-50 border border-sky-200/80 flex items-center justify-between gap-3 text-xs sm:text-sm text-slate-700 shadow-2xs">
-            <div className="flex items-center gap-2 min-w-0">
-              <Info className="w-4 h-4 text-sky-600 flex-shrink-0" />
-              <p className="truncate">
-                <span className="font-semibold text-slate-900">Guest Mode:</span> Files are processed privately.{' '}
-                <Link to="/login" className="font-bold text-sky-600 hover:underline">Login</Link> or{' '}
-                <Link to="/register" className="font-bold text-sky-600 hover:underline">Create Account</Link> to save transcripts.
-              </p>
-            </div>
-          </div>
-        )}
+        <GuestModeBanner />
+
+        {/* AI Credit Tracker Ticket */}
+        <AICreditTrackerBanner
+          isGuest={aiCredits.isGuest}
+          planName={aiCredits.planName}
+          isUnlimited={aiCredits.isUnlimited}
+          creditsUsed={aiCredits.creditsUsed}
+          creditsLimit={aiCredits.creditsLimit}
+          creditsRemaining={aiCredits.creditsRemaining}
+          primaryCost={aiCredits.primaryCost}
+          secondaryCost={aiCredits.secondaryCost}
+          processLabel={aiCredits.processLabel}
+          secondaryLabel={aiCredits.secondaryLabel}
+          freeCreditsOnSignup={aiCredits.freeCreditsOnSignup}
+          guestTrial={aiCredits.guestTrial}
+          onTriggerLoginGate={() =>
+            aiCredits.setGateReason({
+              kind: 'guest_login_required',
+              message: 'Your 1-time free guest AI trial is complete. Log in or sign up free to claim 20 AI Credits.',
+              freeCreditsOnSignup: 20,
+            })
+          }
+        />
 
         {/* ─── STAGE 1: Standard Horizontal 2-Column DropZone (No file chosen yet) ─── */}
         {!file && !result && (
@@ -710,12 +741,12 @@ export const AudioTranscriptionPage: React.FC = () => {
 
         {/* ─── STAGE 2: Pre-flight Audio Workbench (File loaded, awaiting user to run transcribe) ─── */}
         {file && !result && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-start">
             {/* Left Column: Interactive Audio Workbench Canvas */}
             <div className="lg:col-span-7 space-y-4">
-              <div className="rounded-3xl bg-white border border-slate-200/90 shadow-xl p-6 sm:p-8 space-y-6">
+              <div className="rounded-3xl bg-white border border-slate-200/90 shadow-xl p-4 sm:p-5 space-y-4">
                 {/* File Header Bar */}
-                <div className="flex items-center justify-between gap-3 pb-4 border-b border-slate-100">
+                <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
                     <div className="w-12 h-12 rounded-2xl bg-sky-50 text-sky-600 flex items-center justify-center border border-sky-100 shadow-2xs">
                       <FileAudio className="w-6 h-6" />
@@ -749,11 +780,10 @@ export const AudioTranscriptionPage: React.FC = () => {
                     ].map((height, i) => (
                       <div
                         key={i}
-                        className={`w-1.5 rounded-full transition-all duration-300 ${
-                          isPlaying
-                            ? 'bg-gradient-to-t from-sky-500 to-indigo-400 animate-pulse'
-                            : 'bg-slate-700'
-                        }`}
+                        className={`w-1.5 rounded-full transition-all duration-300 ${isPlaying
+                          ? 'bg-gradient-to-t from-sky-500 to-indigo-400 animate-pulse'
+                          : 'bg-slate-700'
+                          }`}
                         style={{
                           height: isPlaying ? `${Math.max(15, (height * (1 + (i % 3) * 0.15)) % 100)}%` : `${height * 0.5}%`,
                         }}
@@ -824,11 +854,10 @@ export const AudioTranscriptionPage: React.FC = () => {
                           key={spd}
                           type="button"
                           onClick={() => changePlaybackRate(spd)}
-                          className={`px-2 py-1 text-[11px] font-bold rounded-lg transition-colors cursor-pointer ${
-                            playbackRate === spd
-                              ? 'bg-sky-600 text-white shadow-xs'
-                              : 'text-slate-600 hover:bg-slate-100'
-                          }`}
+                          className={`px-2 py-1 text-[11px] font-bold rounded-lg transition-colors cursor-pointer ${playbackRate === spd
+                            ? 'bg-sky-600 text-white shadow-xs'
+                            : 'text-slate-600 hover:bg-slate-100'
+                            }`}
                         >
                           {spd}x
                         </button>
@@ -976,11 +1005,10 @@ export const AudioTranscriptionPage: React.FC = () => {
                         key={spd}
                         type="button"
                         onClick={() => changePlaybackRate(spd)}
-                        className={`px-2 py-0.5 text-[11px] font-bold rounded-lg transition-colors cursor-pointer ${
-                          playbackRate === spd
-                            ? 'bg-sky-500 text-slate-950'
-                            : 'text-slate-400 hover:text-white'
-                        }`}
+                        className={`px-2 py-0.5 text-[11px] font-bold rounded-lg transition-colors cursor-pointer ${playbackRate === spd
+                          ? 'bg-sky-500 text-slate-950'
+                          : 'text-slate-400 hover:text-white'
+                          }`}
                       >
                         {spd}x
                       </button>
@@ -1010,7 +1038,7 @@ export const AudioTranscriptionPage: React.FC = () => {
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
                         <div className="w-7 h-7 rounded-lg bg-sky-600 text-white flex items-center justify-center shadow-xs">
-                          <Sparkles className="w-4 h-4" />
+                          <FileText className="w-4 h-4" />
                         </div>
                         <h4 className="font-bold text-slate-900 text-sm">AI Executive Briefing</h4>
                       </div>
@@ -1074,41 +1102,43 @@ export const AudioTranscriptionPage: React.FC = () => {
                     <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider block">
                       Export Subtitles & Transcripts
                     </span>
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => downloadAs('txt')}
-                        className="btn-primary py-2.5 flex items-center justify-center gap-1.5 text-xs font-bold rounded-xl shadow-sm cursor-pointer"
-                      >
-                        <Download className="w-3.5 h-3.5" />
-                        <span>Plain Text (.txt)</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => downloadAs('srt')}
-                        className="btn-secondary py-2.5 flex items-center justify-center gap-1.5 text-xs font-bold rounded-xl shadow-2xs cursor-pointer hover:bg-slate-100"
-                      >
-                        <Download className="w-3.5 h-3.5 text-sky-600" />
-                        <span>SRT Subtitles</span>
-                      </button>
-                    </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => downloadAs('vtt')}
-                        className="btn-secondary py-2.5 flex items-center justify-center gap-1.5 text-xs font-bold rounded-xl shadow-2xs cursor-pointer hover:bg-slate-100"
-                      >
-                        <Download className="w-3.5 h-3.5 text-purple-600" />
-                        <span>WebVTT (.vtt)</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => downloadAs('json')}
-                        className="btn-secondary py-2.5 flex items-center justify-center gap-1.5 text-xs font-bold rounded-xl shadow-2xs cursor-pointer hover:bg-slate-100"
-                      >
-                        <Download className="w-3.5 h-3.5 text-slate-600" />
-                        <span>JSON Data</span>
-                      </button>
+                    <div className="space-y-2">
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => downloadAs('txt')}
+                          className="btn-primary py-2.5 flex items-center justify-center gap-1.5 text-xs font-bold rounded-xl shadow-sm cursor-pointer"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          <span>Plain Text (.txt)</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => downloadAs('srt')}
+                          className="btn-secondary py-2.5 flex items-center justify-center gap-1.5 text-xs font-bold rounded-xl shadow-2xs cursor-pointer hover:bg-slate-100"
+                        >
+                          <Download className="w-3.5 h-3.5 text-sky-600" />
+                          <span>SRT Subtitles</span>
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => downloadAs('vtt')}
+                          className="btn-secondary py-2.5 flex items-center justify-center gap-1.5 text-xs font-bold rounded-xl shadow-2xs cursor-pointer hover:bg-slate-100"
+                        >
+                          <Download className="w-3.5 h-3.5 text-purple-600" />
+                          <span>WebVTT (.vtt)</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => downloadAs('json')}
+                          className="btn-secondary py-2.5 flex items-center justify-center gap-1.5 text-xs font-bold rounded-xl shadow-2xs cursor-pointer hover:bg-slate-100"
+                        >
+                          <Download className="w-3.5 h-3.5 text-slate-600" />
+                          <span>JSON Data</span>
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -1125,11 +1155,10 @@ export const AudioTranscriptionPage: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => setActiveTab('timeline')}
-                          className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 cursor-pointer ${
-                            activeTab === 'timeline'
-                              ? 'bg-white text-slate-900 shadow-xs'
-                              : 'text-slate-600 hover:text-slate-900'
-                          }`}
+                          className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 cursor-pointer ${activeTab === 'timeline'
+                            ? 'bg-white text-slate-900 shadow-xs'
+                            : 'text-slate-600 hover:text-slate-900'
+                            }`}
                         >
                           <Clock className="w-3.5 h-3.5 text-sky-600" />
                           <span>Timeline & Speakers</span>
@@ -1140,11 +1169,10 @@ export const AudioTranscriptionPage: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => setActiveTab('prose')}
-                          className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 cursor-pointer ${
-                            activeTab === 'prose'
-                              ? 'bg-white text-slate-900 shadow-xs'
-                              : 'text-slate-600 hover:text-slate-900'
-                          }`}
+                          className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 cursor-pointer ${activeTab === 'prose'
+                            ? 'bg-white text-slate-900 shadow-xs'
+                            : 'text-slate-600 hover:text-slate-900'
+                            }`}
                         >
                           <FileText className="w-3.5 h-3.5 text-indigo-600" />
                           <span>Reading Prose</span>
@@ -1152,11 +1180,10 @@ export const AudioTranscriptionPage: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => setActiveTab('subtitles')}
-                          className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 cursor-pointer ${
-                            activeTab === 'subtitles'
-                              ? 'bg-white text-slate-900 shadow-xs'
-                              : 'text-slate-600 hover:text-slate-900'
-                          }`}
+                          className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 cursor-pointer ${activeTab === 'subtitles'
+                            ? 'bg-white text-slate-900 shadow-xs'
+                            : 'text-slate-600 hover:text-slate-900'
+                            }`}
                         >
                           <List className="w-3.5 h-3.5 text-purple-600" />
                           <span>Subtitles Code</span>
@@ -1241,11 +1268,10 @@ export const AudioTranscriptionPage: React.FC = () => {
                               <div
                                 key={seg.id}
                                 id={`segment-${idx}`}
-                                className={`rounded-2xl p-4 transition-all duration-200 border ${
-                                  isCurrent
-                                    ? 'bg-sky-50/90 border-sky-400 shadow-md ring-2 ring-sky-300/60'
-                                    : 'bg-white border-slate-200/90 shadow-2xs hover:border-slate-300'
-                                }`}
+                                className={`rounded-2xl p-4 transition-all duration-200 border ${isCurrent
+                                  ? 'bg-sky-50/90 border-sky-400 shadow-md ring-2 ring-sky-300/60'
+                                  : 'bg-white border-slate-200/90 shadow-2xs hover:border-slate-300'
+                                  }`}
                               >
                                 <div className="flex items-center justify-between gap-3 mb-2">
                                   <div className="flex items-center gap-2">
@@ -1253,11 +1279,10 @@ export const AudioTranscriptionPage: React.FC = () => {
                                     <button
                                       type="button"
                                       onClick={() => seekTo(seg.start)}
-                                      className={`text-[11px] font-mono font-bold px-2 py-0.5 rounded-lg flex items-center gap-1 transition-colors cursor-pointer ${
-                                        isCurrent
-                                          ? 'bg-sky-600 text-white'
-                                          : 'bg-sky-50 text-sky-700 hover:bg-sky-100 border border-sky-200'
-                                      }`}
+                                      className={`text-[11px] font-mono font-bold px-2 py-0.5 rounded-lg flex items-center gap-1 transition-colors cursor-pointer ${isCurrent
+                                        ? 'bg-sky-600 text-white'
+                                        : 'bg-sky-50 text-sky-700 hover:bg-sky-100 border border-sky-200'
+                                        }`}
                                       title="Jump audio to this timestamp"
                                     >
                                       <Play className="w-2.5 h-2.5 fill-current" />
@@ -1269,11 +1294,10 @@ export const AudioTranscriptionPage: React.FC = () => {
                                     {/* Speaker Tag Badge */}
                                     {seg.speaker && (
                                       <span
-                                        className={`inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full border shadow-2xs ${
-                                          isSpeaker1
-                                            ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
-                                            : 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                        }`}
+                                        className={`inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full border shadow-2xs ${isSpeaker1
+                                          ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                                          : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                          }`}
                                       >
                                         <User className="w-3 h-3" />
                                         <span>{seg.speaker}</span>
@@ -1407,18 +1431,16 @@ export const AudioTranscriptionPage: React.FC = () => {
                             <button
                               type="button"
                               onClick={() => setSubFormat('srt')}
-                              className={`px-3 py-1 text-xs font-bold rounded-lg transition-colors cursor-pointer ${
-                                subFormat === 'srt' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
-                              }`}
+                              className={`px-3 py-1 text-xs font-bold rounded-lg transition-colors cursor-pointer ${subFormat === 'srt' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
+                                }`}
                             >
                               SRT Format
                             </button>
                             <button
                               type="button"
                               onClick={() => setSubFormat('vtt')}
-                              className={`px-3 py-1 text-xs font-bold rounded-lg transition-colors cursor-pointer ${
-                                subFormat === 'vtt' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
-                              }`}
+                              className={`px-3 py-1 text-xs font-bold rounded-lg transition-colors cursor-pointer ${subFormat === 'vtt' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
+                                }`}
                             >
                               WebVTT Format
                             </button>
@@ -1445,6 +1467,7 @@ export const AudioTranscriptionPage: React.FC = () => {
           </div>
         )}
       </div>
+      <AICreditGateModal reason={aiCredits.gateReason} onClose={aiCredits.clearGateReason} />
     </div>
   );
 };

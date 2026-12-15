@@ -1,5 +1,5 @@
 """
-DocuFlow AI — Live Dual-Database Status Verification
+ConvertXAI — Live Dual-Database Status Verification
 
 Tests both databases side-by-side:
 1. Relational Database (SQLAlchemy / SQLite / PostgreSQL)
@@ -22,7 +22,7 @@ from app.utils.observability import check_system_readiness
 
 async def main():
     print("=" * 65)
-    print(" DOCUFLOW AI -- DUAL-DATABASE (HYBRID) LIVE VERIFICATION")
+    print(" ConvertXAI -- DUAL-DATABASE (HYBRID) LIVE VERIFICATION")
     print("=" * 65)
 
     # -------------------------------------------------------------

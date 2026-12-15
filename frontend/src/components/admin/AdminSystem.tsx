@@ -171,7 +171,7 @@ export function SystemSettingsView() {
         </div>
 
         {/* Maintenance Mode Toggle */}
-        <div className="flex items-center justify-between pt-3 border-t border-slate-100">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-slate-100">
           <div>
             <label className="block text-xs font-bold text-slate-900">Maintenance Mode</label>
             <p className="text-xs text-slate-500">
@@ -181,12 +181,16 @@ export function SystemSettingsView() {
           <button
             type="button"
             onClick={() => setMaintenance(!maintenance)}
-            className={`px-4 py-1.5 rounded-xl text-xs font-bold transition-all border ${maintenance
-                ? 'bg-amber-500 border-amber-500 text-white shadow-sm'
-                : 'bg-slate-100 border-slate-200 text-slate-600 hover:bg-slate-200'
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all border cursor-pointer shrink-0 ${maintenance
+              ? 'bg-amber-500 border-amber-600 text-white shadow-xs'
+              : 'bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-200/80'
               }`}
           >
-            {maintenance ? 'Active' : 'Disabled'}
+            <span
+              className={`w-2 h-2 rounded-full ${maintenance ? 'bg-white animate-pulse' : 'bg-slate-400'
+                }`}
+            />
+            <span>{maintenance ? 'Active (Maintenance On)' : 'Disabled (Operational)'}</span>
           </button>
         </div>
 
@@ -229,7 +233,7 @@ type AiDepth = 'fast' | 'balanced' | 'deep';
 type ImageQuality = 'normal' | 'high' | 'lossless';
 type BatchLimit = '10' | '25' | '50';
 
-const SETTINGS_KEY = 'docuflow_admin_model_settings';
+const SETTINGS_KEY = 'convertxai_admin_model_settings';
 
 function getStoredSettings() {
   try {
@@ -241,7 +245,7 @@ function getStoredSettings() {
         imageQuality: ImageQuality;
         batchLimit: BatchLimit;
       };
-  } catch {}
+  } catch { }
   return {
     renderDpi: '300' as RenderDpi,
     aiDepth: 'balanced' as AiDepth,
@@ -333,8 +337,8 @@ export function ModelSettingsView() {
                 key={v}
                 onClick={() => update('renderDpi', v)}
                 className={`py-2 rounded-xl text-xs font-bold transition-all border ${settings.renderDpi === v
-                    ? 'bg-amber-500 text-white border-amber-500 shadow-sm'
-                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                  ? 'bg-amber-500 text-white border-amber-500 shadow-sm'
+                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
                   }`}
               >
                 {v} DPI{v === '150' ? ' · Fast' : v === '300' ? ' · Balanced' : ' · Ultra'}
@@ -353,8 +357,8 @@ export function ModelSettingsView() {
                 key={v}
                 onClick={() => update('aiDepth', v)}
                 className={`py-2 rounded-xl text-xs font-bold capitalize transition-all border ${settings.aiDepth === v
-                    ? 'bg-amber-500 text-white border-amber-500 shadow-sm'
-                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                  ? 'bg-amber-500 text-white border-amber-500 shadow-sm'
+                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
                   }`}
               >
                 {v === 'fast' ? '⚡ Fast' : v === 'balanced' ? '⚖️ Balanced' : '🔬 Deep'}
@@ -373,11 +377,11 @@ export function ModelSettingsView() {
                 key={v}
                 onClick={() => update('imageQuality', v)}
                 className={`py-2 rounded-xl text-xs font-bold capitalize transition-all border ${settings.imageQuality === v
-                    ? 'bg-amber-500 text-white border-amber-500 shadow-sm'
-                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                  ? 'bg-amber-500 text-white border-amber-500 shadow-sm'
+                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
                   }`}
               >
-                {v === 'normal' ? '🖼️ Normal' : v === 'high' ? '✨ High' : '💎 Lossless'}
+                {v === 'normal' ? '🖼️ Normal' : v === 'high' ? '⚡ High' : '💎 Lossless'}
               </button>
             ))}
           </div>
@@ -393,8 +397,8 @@ export function ModelSettingsView() {
                 key={v}
                 onClick={() => update('batchLimit', v)}
                 className={`py-2 rounded-xl text-xs font-bold transition-all border ${settings.batchLimit === v
-                    ? 'bg-amber-500 text-white border-amber-500 shadow-sm'
-                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                  ? 'bg-amber-500 text-white border-amber-500 shadow-sm'
+                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
                   }`}
               >
                 {v} files

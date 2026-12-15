@@ -1,14 +1,16 @@
 """
-DocuFlow AI — Idempotency Key Middleware and Helper
+ConvertXAI — Idempotency Key Middleware and Helper
 Guarantees at-most-once execution for state-changing operations.
 """
-import time
-import json
-import logging
-from typing import Optional, Dict, Any
-from app.config import settings
 
-logger = logging.getLogger("docuflow.idempotency")
+import json
+import time
+from typing import Dict, Optional
+
+from app.config import settings
+from app.core.logging import get_logger
+
+logger = get_logger("convertxai.idempotency")
 
 _in_memory_idempotency: Dict[str, tuple] = {}
 _MAX_IN_MEMORY_ENTRIES = 5000
@@ -17,9 +19,7 @@ _MAX_IN_MEMORY_ENTRIES = 5000
 def _cleanup_in_memory(now: float):
     global _in_memory_idempotency
     if len(_in_memory_idempotency) > _MAX_IN_MEMORY_ENTRIES:
-        _in_memory_idempotency = {
-            k: (exp, val) for k, (exp, val) in _in_memory_idempotency.items() if exp > now
-        }
+        _in_memory_idempotency = {k: (exp, val) for k, (exp, val) in _in_memory_idempotency.items() if exp > now}
 
 
 async def get_idempotent_result(idempotency_key: Optional[str]) -> Optional[dict]:
@@ -32,6 +32,7 @@ async def get_idempotent_result(idempotency_key: Optional[str]) -> Optional[dict
     # 1. Check Redis
     try:
         import redis.asyncio as aioredis
+
         r = aioredis.from_url(
             settings.redis_url,
             encoding="utf-8",
@@ -68,6 +69,7 @@ async def save_idempotent_result(idempotency_key: Optional[str], result: dict, t
     # 1. Save to Redis
     try:
         import redis.asyncio as aioredis
+
         r = aioredis.from_url(
             settings.redis_url,
             encoding="utf-8",

@@ -3,17 +3,30 @@ import react from '@vitejs/plugin-react'
 import path from 'path'
 
 export default defineConfig({
+  base: process.env.VITE_CDN_URL || process.env.CDN_URL || '/',
   plugins: [react()],
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),
+      '@convertxai/shared-types': path.resolve(__dirname, './src/types/shared'),
       'react': path.resolve(__dirname, './node_modules/react'),
       'react-dom': path.resolve(__dirname, './node_modules/react-dom'),
     },
     dedupe: ['react', 'react-dom', 'react-router-dom', '@tanstack/react-query'],
   },
   optimizeDeps: {
-    include: ['react', 'react-dom', 'react-router-dom', '@tanstack/react-query'],
+    include: [
+      'react',
+      'react-dom',
+      'react-router-dom',
+      '@tanstack/react-query',
+      'lucide-react',
+      'framer-motion',
+      'axios',
+      'zustand',
+      'i18next',
+      'react-i18next',
+    ],
   },
   server: {
     host: true,
@@ -21,7 +34,7 @@ export default defineConfig({
     strictPort: true,
     proxy: {
       '/api': {
-        target: 'http://localhost:8000',
+        target: 'http://127.0.0.1:8000',
         changeOrigin: true,
         ws: true,
       },
@@ -36,10 +49,13 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks: {
-          'vendor-react': ['react', 'react-dom', 'react-router-dom'],
-          'vendor-ui': ['lucide-react', 'framer-motion', 'recharts'],
-          'vendor-utils': ['@tanstack/react-query', 'axios', 'zustand', 'date-fns', 'clsx'],
+          'vendor-react': ['react', 'react-dom', 'react-dom/client', 'react-router-dom'],
+          'vendor-ui': ['lucide-react', 'framer-motion'],
+          'vendor-utils': ['@tanstack/react-query', 'axios', 'zustand', 'date-fns', 'clsx', 'react-hot-toast', 'react-dropzone', 'qrcode'],
+          'vendor-i18n': ['i18next', 'react-i18next'],
+          'vendor-sentry': ['@sentry/react'],
           'vendor-pdf': ['pdf-lib'],
+          'vendor-charts': ['recharts'],
         },
       },
     },
@@ -57,15 +73,19 @@ export default defineConfig({
       include: [
         'src/store/**',
         'src/routes/**',
-        'src/utils/tools.ts',
-        'src/utils/validation.ts',
-        'src/utils/errorHandler.ts',
-        'src/utils/modelTier.ts',
-        'src/utils/downloadHelper.ts',
+        'src/api/**',
+        'src/utils/**',
+        'src/hooks/**',
+        'src/components/Tool*.tsx',
+        'src/components/RatingModal.tsx',
+        'src/components/ResponsiveBottomNav.tsx',
+        'src/components/GuestSessionModal.tsx',
       ],
       thresholds: {
-        lines: 50,
-        statements: 50,
+        lines: 80,
+        statements: 80,
+        functions: 75,
+        branches: 70,
       },
       exclude: ['node_modules/**', 'dist/**', 'src/test/**', '**/*.d.ts', '**/__tests__/**'],
     },

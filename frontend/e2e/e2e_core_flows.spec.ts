@@ -1,5 +1,5 @@
 /**
- * DocuFlow AI — Playwright E2E Core Flow Tests
+ * ConvertXAI — Playwright E2E Core Flow Tests
  * Covers: PDF Organize workflow, AI Document Analyzer page load & interaction.
  * Run: npx playwright test e2e/e2e_core_flows.spec.ts
  */
@@ -38,7 +38,7 @@ startxref
 test.describe('Landing Page', () => {
   test('should load and display main heading', async ({ page }) => {
     await page.goto(BASE_URL);
-    await expect(page).toHaveTitle(/DocuFlow AI/i);
+    await expect(page).toHaveTitle(/ConvertXAI/i);
     // Verify at least one heading is visible
     const h1 = page.locator('h1').first();
     await expect(h1).toBeVisible({ timeout: 10_000 });

@@ -1,15 +1,17 @@
-// DocuFlow AI — Mobile App Shell & Layout
+// ConvertXAI — Mobile App Shell & Layout
 import React, { useState, useEffect, useRef } from 'react';
 import { useLocation, useNavigate, Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Home, FolderOpen, MessageSquare, User, Plus, Menu, Bell, X,
-  Zap, Files, Star, BarChart2, Crown, Settings, HelpCircle,
+  Home, FolderOpen, MessageSquare, User, Plus, Menu, X,
+  Files, Star, BarChart2, Crown, Settings, HelpCircle,
   Info, LogOut, Moon, Sun, ChevronRight
 } from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
 import { useDarkMode } from '../hooks/useMobileDetect';
 import apiClient from '@/api/client';
+import { executeSmartBack } from '@/utils/navigationTracker';
+import { NotificationCenter } from '@/components/NotificationCenter';
 
 /* ─── Bottom Navigation ──────────────────────────────────────────────────────── */
 
@@ -99,7 +101,13 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
       <div className="mobile-header-left">
         {showBack ? (
           <button
-            onClick={() => (onBackClick ? onBackClick() : navigate(-1))}
+            onClick={() => {
+              if (onBackClick) {
+                onBackClick();
+              } else {
+                executeSmartBack(navigate, { fallbackUrl: '/m' });
+              }
+            }}
             className="mobile-header-btn"
             aria-label="Go back"
           >
@@ -116,20 +124,17 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
           <h1 className="mobile-header-title">{title}</h1>
         ) : (
           <Link to="/m" className="mobile-logo-link">
-            <div className="mobile-logo-icon">
-              <Zap className="w-4 h-4 text-white" fill="white" />
-            </div>
-            <span className="mobile-logo-text">DocuFlow <span className="gradient-text">AI</span></span>
+            <img
+              src="/logo.png"
+              alt="ConvertXAI Logo"
+              className="w-8 h-8 object-contain drop-shadow-xs flex-shrink-0"
+            />
+            <span className="mobile-logo-text">ConvertX<span className="gradient-text">AI</span></span>
           </Link>
         )}
       </div>
       <div className="mobile-header-right">
-        {rightAction || (showBell && (
-          <button className="mobile-header-btn" aria-label="Notifications">
-            <Bell className="w-5 h-5" />
-            <span className="mobile-notif-dot" />
-          </button>
-        ))}
+        {rightAction || (showBell && <NotificationCenter variant="mobile" />)}
       </div>
     </header>
   );

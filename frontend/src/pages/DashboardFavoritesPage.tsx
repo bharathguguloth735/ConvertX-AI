@@ -1,7 +1,7 @@
-// DocuFlow AI — Dashboard Favorites Page
+// ConvertXAI — Dashboard Favorites Page
 import React, { useState, useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Star, Search, ArrowRight, Sparkles } from 'lucide-react';
+import { Star, Search, ArrowRight } from 'lucide-react';
 import { ALL_TOOLS } from '@/utils/tools';
 import { useFavoritesStore } from '@/store/favoritesStore';
 import toast from 'react-hot-toast';
@@ -42,14 +42,14 @@ export const DashboardFavoritesPage: React.FC = () => {
   const popularSuggestions = ALL_TOOLS.slice(0, 6);
 
   return (
-    <div className="space-y-6 animate-fade-in max-w-6xl mx-auto">
+    <div className="space-y-6 animate-fade-in w-full">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-black text-slate-900 flex items-center gap-2">
+          <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white flex items-center gap-2">
             <Star className="w-6 h-6 text-amber-500 fill-amber-500" /> Starred Favorites
           </h1>
-          <p className="text-slate-600 text-sm mt-1 font-medium">
+          <p className="text-slate-600 dark:text-slate-400 text-sm mt-1 font-medium">
             Fast one-click access to your bookmarked conversion, editing, and AI tools.
           </p>
         </div>
@@ -75,16 +75,15 @@ export const DashboardFavoritesPage: React.FC = () => {
           />
         </div>
 
-        <div className="flex items-center gap-1.5 overflow-x-auto w-full sm:w-auto pb-1 sm:pb-0">
+        <div className="flex items-center gap-1.5 overflow-x-auto w-full sm:w-auto pb-1 sm:pb-0 no-scrollbar">
           {categories.map((cat) => (
             <button
               key={cat.id}
               onClick={() => setSelectedCategory(cat.id)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
-                selectedCategory === cat.id
-                  ? 'bg-brand-500 text-white shadow-sm shadow-brand-500/30'
-                  : 'bg-white text-slate-600 hover:text-slate-900 border border-slate-200 shadow-2xs'
-              }`}
+              className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-all ${selectedCategory === cat.id
+                ? 'bg-brand-500 text-white shadow-sm shadow-brand-500/30'
+                : 'bg-white text-slate-600 hover:text-slate-900 border border-slate-200 shadow-2xs'
+                }`}
             >
               {cat.label}
             </button>
@@ -147,46 +146,47 @@ export const DashboardFavoritesPage: React.FC = () => {
         </div>
       ) : (
         /* Empty State */
-        <div className="bg-white rounded-2xl p-10 text-center space-y-6 border border-slate-200 shadow-xs">
-          <div className="w-16 h-16 rounded-2xl bg-amber-50 border border-amber-200 mx-auto flex items-center justify-center text-amber-600">
-            <Star className="w-8 h-8 fill-amber-500/20" />
+        <div className="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-8 lg:p-10 text-center space-y-5 sm:space-y-6 border border-slate-200 dark:border-slate-800 shadow-xs">
+          <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 mx-auto flex items-center justify-center text-amber-600 dark:text-amber-400">
+            <Star className="w-7 h-7 sm:w-8 sm:h-8 fill-amber-500/20" />
           </div>
           <div>
-            <h2 className="text-xl font-bold text-slate-900">
+            <h2 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white">
               {searchQuery || selectedCategory !== 'all'
                 ? 'No matching favorite tools found'
                 : 'No favorite tools starred yet'}
             </h2>
-            <p className="text-slate-600 text-sm mt-1 max-w-md mx-auto">
+            <p className="text-slate-600 dark:text-slate-400 text-xs sm:text-sm mt-1 max-w-md mx-auto">
               Star tools you use frequently to launch them directly from this dashboard without having to search the full catalog.
             </p>
           </div>
 
-          {/* Quick Add Suggestions */}
-          <div className="max-w-xl mx-auto pt-4 border-t border-slate-100 text-left">
-            <p className="text-xs font-bold text-slate-700 mb-3 flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-brand-600" /> Suggested popular tools to star:
+          {/* Quick Add Suggestions — 2x2 grid on mobile & tablet */}
+          <div className="max-w-xl mx-auto pt-4 border-t border-slate-100 dark:border-slate-800 text-left">
+            <p className="text-xs font-bold text-slate-700 dark:text-slate-300 mb-3 flex items-center gap-1.5">
+              Suggested popular tools to star:
             </p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
               {popularSuggestions.map((tool) => {
                 const isStarred = favoriteIds.includes(tool.id);
                 return (
                   <div
                     key={tool.id}
-                    className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between hover:bg-slate-100/70 transition-colors"
+                    className="p-2.5 sm:p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-2 hover:bg-slate-100/70 dark:hover:bg-slate-800 transition-colors min-w-0"
                   >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <span className="text-xl">{tool.icon}</span>
-                      <div className="truncate">
-                        <p className="text-xs font-bold text-slate-900 truncate">{tool.title}</p>
-                        <p className="text-[10px] text-slate-500 capitalize font-medium">{tool.category}</p>
+                    <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1">
+                      <span className="text-lg sm:text-xl shrink-0">{tool.icon}</span>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-bold text-slate-900 dark:text-white truncate">{tool.title}</p>
+                        <p className="text-[10px] text-slate-500 dark:text-slate-400 capitalize font-medium truncate">{tool.category}</p>
                       </div>
                     </div>
                     <button
+                      type="button"
+                      aria-label={`Star ${tool.title}`}
                       onClick={() => toggleFavorite(tool.id)}
-                      className={`p-1.5 rounded transition-colors ${
-                        isStarred ? 'text-amber-500' : 'text-slate-400 hover:text-slate-700'
-                      }`}
+                      className={`p-1.5 rounded shrink-0 transition-colors cursor-pointer ${isStarred ? 'text-amber-500' : 'text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+                        }`}
                     >
                       <Star className={`w-4 h-4 ${isStarred ? 'fill-amber-500' : ''}`} />
                     </button>

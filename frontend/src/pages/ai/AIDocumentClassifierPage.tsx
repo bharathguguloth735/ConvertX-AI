@@ -1,4 +1,4 @@
-// DocuFlow AI — AIDocumentClassifierPage
+// ConvertXAI — AIDocumentClassifierPage
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { useDropzone } from 'react-dropzone';
@@ -6,35 +6,41 @@ import {
   Upload,
   Loader2,
   Download,
-  Sparkles,
   Brain,
   Copy,
   Check,
   Sliders,
-  Info,
 } from 'lucide-react';
 import { uploadWithProgress, getUserFriendlyErrorMessage } from '@/api/client';
-import { useAuthStore } from '@/store/authStore';
 import toast from 'react-hot-toast';
 import { Link } from 'react-router-dom';
 import { BackToToolsButton } from '@/components/BackToToolsButton';
+import { GuestModeBanner } from '@/tools/common/GuestModeBanner';
 import { ToolDropZone } from '@/tools/common/ToolDropZone';
+import { useAICredits } from '@/hooks/useAICredits';
+import { AICreditTrackerBanner } from '@/components/ai/AICreditTracker';
+import { AICreditGateModal } from '@/components/ai/AICreditGateModal';
+import { useToolKeyboardAndPaste } from '@/hooks/useToolKeyboardAndPaste';
 
 // ─── Document Classifier ─────────────────────────────────────────────────────
 
 export const AIDocumentClassifierPage: React.FC = () => {
+  const aiCredits = useAICredits({
+    primaryProcess: 'classify',
+    processLabel: 'Classify Doc',
+  });
   const [file, setFile] = useState<File | null>(null);
   const [text, setText] = useState('');
   const [mode, setMode] = useState<'file' | 'text'>('file');
   const [result, setResult] = useState<Record<string, any> | null>(null);
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState(false);
-  const { isAuthenticated } = useAuthStore();
 
   const classify = async (overrideFile?: File, overrideText?: string) => {
     const targetFile = overrideFile || file;
     const targetText = overrideText !== undefined ? overrideText : text;
     if ((mode === 'file' && !targetFile) || (mode === 'text' && !targetText.trim())) return;
+    if (!aiCredits.ensureCanRun('classify', 'Classify Doc')) return;
     setLoading(true);
     try {
       const fd = new FormData();
@@ -45,10 +51,14 @@ export const AIDocumentClassifierPage: React.FC = () => {
       }
       const { data } = await uploadWithProgress('/ai/classify', fd, () => {});
       setResult(data);
+      aiCredits.syncCredits(data?.credits);
       toast.success('Document classified!');
     } catch (err: any) {
+      if (!result && (mode === 'file' || overrideFile)) {
+        setFile(null);
+      }
       const msg = getUserFriendlyErrorMessage(err);
-      toast.error(msg);
+      aiCredits.handleAIError(err, msg);
     } finally {
       setLoading(false);
     }
@@ -56,6 +66,7 @@ export const AIDocumentClassifierPage: React.FC = () => {
 
   const onDrop = (files: File[]) => {
     if (files[0]) {
+      if (!aiCredits.ensureCanRun('classify', 'Classify Doc')) return;
       setFile(files[0]);
       setMode('file');
       classify(files[0]);
@@ -73,6 +84,29 @@ export const AIDocumentClassifierPage: React.FC = () => {
     },
     maxFiles: 1,
     maxSize: 25 * 1024 * 1024,
+  });
+
+  useToolKeyboardAndPaste({
+    acceptExtensions: ['pdf', 'docx', 'txt', 'png', 'jpg', 'jpeg'],
+    multiple: false,
+    onPasteFiles: onDrop,
+    onPasteText: (pastedText) => {
+      if (!loading && !result) {
+        setMode('text');
+        setText(pastedText);
+        toast.success('Pasted text into Classifier! Press Ctrl+Enter to classify.');
+      }
+    },
+    pasteToastLabel: 'Document Classifier',
+    unsupportedPasteMessage: 'Please paste a PDF, DOCX, TXT, or image file.',
+    onSubmit: () => classify(),
+    canSubmit: Boolean(
+      ((mode === 'file' && file) || (mode === 'text' && text.trim())) &&
+        !loading &&
+        !result &&
+        !aiCredits.gateReason
+    ),
+    disabled: Boolean(aiCredits.gateReason),
   });
 
   const copyResult = () => {
@@ -95,39 +129,49 @@ export const AIDocumentClassifierPage: React.FC = () => {
   const confColor = confidencePct >= 90 ? '#22c55e' : confidencePct >= 75 ? '#f59e0b' : '#ef4444';
 
   return (
-    <div className="min-h-screen pt-20 pb-16 px-3 sm:px-4 lg:px-8 relative z-10 text-slate-900 overflow-x-hidden">
-      <div className="max-w-7xl mx-auto space-y-6">
+    <div className="pt-[62px] sm:pt-[64px] lg:pt-[70px] pb-4 sm:pb-6 px-3 sm:px-4 lg:px-8 relative z-10 text-slate-900 overflow-x-hidden">
+      <div className="max-w-7xl mx-auto space-y-1.5 sm:space-y-2">
         {/* Navigation & Header Status */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200/80">
-          <div className="flex items-center gap-3">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
             <BackToToolsButton defaultCategory="ai" />
-            <div className="h-5 w-px bg-slate-200 hidden sm:block" />
-            <div className="flex items-center gap-2 text-xs font-mono text-slate-500">
-              <span className="font-semibold text-slate-700">Document Classifier</span>
-              <span>•</span>
-              <span className="text-slate-400">Deep Semantic Taxonomy</span>
+            <div className="hidden md:flex items-center gap-2 text-xs text-slate-500 font-medium whitespace-nowrap">
+              <span className="font-bold text-slate-800">Document Classifier</span>
+              <span className="text-slate-300">•</span>
+              <span className="text-slate-500">Deep Semantic Taxonomy</span>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 text-xs font-semibold px-3 py-1 rounded-full bg-violet-50 text-violet-700 border border-violet-200 shadow-2xs">
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>AI Neural Classifier</span>
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 sm:gap-2 text-xs font-semibold px-2.5 sm:px-3 py-1 rounded-full bg-violet-50 text-violet-700 border border-violet-200 shadow-2xs whitespace-nowrap">
+              <Brain className="w-3.5 h-3.5 text-violet-600 shrink-0" />
+              <span>AI Neural Classifier</span>
+            </div>
           </div>
         </div>
 
-        {/* Guest Mode Banner */}
-        {!isAuthenticated && (
-          <div className="rounded-xl px-4 py-2.5 bg-gradient-to-r from-violet-50/90 via-purple-50/70 to-slate-50 border border-violet-200/80 flex items-center justify-between gap-3 text-xs sm:text-sm text-slate-700 shadow-2xs">
-            <div className="flex items-center gap-2 min-w-0">
-              <Info className="w-4 h-4 text-violet-600 flex-shrink-0" />
-              <p className="truncate">
-                <span className="font-semibold text-slate-900">Guest Mode:</span> Files are processed privately.{' '}
-                <Link to="/login" className="font-bold text-violet-600 hover:underline">Login</Link> or{' '}
-                <Link to="/register" className="font-bold text-violet-600 hover:underline">Create Account</Link> to save classifications.
-              </p>
-            </div>
-          </div>
-        )}
+        <GuestModeBanner />
+
+        {/* AI Credit Tracker Ticket */}
+        <AICreditTrackerBanner
+          isGuest={aiCredits.isGuest}
+          planName={aiCredits.planName}
+          isUnlimited={aiCredits.isUnlimited}
+          creditsUsed={aiCredits.creditsUsed}
+          creditsLimit={aiCredits.creditsLimit}
+          creditsRemaining={aiCredits.creditsRemaining}
+          primaryCost={aiCredits.primaryCost}
+          processLabel={aiCredits.processLabel}
+          freeCreditsOnSignup={aiCredits.freeCreditsOnSignup}
+          guestTrial={aiCredits.guestTrial}
+          onTriggerLoginGate={() =>
+            aiCredits.setGateReason({
+              kind: 'guest_login_required',
+              message: 'Your 1-time free guest AI trial is complete. Log in or sign up free to claim 20 AI Credits.',
+              freeCreditsOnSignup: 20,
+            })
+          }
+        />
 
         {/* Horizontal 2-Column Studio Workbench */}
         {!result ? (
@@ -210,7 +254,6 @@ export const AIDocumentClassifierPage: React.FC = () => {
                               disabled={loading}
                               className="mt-2 btn-primary w-full text-xs py-2 rounded-xl flex items-center justify-center gap-1.5 shadow-sm font-bold cursor-pointer"
                             >
-                              <Sparkles className="w-3.5 h-3.5" />
                               <span>Classify Pasted Text</span>
                             </button>
                           )}
@@ -258,11 +301,11 @@ export const AIDocumentClassifierPage: React.FC = () => {
           />
         ) : (
           /* Result Stage: 2-Column Responsive Studio */
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-start">
             {/* Left Column: Category, Confidence & Metrics */}
             <div className="lg:col-span-5 space-y-4">
-              <div className="rounded-3xl bg-white border border-slate-200/90 shadow-xl p-6 space-y-5">
-                <div className="flex items-start justify-between gap-4 pb-4 border-b border-slate-100">
+              <div className="rounded-3xl bg-white border border-slate-200/90 shadow-xl p-4 sm:p-5 space-y-3.5">
+                <div className="flex items-start justify-between gap-4">
                   <div>
                     <p className="text-[11px] text-slate-400 font-bold uppercase tracking-wider mb-1">Identified Document Type</p>
                     <p className="text-xl sm:text-2xl font-black text-slate-900">{result.document_type as string}</p>
@@ -303,7 +346,7 @@ export const AIDocumentClassifierPage: React.FC = () => {
 
                 {/* Actions */}
                 <div className="flex flex-col gap-2 pt-2 border-t border-slate-100">
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-2 gap-2 pt-2">
                     <button
                       type="button"
                       onClick={copyResult}
@@ -375,13 +418,13 @@ export const AIDocumentClassifierPage: React.FC = () => {
                   if (r.includes('translat') || r.includes('language')) return '/tools/ai/translate';
                   if (r.includes('extract-text')) return '/tools/ai/analyzer';
                   if (r.includes('analyzer') || r.includes('analyser') || r.includes('clause') || r.includes('contract')) return '/tools/ai/analyzer';
-                  if (r.includes('summariz')) return '/tools/ai/summarize';
+                  if (r.includes('summariz')) return '/tools/ai/analyzer';
                   if (r.includes('image') || r.includes('photo') || r.includes('screenshot')) return '/tools/image/convert';
                   if (r.includes('compress')) return '/tools/pdf/compress';
                   if (r.includes('merge')) return '/tools/pdf/merge';
                   if (r.includes('split')) return '/tools/pdf/split';
                   if (rawRoute.startsWith('/tools/')) return rawRoute;
-                  return '/tools/ai/summarize';
+                  return '/tools/ai/analyzer';
                 };
 
                 const targetRoute = resolveToolRoute((result.suggested_tool as any).route);
@@ -404,6 +447,7 @@ export const AIDocumentClassifierPage: React.FC = () => {
           </div>
         )}
       </div>
+      <AICreditGateModal reason={aiCredits.gateReason} onClose={aiCredits.clearGateReason} />
     </div>
   );
 };

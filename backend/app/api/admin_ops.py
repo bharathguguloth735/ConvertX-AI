@@ -1,26 +1,38 @@
 """
-DocuFlow AI — Admin Operations API Router
+ConvertXAI — Admin Operations API Router
 Handles payment transaction tracking, refund processing, student verifications, and customer support ticketing.
 """
-import uuid
+
 import json
 import logging
-from datetime import datetime, timezone, timedelta
-from typing import Optional
-from fastapi import APIRouter, Depends, Query, HTTPException
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, desc
-from pydantic import BaseModel, Field
+import uuid
+from datetime import datetime, timedelta, timezone
+from typing import Any, Optional
 
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
+from sqlalchemy import desc, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.cqrs import (
+    RefundPaymentAuditCommand,
+    ReviewStudentVerificationCommand,
+    dispatch_audit_command_best_effort,
+)
 from app.database import get_db
 from app.models import (
-    User, PaymentTransaction, StudentVerification, StudentVerificationStatus,
-    SupportTicket, AuditLog, SubscriptionPlan
+    AuditLog,
+    PaymentTransaction,
+    StudentVerification,
+    StudentVerificationStatus,
+    SubscriptionPlan,
+    SupportTicket,
+    User,
 )
 from app.security.dependencies import require_admin
 
 router = APIRouter(tags=["Admin Operations"])
-logger = logging.getLogger("docuflow.admin.ops")
+logger = logging.getLogger("convertxai.admin.ops")
 
 
 def audit(db: AsyncSession, admin_id: str, action: str, details: str = "") -> None:
@@ -29,6 +41,7 @@ def audit(db: AsyncSession, admin_id: str, action: str, details: str = "") -> No
 
 
 # ─── Payment & Refunds ─────────────────────────────────────────────────────────
+
 
 class RefundPaymentRequest(BaseModel):
     refund_amount: Optional[float] = None
@@ -76,9 +89,10 @@ async def get_payments(
                 "status": p.payment_status,
                 "bank_ref": p.bank_ref,
                 "metadata_json": p.metadata_json,
-                "created_at": p.created_at.isoformat() if p.created_at else None
-            } for p in payments
-        ]
+                "created_at": p.created_at.isoformat() if p.created_at else None,
+            }
+            for p in payments
+        ],
     }
 
 
@@ -92,8 +106,7 @@ async def refund_payment(
     """Process a realistic refund for a payment transaction, support external gateways, and update audit log."""
     result = await db.execute(
         select(PaymentTransaction).where(
-            (PaymentTransaction.transaction_id == transaction_id) |
-            (PaymentTransaction.id == transaction_id)
+            (PaymentTransaction.transaction_id == transaction_id) | (PaymentTransaction.id == transaction_id)
         )
     )
     transaction = result.scalar_one_or_none()
@@ -108,30 +121,42 @@ async def refund_payment(
         raise HTTPException(400, "Only successful transactions can be refunded")
 
     data = payload or RefundPaymentRequest()
-    refund_amount = data.refund_amount if (data.refund_amount and 0 < data.refund_amount <= transaction.amount) else transaction.amount
+    refund_amount = (
+        data.refund_amount
+        if (data.refund_amount and 0 < data.refund_amount <= transaction.amount)
+        else transaction.amount
+    )
 
     external_ref = data.external_refund_id
     if not external_ref:
         if data.refund_channel == "gateway_api":
             from app.config import settings
-            if settings.razorpay_key_id and settings.razorpay_key_secret and transaction.transaction_id.startswith("pay_"):
+
+            if (
+                settings.razorpay_key_id
+                and settings.razorpay_key_secret
+                and transaction.transaction_id.startswith("pay_")
+            ):
                 try:
                     import razorpay
-                    rzp_client = razorpay.Client(auth=(settings.razorpay_key_id, settings.razorpay_key_secret))
+
+                    rzp_client: Any = razorpay.Client(auth=(settings.razorpay_key_id, settings.razorpay_key_secret))
                     rzp_refund = rzp_client.payment.refund(
                         transaction.transaction_id,
                         {
-                            "amount": int(round(refund_amount * 100)),
+                            "amount": round(refund_amount * 100),
                             "notes": {
                                 "reason": data.refund_reason,
                                 "admin": admin.email,
                                 "notes": data.admin_notes or "",
-                            }
-                        }
+                            },
+                        },
                     )
                     if isinstance(rzp_refund, dict) and "id" in rzp_refund:
                         external_ref = rzp_refund["id"]
-                        logger.info(f"[REFUND] Live Razorpay refund created: {external_ref} for {transaction.transaction_id}")
+                        logger.info(
+                            f"[REFUND] Live Razorpay refund created: {external_ref} for {transaction.transaction_id}"
+                        )
                 except Exception as exc:
                     logger.warning(f"[REFUND] Razorpay live refund call notice: {exc}")
                     external_ref = f"rfnd_{uuid.uuid4().hex[:14]}"
@@ -171,16 +196,31 @@ async def refund_payment(
         user.plan = SubscriptionPlan.FREE.value
         user_downgraded = True
 
+    channel_str = data.refund_channel or "gateway_api"
     audit(
         db,
         admin.id,
         "payment.refunded",
-        f"transaction_id={transaction.transaction_id}; amount={refund_amount}; channel={data.refund_channel}; ref={external_ref}; reason={data.refund_reason}; user_downgraded={user_downgraded}"
+        f"transaction_id={transaction.transaction_id}; amount={refund_amount}; channel={channel_str}; ref={external_ref}; reason={data.refund_reason}; user_downgraded={user_downgraded}",
+    )
+    await dispatch_audit_command_best_effort(
+        RefundPaymentAuditCommand(
+            actor_id=admin.id,
+            transaction_id=transaction.transaction_id,
+            user_id=transaction.user_id,
+            refund_amount=float(refund_amount),
+            currency=transaction.currency or "INR",
+            refund_channel=channel_str,
+            external_refund_id=str(external_ref),
+            refund_reason=str(data.refund_reason or ""),
+            user_downgraded=user_downgraded,
+        ),
+        db,
     )
     await db.commit()
 
     return {
-        "message": f"Refund of {transaction.currency} {refund_amount:.2f} processed successfully via {data.refund_channel.replace('_', ' ').title()}.",
+        "message": f"Refund of {transaction.currency} {refund_amount:.2f} processed successfully via {channel_str.replace('_', ' ').title()}.",
         "transaction_id": transaction.transaction_id,
         "status": "refunded",
         "refund_details": refund_record,
@@ -188,6 +228,7 @@ async def refund_payment(
 
 
 # ─── Student Verifications ────────────────────────────────────────────────────
+
 
 class StudentReviewRequest(BaseModel):
     action: str  # "approve" or "reject"
@@ -208,10 +249,13 @@ async def list_student_verifications(
     if status:
         query = query.where(StudentVerification.status == status)
     if search:
+        from app.security.input_sanitizer import escape_like
+
+        escaped = escape_like(search)
         query = query.where(
-            StudentVerification.student_name.ilike(f"%{search}%") |
-            StudentVerification.college_name.ilike(f"%{search}%") |
-            StudentVerification.student_id_number.ilike(f"%{search}%")
+            StudentVerification.student_name.ilike(f"%{escaped}%", escape="\\")
+            | StudentVerification.college_name.ilike(f"%{escaped}%", escape="\\")
+            | StudentVerification.student_id_number.ilike(f"%{escaped}%", escape="\\")
         )
     query = query.order_by(desc(StudentVerification.created_at))
     result = await db.execute(query.offset((page - 1) * per_page).limit(per_page))
@@ -238,7 +282,7 @@ async def list_student_verifications(
                 "created_at": s.created_at.isoformat() if s.created_at else None,
             }
             for s in items
-        ]
+        ],
     }
 
 
@@ -268,11 +312,27 @@ async def review_student_verification(
         record.status = StudentVerificationStatus.REJECTED.value
         record.reviewed_by = f"ADMIN:{admin.username}"
         record.rejection_reason = data.reason or "Student ID verification rejected by administrator"
-        audit(db, admin.id, "student.rejected", f"verification_id={record.id}; user_id={record.user_id}; reason={record.rejection_reason}")
+        audit(
+            db,
+            admin.id,
+            "student.rejected",
+            f"verification_id={record.id}; user_id={record.user_id}; reason={record.rejection_reason}",
+        )
     else:
         raise HTTPException(status_code=400, detail="Invalid action. Use 'approve' or 'reject'.")
 
     record.updated_at = now
+    await dispatch_audit_command_best_effort(
+        ReviewStudentVerificationCommand(
+            actor_id=admin.id,
+            verification_id=record.id,
+            user_id=record.user_id,
+            action=data.action.lower(),
+            status=record.status,
+            reason=record.rejection_reason,
+        ),
+        db,
+    )
     await db.commit()
     return {
         "message": f"Student verification {record.status}",
@@ -283,14 +343,89 @@ async def review_student_verification(
 
 # ─── Support Tickets ──────────────────────────────────────────────────────────
 
+
 class TicketStatusUpdate(BaseModel):
     status: Optional[str] = None
     priority: Optional[str] = None
+    notify_user: bool = True
 
 
 class TicketReplyRequest(BaseModel):
     reply: str = Field(..., min_length=1, max_length=5000)
     status: Optional[str] = None
+    notify_user: bool = True
+
+
+async def _notify_ticket_receiver(
+    db: AsyncSession,
+    ticket: SupportTicket,
+    *,
+    status_str: str,
+    reply_text: Optional[str] = None,
+    notify_user: bool = True,
+) -> tuple[bool, Optional[str]]:
+    """Notify ticket submitter in-app and via email so compliance/support updates reach them reliably."""
+    # 1. In-app notification when submitter matches a registered user
+    try:
+        target_user_id = ticket.user_id
+        if not target_user_id and ticket.user_email:
+            target_user_id = await db.scalar(
+                select(User.id).where(func.lower(User.email) == ticket.user_email.strip().lower())
+            )
+        if target_user_id:
+            from app.services.notification_service import create_and_push_notification
+
+            readable_status = status_str.replace("_", " ").title()
+            await create_and_push_notification(
+                user_id=str(target_user_id),
+                title=f"Ticket #{ticket.id} {readable_status}",
+                message=(
+                    f"{reply_text[:140]}"
+                    if reply_text
+                    else f"Your support/compliance ticket '{ticket.subject}' is now {readable_status}."
+                ),
+                severity="success" if status_str in ("resolved", "closed") else "info",
+                event_type="support.ticket.updated",
+                action_url=f"/contact?ticket_id={ticket.id}",
+            )
+    except Exception as exc:
+        logger.warning(f"Could not push in-app notification for ticket {ticket.id}: {exc}")
+
+    # 2. Email delivery to receiver
+    if not notify_user or not ticket.user_email:
+        return (False, None)
+
+    try:
+        from app.services.email.email_service import (
+            SAFE_EMAIL_FAILURE_MESSAGE,
+            email_service,
+            sanitize_public_email_error,
+        )
+
+        body_text = reply_text or (
+            f"Your ticket #{ticket.id} ({ticket.subject}) has been updated to status: "
+            f"{status_str.replace('_', ' ').upper()}."
+        )
+        res = await email_service.send_ticket_reply_notification(
+            to_email=ticket.user_email,
+            name=ticket.user_name or "Customer",
+            ticket_id=ticket.id,
+            subject=ticket.subject,
+            reply_text=body_text,
+            status=status_str,
+        )
+        sent = bool(res.get("success", False))
+        err = (
+            None
+            if sent
+            else sanitize_public_email_error(res.get("error") or res.get("message") or SAFE_EMAIL_FAILURE_MESSAGE)
+        )
+        return (sent, err)
+    except Exception as exc:
+        from app.services.email.email_service import SAFE_EMAIL_FAILURE_MESSAGE
+
+        logger.warning(f"Could not send email for ticket {ticket.id}: {exc}")
+        return (False, SAFE_EMAIL_FAILURE_MESSAGE)
 
 
 @router.get("/tickets")
@@ -303,24 +438,48 @@ async def list_support_tickets(
     _: User = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ):
-    """List customer support tickets with status and priority filtering."""
+    """List customer support tickets with status and priority filtering.
+
+    By default (or status='active'), closed tickets are excluded so only active tickets
+    (open, in_progress, resolved) appear. Pass status='closed' to view archived tickets,
+    or status='all' to view everything.
+    """
     query = select(SupportTicket)
-    if status:
+    count_query = select(func.count(SupportTicket.id))
+
+    if status and status.lower() not in ("all", "active"):
         query = query.where(SupportTicket.status == status.lower())
+        count_query = count_query.where(SupportTicket.status == status.lower())
+    elif status and status.lower() == "all":
+        # Explicit all — include everything including closed
+        pass
+    else:
+        # Default or active: exclude closed tickets so open, in_progress, and resolved appear
+        query = query.where(SupportTicket.status.in_(["open", "in_progress", "resolved"]))
+        count_query = count_query.where(SupportTicket.status.in_(["open", "in_progress", "resolved"]))
+
     if priority:
         query = query.where(SupportTicket.priority == priority.lower())
+        count_query = count_query.where(SupportTicket.priority == priority.lower())
+
     if search:
-        s_clean = search.strip().lstrip("#")
-        query = query.where(
-            SupportTicket.id.ilike(f"%{s_clean}%") |
-            SupportTicket.subject.ilike(f"%{search}%") |
-            SupportTicket.user_email.ilike(f"%{search}%") |
-            SupportTicket.message.ilike(f"%{search}%")
+        from app.security.input_sanitizer import escape_like
+
+        s_clean = escape_like(search.strip().lstrip("#"))
+        s_escaped = escape_like(search)
+        search_filter = (
+            SupportTicket.id.ilike(f"%{s_clean}%", escape="\\")
+            | SupportTicket.subject.ilike(f"%{s_escaped}%", escape="\\")
+            | SupportTicket.user_email.ilike(f"%{s_escaped}%", escape="\\")
+            | SupportTicket.message.ilike(f"%{s_escaped}%", escape="\\")
         )
+        query = query.where(search_filter)
+        count_query = count_query.where(search_filter)
+
     query = query.order_by(desc(SupportTicket.created_at))
     result = await db.execute(query.offset((page - 1) * per_page).limit(per_page))
     tickets = result.scalars().all()
-    total = await db.scalar(select(func.count(SupportTicket.id))) or 0
+    total = await db.scalar(count_query) or 0
 
     return {
         "total": total,
@@ -361,9 +520,36 @@ async def update_ticket_status(
         ticket.priority = data.priority.lower()
 
     ticket.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
-    audit(db, admin.id, "ticket.status_updated", f"ticket_id={ticket.id}; status={ticket.status}; priority={ticket.priority}")
+    audit(
+        db,
+        admin.id,
+        "ticket.status_updated",
+        f"ticket_id={ticket.id}; status={ticket.status}; priority={ticket.priority}",
+    )
     await db.commit()
-    return {"message": "Ticket updated", "status": ticket.status, "priority": ticket.priority}
+
+    email_sent, email_error = await _notify_ticket_receiver(
+        db,
+        ticket,
+        status_str=ticket.status,
+        notify_user=data.notify_user,
+    )
+    msg = (
+        f"Ticket #{ticket.id} updated and email sent successfully to {ticket.user_email}."
+        if email_sent
+        else (
+            f"Ticket #{ticket.id} updated, but email sending failed. We regret the inconvenience."
+            if data.notify_user and ticket.user_email and email_error
+            else f"Ticket #{ticket.id} updated."
+        )
+    )
+    return {
+        "message": msg,
+        "status": ticket.status,
+        "priority": ticket.priority,
+        "email_sent": email_sent,
+        "email_error": email_error,
+    }
 
 
 @router.post("/tickets/{ticket_id}/reply")
@@ -394,19 +580,26 @@ async def reply_ticket(
     audit(db, admin.id, "ticket.replied", f"ticket_id={ticket.id}; status={ticket.status}")
     await db.commit()
 
-    # Dispatch email notification to customer
-    try:
-        from app.services.email.email_service import email_service
-        if ticket.user_email:
-            await email_service.send_ticket_reply_notification(
-                to_email=ticket.user_email,
-                name=ticket.user_name or "Customer",
-                ticket_id=ticket.id,
-                subject=ticket.subject,
-                reply_text=data.reply.strip(),
-                status=ticket.status,
-            )
-    except Exception as e:
-        logger.warning(f"Could not send reply email for ticket {ticket.id}: {e}")
-
-    return {"message": "Reply recorded", "admin_notes": ticket.admin_notes, "status": ticket.status}
+    email_sent, email_error = await _notify_ticket_receiver(
+        db,
+        ticket,
+        status_str=ticket.status,
+        reply_text=data.reply.strip(),
+        notify_user=data.notify_user,
+    )
+    msg = (
+        f"Reply recorded and email sent successfully to {ticket.user_email}."
+        if email_sent
+        else (
+            f"Reply saved on #{ticket.id}, but email sending failed. We regret the inconvenience."
+            if data.notify_user and ticket.user_email and email_error
+            else f"Reply recorded on #{ticket.id}."
+        )
+    )
+    return {
+        "message": msg,
+        "admin_notes": ticket.admin_notes,
+        "status": ticket.status,
+        "email_sent": email_sent,
+        "email_error": email_error,
+    }

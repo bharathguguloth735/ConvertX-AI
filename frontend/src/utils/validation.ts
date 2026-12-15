@@ -1,5 +1,5 @@
 /**
- * DocuFlow AI — Client-side validation and formatting utilities
+ * ConvertXAI — Client-side validation and formatting utilities
  */
 
 export interface PasswordValidationResult {

@@ -4,7 +4,7 @@ test('has title and login button', async ({ page }) => {
   await page.goto('/');
 
   // Expect a title "to contain" a substring.
-  await expect(page).toHaveTitle(/DocuFlow AI/);
+  await expect(page).toHaveTitle(/ConvertXAI/);
 
   // Expect the login button to be visible
   const loginButton = page.locator('text=Login');

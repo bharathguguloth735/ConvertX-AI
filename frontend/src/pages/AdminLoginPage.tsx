@@ -1,8 +1,7 @@
-// DocuFlow AI — Dedicated Secure Admin Login Portal
+// ConvertXAI — Dedicated Secure Admin Login Portal
 import React, { useState } from 'react';
 import { Link, useNavigate, Navigate } from 'react-router-dom';
-import { ShieldCheck, ArrowLeft, Eye, EyeOff, KeyRound } from 'lucide-react';
-import toast from 'react-hot-toast';
+import { ShieldCheck, ArrowLeft, Eye, EyeOff, KeyRound, AlertCircle, X } from 'lucide-react';
 import apiClient from '@/api/client';
 import { useAuthStore } from '@/store/authStore';
 import { FileFlowBackground } from '@/components/FileFlowBackground';
@@ -12,6 +11,7 @@ export const AdminLoginPage: React.FC = () => {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [adminError, setAdminError] = useState<string | null>(null);
   const navigate = useNavigate();
 
   const { user, isAuthenticated, setAuth, logout } = useAuthStore();
@@ -24,6 +24,7 @@ export const AdminLoginPage: React.FC = () => {
   const handleAdminLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
+    setAdminError(null);
 
     try {
       const form = new URLSearchParams();
@@ -36,13 +37,12 @@ export const AdminLoginPage: React.FC = () => {
 
       if (data.user?.role !== 'admin') {
         logout();
-        toast.error('Access Denied: Account lacks Administrator privileges.');
+        setAdminError('Access Denied: Account lacks Administrator privileges.');
         setIsLoading(false);
         return;
       }
 
-      setAuth(data.user, data.access_token, data.refresh_token);
-      toast.success(`Authenticated as Administrator: ${data.user.username}`);
+      setAuth(data.user, data.access_token, data.refresh_token, null);
       navigate('/admin');
     } catch (err: any) {
       const detail = err?.response?.data?.detail;
@@ -52,7 +52,7 @@ export const AdminLoginPage: React.FC = () => {
       } else if (Array.isArray(detail) && detail.length > 0) {
         msg = detail.map((d: any) => d.msg || JSON.stringify(d)).join(' • ');
       }
-      toast.error(msg);
+      setAdminError(msg);
     } finally {
       setIsLoading(false);
     }
@@ -66,28 +66,47 @@ export const AdminLoginPage: React.FC = () => {
       <div className="w-full max-w-md mb-5 flex items-center justify-between z-10">
         <Link
           to="/"
-          className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-slate-900 transition-colors bg-white border border-slate-200 px-3 py-1.5 rounded-xl shadow-2xs"
+          className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-colors bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-3 py-1.5 rounded-xl shadow-2xs"
         >
           <ArrowLeft className="w-3.5 h-3.5" /> Back to Home
         </Link>
-        <span className="text-[11px] font-bold text-amber-700 flex items-center gap-1 bg-amber-50 px-2.5 py-1 rounded-xl border border-amber-200/80 shadow-2xs">
-          <ShieldCheck className="w-3.5 h-3.5 text-amber-600" /> RESTRICTED PORTAL
+        <span className="text-[11px] font-bold text-amber-700 dark:text-amber-400 flex items-center gap-1 bg-amber-50 dark:bg-amber-950/60 px-2.5 py-1 rounded-xl border border-amber-200/80 dark:border-amber-800 shadow-2xs">
+          <ShieldCheck className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" /> RESTRICTED PORTAL
         </span>
       </div>
 
       {/* Admin Login Card */}
-      <div className="w-full max-w-md bg-white/95 backdrop-blur-xl border border-slate-200/90 rounded-3xl p-8 shadow-xl shadow-slate-200/50 relative z-10">
+      <div className="w-full max-w-md bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border border-slate-200/90 dark:border-slate-800 rounded-3xl p-8 shadow-xl shadow-slate-200/50 dark:shadow-none relative z-10">
         <div className="text-center mb-6">
-          <div className="w-14 h-14 rounded-2xl bg-amber-50 border border-amber-200/80 flex items-center justify-center mx-auto mb-3 text-amber-600 shadow-md shadow-amber-500/10">
-            <ShieldCheck className="w-7 h-7" />
+          <div className="flex items-center justify-center gap-2 mb-3">
+            <img
+              src="/logo.png"
+              alt="ConvertXAI Logo"
+              className="w-12 h-12 object-contain drop-shadow-sm"
+            />
           </div>
-          <h1 className="text-2xl font-black text-slate-900 tracking-tight">DocuFlow Admin Portal</h1>
-          <p className="text-xs text-slate-500 mt-1 font-medium">
+          <h1 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight">ConvertXAI Admin Portal</h1>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 font-medium">
             Sign in with authorized administrative credentials to access platform controls.
           </p>
         </div>
 
         <form onSubmit={handleAdminLogin} className="space-y-4">
+          {adminError && (
+            <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold flex items-start justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 text-red-500 shrink-0" />
+                <span>{adminError}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAdminError(null)}
+                className="text-red-400 hover:text-red-700 transition-colors shrink-0"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
           <div>
             <label className="block text-xs font-bold text-slate-800 uppercase tracking-wider mb-1.5">
               Admin Username or Email
@@ -97,7 +116,7 @@ export const AdminLoginPage: React.FC = () => {
               required
               autoFocus
               className="input w-full text-sm bg-white"
-              placeholder="admin@docuflow.ai"
+              placeholder="admin@convertxai.com"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               id="admin-username-input"

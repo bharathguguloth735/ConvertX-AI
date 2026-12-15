@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Eye, EyeOff, Loader2, ArrowLeft, Zap, CheckCircle2, KeyRound, X } from 'lucide-react';
+import { Eye, EyeOff, Loader2, ArrowLeft, CheckCircle2, KeyRound, X, AlertCircle } from 'lucide-react';
 import { useMutation } from '@tanstack/react-query';
-import toast from 'react-hot-toast';
 import apiClient from '@/api/client';
 import { useAuthStore } from '@/store/authStore';
 import { AuthSideShowcase } from '@/components/auth/AuthSideShowcase';
+import { getOAuthErrorMessage, getOAuthLoginUrl, OAuthProvider } from '@/utils/oauth';
 import { GoogleIcon, FacebookIcon } from './SocialButtons';
 
 export const LoginPage: React.FC = () => {
@@ -14,7 +14,15 @@ export const LoginPage: React.FC = () => {
   const [password, setPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [forgotError, setForgotError] = useState<string | null>(null);
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const rawRedirect = searchParams.get('redirect');
+  const safeRedirect =
+    rawRedirect && rawRedirect.startsWith('/') && !rawRedirect.startsWith('//')
+      ? rawRedirect
+      : null;
   const setAuth = useAuthStore((s) => s.setAuth);
 
   const [showForgotPassword, setShowForgotPassword] = useState(false);
@@ -24,33 +32,29 @@ export const LoginPage: React.FC = () => {
 
   React.useEffect(() => {
     const params = new URLSearchParams(window.location.search);
+    const nextSearch = safeRedirect ? `?redirect=${encodeURIComponent(safeRedirect)}` : '';
+    if (params.get('expired') === 'true') {
+      setAuthError('Your session has expired. Please log in again.');
+      navigate(`/login${nextSearch}`, { replace: true });
+      return;
+    }
     const error = params.get('error');
     if (error) {
-      if (error === 'facebook_auth_failed') {
-        toast.error('Facebook authentication failed or was cancelled.');
-      } else if (error === 'google_auth_failed') {
-        toast.error('Google authentication failed or was cancelled.');
-      } else if (error === 'google_oauth_not_configured') {
-        toast.error('Google OAuth is not configured on the server.');
-      } else if (error === 'facebook_oauth_not_configured') {
-        toast.error('Facebook OAuth is not configured on the server.');
-      } else {
-        toast.error(`Authentication error: ${error.replace(/_/g, ' ')}`);
-      }
-      navigate('/login', { replace: true });
+      setAuthError(getOAuthErrorMessage(error));
+      navigate(`/login${nextSearch}`, { replace: true });
     }
-  }, [navigate]);
+  }, [navigate, safeRedirect]);
 
   const handleForgotPasswordSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!forgotEmail) return;
     setForgotLoading(true);
+    setForgotError(null);
     try {
       await apiClient.post('/auth/forgot-password', { email: forgotEmail });
       setForgotSubmitted(true);
-      toast.success('Password reset instructions dispatched.');
     } catch (err: any) {
-      toast.error(err.response?.data?.detail || 'Failed to dispatch reset link. Please try again.');
+      setForgotError(err.response?.data?.detail || 'Failed to dispatch reset link. Please try again.');
     } finally {
       setForgotLoading(false);
     }
@@ -58,6 +62,7 @@ export const LoginPage: React.FC = () => {
 
   const loginMutation = useMutation({
     mutationFn: async () => {
+      setAuthError(null);
       const cleanUser = username.trim();
       const params = new URLSearchParams();
       params.append('username', cleanUser);
@@ -68,9 +73,8 @@ export const LoginPage: React.FC = () => {
       return data;
     },
     onSuccess: (data) => {
-      setAuth(data.user, data.access_token, data.refresh_token);
-      toast.success(`Welcome back, ${data.user.full_name || data.user.username}!`);
-      navigate(data.user.role === 'admin' ? '/admin' : '/dashboard');
+      setAuth(data.user, data.access_token, data.refresh_token, data.session_expires_at ?? null);
+      navigate(safeRedirect || (data.user.role === 'admin' ? '/admin' : '/dashboard'));
     },
     onError: (err: any) => {
       const detail = err?.response?.data?.detail;
@@ -80,7 +84,7 @@ export const LoginPage: React.FC = () => {
       } else if (Array.isArray(detail) && detail.length > 0) {
         msg = detail.map((d: any) => d.msg || JSON.stringify(d)).join(' • ');
       }
-      toast.error(msg);
+      setAuthError(msg);
     },
   });
 
@@ -89,63 +93,69 @@ export const LoginPage: React.FC = () => {
     loginMutation.mutate();
   };
 
-  const handleSocialAuth = (provider: string) => {
-    const baseUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000/api';
-    if (provider === 'Google') {
-      window.location.href = `${baseUrl}/auth/oauth/google/login`;
-    } else if (provider === 'Facebook') {
-      window.location.href = `${baseUrl}/auth/oauth/facebook/login`;
-    } else {
-      toast.success(`Connecting to ${provider}...`);
-    }
+  const handleSocialAuth = (provider: OAuthProvider) => {
+    window.location.href = getOAuthLoginUrl(provider);
   };
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center py-6 px-4 sm:px-6 relative overflow-hidden bg-gradient-to-br from-[#8b5cf6] via-[#a855f7] to-[#7c3aed]">
-      {/* Decorative Organic Purple Waves / Soft Blobs */}
-      <div className="absolute -top-32 -left-32 w-[300px] sm:w-[550px] h-[300px] sm:h-[550px] bg-white/15 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute -bottom-32 -right-32 w-[300px] sm:w-[600px] h-[300px] sm:h-[600px] bg-purple-900/30 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute top-1/3 -right-20 w-64 sm:w-96 h-64 sm:h-96 bg-fuchsia-400/20 rounded-full blur-2xl pointer-events-none" />
+    <div className="min-h-screen flex flex-col items-center justify-center pt-5 pb-24 sm:py-8 px-3 sm:px-6 relative overflow-hidden bg-[#FFFDFD] text-slate-900">
+      {/* Balanced Light Warm Crimson Ambient Background Shade */}
+      <div className="fixed inset-0 pointer-events-none bg-[radial-gradient(ellipse_at_top,rgba(239,68,68,0.02)_0%,rgba(254,226,226,0.028)_35%,rgba(255,253,253,0)_70%)]" />
+      <div className="fixed -top-28 -left-28 w-[300px] sm:w-[480px] h-[300px] sm:h-[480px] bg-brand-500/[0.02] rounded-full blur-3xl pointer-events-none" />
+      <div className="fixed -bottom-28 -right-28 w-[300px] sm:w-[500px] h-[300px] sm:h-[500px] bg-rose-500/[0.018] rounded-full blur-3xl pointer-events-none" />
 
-      {/* Top Bar: Return to Home & Logo */}
-      <div className="w-full max-w-5xl flex items-center justify-between mb-3 px-2 z-10">
-        <Link
-          to="/"
-          className="inline-flex items-center gap-2 text-sm font-semibold text-white/90 hover:text-white transition-colors bg-white/10 hover:bg-white/20 px-3 py-1.5 rounded-full backdrop-blur-md"
-        >
-          <ArrowLeft className="w-4 h-4" /> Back to Home
-        </Link>
-        <Link to="/" className="inline-flex items-center gap-2 bg-white/10 hover:bg-white/20 px-3 py-1.5 rounded-full backdrop-blur-md transition-colors">
-          <div className="w-6 h-6 rounded-lg bg-white flex items-center justify-center shadow-sm">
-            <Zap className="w-3.5 h-3.5 text-[#7c3aed]" fill="#7c3aed" />
-          </div>
-          <span className="font-black text-sm tracking-tight text-white">
-            DocuFlow <span className="text-yellow-300">AI</span>
-          </span>
-        </Link>
-      </div>
-
-      {/* Main Split-Card Container */}
+      {/* Main Responsive Card Container */}
       <motion.div
         initial={{ opacity: 0, scale: 0.98, y: 15 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={{ duration: 0.4 }}
-        className="bg-white rounded-[28px] sm:rounded-[36px] shadow-[0_25px_70px_-15px_rgba(124,58,237,0.2)] border border-purple-100/90 max-w-5xl w-full p-5 sm:p-8 lg:p-10 relative z-10 flex flex-col lg:flex-row items-center justify-between gap-8 lg:gap-12"
+        className="bg-white rounded-[24px] sm:rounded-[32px] shadow-[0_20px_60px_-15px_rgba(220,38,38,0.09)] border border-rose-200/60 max-w-md lg:max-w-5xl w-full p-5 sm:p-8 lg:p-10 relative z-10 flex flex-col lg:flex-row items-center justify-between gap-8 lg:gap-12"
       >
-        {/* Left Side: Elevated Login Form Card */}
-        <div className="bg-white rounded-2xl p-6 sm:p-8 shadow-[0_8px_30px_rgba(0,0,0,0.06)] border border-slate-100 max-w-md w-full">
+        {/* Left Side: Single Card on Mobile, Elevated Panel on Desktop */}
+        <div className="w-full max-w-md mx-auto lg:mx-0 lg:bg-white lg:rounded-2xl lg:p-8 lg:shadow-[0_8px_30px_rgba(0,0,0,0.06)] lg:border lg:border-slate-100">
           {/* Header */}
-          <div className="mb-6">
-            <h1 className="text-2xl sm:text-3xl font-black text-slate-800 tracking-tight">Login</h1>
-            <p className="text-xs sm:text-sm text-slate-500 mt-1">
-              Doesn't have an account yet?{' '}
-              <Link to="/register" className="text-[#7c3aed] font-bold hover:underline">
+          <div className="mb-5 sm:mb-6">
+            <div className="flex items-center gap-3">
+              <Link
+                to="/"
+                aria-label="Back to Home"
+                title="Back to Home"
+                className="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-slate-50 hover:bg-rose-50 border border-slate-200/80 hover:border-brand-200 text-slate-700 hover:text-brand-600 transition-all shadow-2xs shrink-0"
+              >
+                <ArrowLeft className="w-4 h-4" />
+              </Link>
+              <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight leading-none">
+                Login
+              </h1>
+            </div>
+            <p className="text-xs sm:text-sm text-slate-500 mt-2">
+              Don&apos;t have an account yet?{' '}
+              <Link
+                to={safeRedirect ? `/register?redirect=${encodeURIComponent(safeRedirect)}` : '/register'}
+                className="text-brand-600 font-bold hover:underline"
+              >
                 Sign Up
               </Link>
             </p>
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-4">
+            {authError && (
+              <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold flex items-start justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 text-red-500 shrink-0" />
+                  <span>{authError}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setAuthError(null)}
+                  className="text-red-400 hover:text-red-700 transition-colors shrink-0"
+                  aria-label="Dismiss error"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
             {/* Email Address or Username */}
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1.5 uppercase tracking-wider">
@@ -154,7 +164,7 @@ export const LoginPage: React.FC = () => {
               <input
                 id="login-username"
                 type="text"
-                className="w-full px-4 py-3 rounded-xl border border-slate-200 text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#7c3aed] focus:ring-4 focus:ring-[#7c3aed]/10 transition-all text-sm font-medium"
+                className="w-full px-3.5 sm:px-4 py-3 rounded-xl border border-slate-200 text-slate-800 placeholder-slate-400 focus:outline-none focus:border-brand-600 focus:ring-4 focus:ring-brand-500/15 transition-all text-sm font-medium"
                 placeholder="you@example.com or username"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
@@ -176,7 +186,7 @@ export const LoginPage: React.FC = () => {
                     setForgotSubmitted(false);
                     setShowForgotPassword(true);
                   }}
-                  className="text-xs text-[#7c3aed] font-bold hover:underline"
+                  className="text-xs text-brand-600 font-bold hover:underline"
                 >
                   Forgot Password?
                 </button>
@@ -185,8 +195,8 @@ export const LoginPage: React.FC = () => {
                 <input
                   id="login-password"
                   type={showPassword ? 'text' : 'password'}
-                  className="w-full px-4 py-3 rounded-xl border border-slate-200 text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#7c3aed] focus:ring-4 focus:ring-[#7c3aed]/10 transition-all text-sm font-medium pr-11"
-                  placeholder="Enter 6 character or more"
+                  className="w-full px-3.5 sm:px-4 py-3 rounded-xl border border-slate-200 text-slate-800 placeholder-slate-400 focus:outline-none focus:border-brand-600 focus:ring-4 focus:ring-brand-500/15 transition-all text-sm font-medium pr-11"
+                  placeholder="Enter 6+ characters"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
@@ -209,7 +219,7 @@ export const LoginPage: React.FC = () => {
                 id="rememberMe"
                 checked={rememberMe}
                 onChange={(e) => setRememberMe(e.target.checked)}
-                className="w-4 h-4 rounded border-slate-300 text-[#7c3aed] focus:ring-[#7c3aed] accent-[#7c3aed] cursor-pointer"
+                className="w-4 h-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500 accent-brand-600 cursor-pointer"
               />
               <label
                 htmlFor="rememberMe"
@@ -224,7 +234,7 @@ export const LoginPage: React.FC = () => {
               id="login-submit"
               type="submit"
               disabled={loginMutation.isPending}
-              className="w-full py-3.5 mt-2 bg-gradient-to-r from-[#7c3aed] to-[#8b5cf6] hover:from-[#6d28d9] hover:to-[#7c3aed] text-white font-bold rounded-xl shadow-lg shadow-[#7c3aed]/25 hover:shadow-xl hover:shadow-[#7c3aed]/35 transition-all active:scale-[0.99] tracking-wider text-sm flex items-center justify-center gap-2 uppercase"
+              className="w-full py-3.5 mt-2 bg-gradient-to-r from-[#dc2626] to-[#ef4444] hover:from-[#b91c1c] hover:to-[#dc2626] text-white font-bold rounded-xl shadow-lg shadow-red-600/25 hover:shadow-xl hover:shadow-red-600/35 transition-all active:scale-[0.99] tracking-wider text-sm flex items-center justify-center gap-2 uppercase"
             >
               {loginMutation.isPending ? (
                 <>
@@ -263,6 +273,22 @@ export const LoginPage: React.FC = () => {
               <span>Facebook</span>
             </button>
           </div>
+
+          <p className="mt-4 text-[11px] leading-relaxed text-slate-500 text-center">
+            By signing in (including via Google or Facebook), you agree to our{' '}
+            <Link to="/terms" className="text-brand-600 font-semibold hover:underline">
+              Terms
+            </Link>{' '}
+            and{' '}
+            <Link to="/privacy" className="text-brand-600 font-semibold hover:underline">
+              DPDP Privacy Notice
+            </Link>
+            . Optional analytics cookies stay off until opted in; withdraw consent or delete your account anytime in Settings. Grievance Officer:{' '}
+            <a href="mailto:grievance@ConvertXAI.com" className="text-brand-600 font-semibold hover:underline">
+              grievance@ConvertXAI.com
+            </a>
+            .
+          </p>
         </div>
 
         {/* Right Side: All File Converter Showcase */}
@@ -283,7 +309,7 @@ export const LoginPage: React.FC = () => {
 
             {!forgotSubmitted ? (
               <>
-                <div className="w-12 h-12 rounded-2xl bg-purple-50 text-[#7c3aed] flex items-center justify-center mb-4 shadow-xs">
+                <div className="w-12 h-12 rounded-2xl bg-rose-50 text-brand-600 flex items-center justify-center mb-4 shadow-xs">
                   <KeyRound className="w-6 h-6" />
                 </div>
                 <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight mb-1.5">
@@ -293,6 +319,18 @@ export const LoginPage: React.FC = () => {
                   Enter your registered account email. We'll send you a secure 30-minute password reset link.
                 </p>
                 <form onSubmit={handleForgotPasswordSubmit} className="space-y-4">
+                  {forgotError && (
+                    <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold flex items-center justify-between gap-2">
+                      <span>{forgotError}</span>
+                      <button
+                        type="button"
+                        onClick={() => setForgotError(null)}
+                        className="text-red-400 hover:text-red-700 shrink-0"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
                   <div>
                     <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
                       Account Email
@@ -303,7 +341,7 @@ export const LoginPage: React.FC = () => {
                       value={forgotEmail}
                       onChange={(e) => setForgotEmail(e.target.value)}
                       placeholder="you@example.com"
-                      className="w-full px-4 py-3 rounded-xl border border-slate-200 text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#7c3aed] focus:ring-4 focus:ring-[#7c3aed]/10 transition-all text-sm font-medium"
+                      className="w-full px-4 py-3 rounded-xl border border-slate-200 text-slate-800 placeholder-slate-400 focus:outline-none focus:border-brand-600 focus:ring-4 focus:ring-brand-500/15 transition-all text-sm font-medium"
                       autoFocus
                     />
                   </div>
@@ -318,7 +356,7 @@ export const LoginPage: React.FC = () => {
                     <button
                       type="submit"
                       disabled={forgotLoading}
-                      className="flex-1 py-3 px-4 bg-gradient-to-r from-[#7c3aed] to-[#6d28d9] hover:from-[#6d28d9] hover:to-[#5b21b6] text-white font-bold text-xs rounded-xl shadow-lg shadow-purple-500/25 disabled:opacity-50 flex items-center justify-center gap-2 transition-all"
+                      className="flex-1 py-3 px-4 bg-gradient-to-r from-[#dc2626] to-[#ef4444] hover:from-[#b91c1c] hover:to-[#dc2626] text-white font-bold text-xs rounded-xl shadow-lg shadow-red-600/25 disabled:opacity-50 flex items-center justify-center gap-2 transition-all"
                     >
                       {forgotLoading ? (
                         <>
@@ -344,7 +382,7 @@ export const LoginPage: React.FC = () => {
                 </p>
                 <button
                   onClick={() => setShowForgotPassword(false)}
-                  className="w-full py-3 px-4 bg-[#7c3aed] hover:bg-[#6d28d9] text-white font-bold text-xs rounded-xl shadow-lg shadow-purple-500/20 transition-all"
+                  className="w-full py-3 px-4 bg-gradient-to-r from-[#dc2626] to-[#ef4444] hover:from-[#b91c1c] hover:to-[#dc2626] text-white font-bold text-xs rounded-xl shadow-lg shadow-red-600/20 transition-all"
                 >
                   Return to Login
                 </button>

@@ -1,10 +1,11 @@
 """
-DocuFlow AI — MongoDB Client & Database Manager (Option A: Hybrid Architecture)
+ConvertXAI — MongoDB Client & Database Manager (Option A: Hybrid Architecture)
 
 Manages async connections to MongoDB Atlas via Motor.
 Provides fallback mechanisms so the application remains fully functional
 even if MongoDB is temporarily unavailable or in local offline mode.
 """
+
 import asyncio
 import logging
 from typing import Optional
@@ -17,7 +18,7 @@ except ImportError:
 
 from app.config import settings
 
-logger = logging.getLogger("docuflow.mongodb")
+logger = logging.getLogger("convertxai.mongodb")
 
 _client = None
 _client_loop = None
@@ -70,6 +71,7 @@ async def check_mongo_health() -> dict:
 
     try:
         import time
+
         start = time.perf_counter()
         await client.admin.command("ping")
         latency_ms = round((time.perf_counter() - start) * 1000, 2)
@@ -94,6 +96,7 @@ async def init_mongo_indexes():
     - ai_conversations: (document_id, user_id)
     - document_chunks: (file_id, chunk_index)
     - invoices: (file_id, user_id)
+    - tool_files: (storage_path), (id), (user_id, created_at), (tool_type, is_output)
     """
     db = get_mongo_db()
     if db is None:
@@ -114,9 +117,67 @@ async def init_mongo_indexes():
         await db["invoices"].create_index([("file_id", 1)])
         await db["invoices"].create_index([("user_id", 1)])
 
+        # 4. Unified Tool Files metadata + 2-hour TTL & GridFS indexes
+        await db["tool_files"].create_index([("storage_path", 1)], unique=True, sparse=True)
+        await db["tool_files"].create_index([("id", 1)], sparse=True)
+        await db["tool_files"].create_index([("user_id", 1), ("created_at", -1)])
+        await db["tool_files"].create_index([("tool_type", 1), ("is_output", 1)])
+        await db["tool_files"].create_index([("stored_filename", 1)])
+        await db["tool_files"].create_index([("expires_at", 1)], expireAfterSeconds=0)
+        await db["tool_files"].create_index([("storage_tier", 1), ("updated_at", 1)])
+        await db["tool_files_fs.files"].create_index([("uploadDate", 1)])
+
         logger.info("MongoDB Atlas indexes initialized successfully for hybrid collections.")
     except Exception as e:
         logger.warning(f"Failed to ensure MongoDB indexes: {e}")
+
+
+_sync_mongo_client = None
+_sync_atexit_registered = False
+
+
+def close_sync_mongo_connection():
+    """Close synchronous PyMongo client if initialized."""
+    global _sync_mongo_client
+    if _sync_mongo_client is not None:
+        try:
+            _sync_mongo_client.close()
+        except Exception:
+            pass
+        _sync_mongo_client = None
+
+
+def get_sync_mongo_db():
+    """
+    Returns synchronous PyMongo Database handle for Celery workers and sync ORM contexts.
+    Returns None if MongoDB URL is not configured or PyMongo is unavailable.
+    """
+    global _sync_mongo_client, _sync_atexit_registered
+    mongo_url = getattr(settings, "mongodb_url", "")
+    if not mongo_url or mongo_url.startswith("REPLACE_WITH"):
+        return None
+
+    try:
+        from pymongo import MongoClient
+    except ImportError:
+        return None
+
+    if _sync_mongo_client is None:
+        _sync_mongo_client = MongoClient(
+            mongo_url,
+            maxPoolSize=25,
+            minPoolSize=1,
+            serverSelectionTimeoutMS=5000,
+            connectTimeoutMS=5000,
+            socketTimeoutMS=15000,
+        )
+        if not _sync_atexit_registered:
+            import atexit
+
+            atexit.register(close_sync_mongo_connection)
+            _sync_atexit_registered = True
+    db_name = getattr(settings, "mongodb_db_name", "convertxai")
+    return _sync_mongo_client[db_name]
 
 
 async def close_mongo_connection():

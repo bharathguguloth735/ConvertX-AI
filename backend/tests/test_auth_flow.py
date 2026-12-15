@@ -1,19 +1,20 @@
 """
-DocuFlow AI — Authentication Flow Unit & Integration Tests
+ConvertXAI — Authentication Flow Unit & Integration Tests
 Tests password hashing, JWT token lifecycle, and user model operations.
 """
-import pytest
-from datetime import datetime, timezone
+
 import uuid
+
+import pytest
+from app.database import AsyncSessionLocal, create_tables
+from app.models.core import SubscriptionPlan, User, UserRole
 from app.security.auth import (
-    hash_password,
-    verify_password,
     create_access_token,
     create_refresh_token,
     decode_token,
+    hash_password,
+    verify_password,
 )
-from app.database import create_tables, AsyncSessionLocal
-from app.models.core import User, UserRole, SubscriptionPlan
 from sqlalchemy import select
 
 
@@ -53,8 +54,9 @@ def test_jwt_refresh_token_lifecycle():
 def test_password_reset_token_lifecycle():
     """Verify password reset token generation, claims, and decoding."""
     from app.security.auth import create_password_reset_token, decode_password_reset_token
+
     user_id = str(uuid.uuid4())
-    email = "reset_user@docuflow.ai"
+    email = "reset_user@convertxai.com"
     token = create_password_reset_token(user_id, email)
 
     payload = decode_password_reset_token(token)
@@ -72,7 +74,7 @@ async def test_user_creation_and_query():
     """Verify user persistence and password verification in DB."""
     await create_tables()
 
-    test_email = f"test_{uuid.uuid4().hex[:8]}@docuflow.ai"
+    test_email = f"test_{uuid.uuid4().hex[:8]}@convertxai.com"
     test_username = f"user_{uuid.uuid4().hex[:8]}"
     raw_password = "TestPassword456!"
 

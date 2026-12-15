@@ -1,9 +1,11 @@
-// DocuFlow AI — Sejda/Smallpdf-Style Real-Time PDF Text Editor & Form Studio
 import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useDropzone } from 'react-dropzone';
 import apiClient from '@/api/client';
 import toast from 'react-hot-toast';
 import { downloadFile } from '@/utils/downloadHelper';
+import { useToolSubscriptionGate } from '@/hooks/useToolSubscriptionGate';
+import { useToolKeyboardAndPaste } from '@/hooks/useToolKeyboardAndPaste';
 
 import {
   TextSpan,
@@ -15,6 +17,7 @@ import {
 import { SignatureCreationModal } from './signature/SignatureCreationModal';
 import { DownloadSuccessDialog } from './signature/DownloadSuccessDialog';
 import { StudioDropZone } from './signature/StudioDropZone';
+import { GuestModeBanner } from './common/GuestModeBanner';
 import { StudioActionBar } from './signature/StudioActionBar';
 import { FindReplaceDrawer } from './signature/FindReplaceDrawer';
 import { ContextualPropertiesBar } from './signature/ContextualPropertiesBar';
@@ -25,6 +28,7 @@ import { ThumbnailStrip } from './signature/ThumbnailStrip';
 export type { TextSpan, PlacedElement, PagePreview, ActiveToolMode, PDFSignatureStudioPageProps };
 
 export const PDFSignatureStudioPage: React.FC<PDFSignatureStudioPageProps> = ({ defaultMode = 'edit_text' }) => {
+  const gate = useToolSubscriptionGate('pdf-edit', 'Edit PDF');
   // Document state
   const [file, setFile] = useState<File | null>(null);
   const [fileId, setFileId] = useState<string | null>(null);
@@ -53,6 +57,7 @@ export const PDFSignatureStudioPage: React.FC<PDFSignatureStudioPageProps> = ({ 
 
   // Signature Modal State
   const [showSigModal, setShowSigModal] = useState<boolean>(false);
+  const [pendingSigCoords, setPendingSigCoords] = useState<{ x: number; y: number } | null>(null);
   const [sigMode, setSigMode] = useState<'draw' | 'type' | 'upload'>('draw');
   const [typedName, setTypedName] = useState<string>('Alex Morgan');
   const [typedFont, setTypedFont] = useState<'cursive' | 'dancing' | 'calligraphy' | 'handwriting'>('cursive');
@@ -64,6 +69,14 @@ export const PDFSignatureStudioPage: React.FC<PDFSignatureStudioPageProps> = ({ 
   const isDrawingRef = useRef<boolean>(false);
   const pageContainerRef = useRef<HTMLDivElement>(null);
 
+  const computeFitZoom = useCallback((docPageWidth: number) => {
+    if (typeof window === 'undefined' || !docPageWidth) return 1.0;
+    const horizontalPadding = window.innerWidth < 768 ? 28 : 64;
+    const available = Math.max(260, window.innerWidth - horizontalPadding);
+    if (available >= docPageWidth) return 1.0;
+    return Math.max(0.42, Math.min(1.0, Number((available / docPageWidth).toFixed(2))));
+  }, []);
+
   // Save history snapshot for Undo
   const pushHistory = useCallback(
     (newElements: PlacedElement[]) => {
@@ -73,7 +86,7 @@ export const PDFSignatureStudioPage: React.FC<PDFSignatureStudioPageProps> = ({ 
     [elements]
   );
 
-  const handleUndo = () => {
+  const handleUndo = useCallback(() => {
     if (history.length === 0) {
       toast('Nothing to undo', { icon: 'ℹ️' });
       return;
@@ -82,7 +95,7 @@ export const PDFSignatureStudioPage: React.FC<PDFSignatureStudioPageProps> = ({ 
     setHistory((prev) => prev.slice(0, -1));
     setElements(previous);
     setSelectedElementId(null);
-  };
+  }, [history]);
 
   // ── Document Loading via Dropzone & Clipboard Paste ────────────────────────
   const handlePdfUpload = useCallback(async (selectedFile: File) => {
@@ -117,8 +130,9 @@ export const PDFSignatureStudioPage: React.FC<PDFSignatureStudioPageProps> = ({ 
         setPages(data.pages);
         setFileId(data.file_id || null);
         setCurrentPage(1);
-        setActiveTool('edit_text');
-        toast.success(`Loaded ${data.pages.length} page(s). Click any word to edit!`);
+        setActiveTool(defaultMode);
+        setZoom(computeFitZoom(data.pages[0]?.width || 595.3));
+        toast.success(`Loaded ${data.pages.length} page(s). Click or tap any word to edit!`);
       } else {
         toast.error('Unable to parse pages from this PDF.');
         setFile(null);
@@ -132,6 +146,31 @@ export const PDFSignatureStudioPage: React.FC<PDFSignatureStudioPageProps> = ({ 
       setIsProcessing(false);
     }
   }, []);
+
+  const location = useLocation();
+  useEffect(() => {
+    const passed = (location.state as any)?.incomingFile || (location.state as any)?.initialFile;
+    if (passed && !file) {
+      handlePdfUpload(passed);
+      const curState = window.history.state;
+      if (curState && typeof curState === 'object') {
+        window.history.replaceState(
+          {
+            ...curState,
+            usr: {
+              ...(curState.usr || {}),
+              initialFile: undefined,
+              incomingFile: undefined,
+            },
+          },
+          document.title
+        );
+      }
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+      if (document.documentElement) document.documentElement.scrollTop = 0;
+      if (document.body) document.body.scrollTop = 0;
+    }
+  }, [location.state, handlePdfUpload, file]);
 
   const onDrop = useCallback(
     (acceptedFiles: File[], fileRejections: any[]) => {
@@ -171,25 +210,18 @@ export const PDFSignatureStudioPage: React.FC<PDFSignatureStudioPageProps> = ({ 
     noKeyboard: false,
   });
 
-  // Clipboard Paste (Ctrl+V) handler
-  useEffect(() => {
-    const handlePaste = (e: ClipboardEvent) => {
-      const items = e.clipboardData?.items;
-      if (!items) return;
-      for (let i = 0; i < items.length; i++) {
-        if (items[i].kind === 'file') {
-          const pastedFile = items[i].getAsFile();
-          if (pastedFile && (pastedFile.type === 'application/pdf' || /\.pdf$/i.test(pastedFile.name))) {
-            handlePdfUpload(pastedFile);
-            toast.success('PDF loaded from clipboard!');
-            break;
-          }
-        }
-      }
-    };
-    window.addEventListener('paste', handlePaste);
-    return () => window.removeEventListener('paste', handlePaste);
-  }, [handlePdfUpload]);
+  // Clipboard Paste (Ctrl+V) PDF Load & Enter to Save/Export PDF via shared hook
+  useToolKeyboardAndPaste({
+    acceptExtensions: ['pdf'],
+    multiple: false,
+    onPasteFiles: (pasted) => handlePdfUpload(pasted[0]),
+    pasteToastLabel: 'PDF Studio',
+    unsupportedPasteMessage: 'Only PDF files can be pasted into PDF Editor & Signature Studio.',
+    onSubmit: () => handleSaveAndDownload(),
+    canSubmit: Boolean((file || fileId) && !isProcessing && !isExporting && !downloadResult && !showSigModal && !showFindReplace && !selectedElementId),
+    submitOnInputEnter: false,
+    disabled: showSigModal || showFindReplace,
+  });
 
   // Keyboard Shortcuts: Delete, Escape, Ctrl+Z
   useEffect(() => {
@@ -212,7 +244,7 @@ export const PDFSignatureStudioPage: React.FC<PDFSignatureStudioPageProps> = ({ 
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [selectedElementId, elements, pushHistory]);
+  }, [selectedElementId, elements, pushHistory, handleUndo]);
 
   // Current page dimensions, text spans & words
   const activePagePreview = pages.find((p) => p.page_number === currentPage) || pages[0];
@@ -466,8 +498,15 @@ export const PDFSignatureStudioPage: React.FC<PDFSignatureStudioPageProps> = ({ 
       return;
     }
 
-    const posX = targetX !== undefined ? targetX : Math.max(30, pageWidth / 2 - 80);
-    const posY = targetY !== undefined ? targetY : Math.max(30, pageHeight / 2 - 30);
+    const fallbackX = pendingSigCoords
+      ? Math.max(0, Math.min(pageWidth - 160, pendingSigCoords.x - 80))
+      : Math.max(30, pageWidth / 2 - 80);
+    const fallbackY = pendingSigCoords
+      ? Math.max(0, Math.min(pageHeight - 60, pendingSigCoords.y - 30))
+      : Math.max(30, pageHeight / 2 - 30);
+
+    const posX = targetX !== undefined ? targetX : fallbackX;
+    const posY = targetY !== undefined ? targetY : fallbackY;
 
     const newSig: PlacedElement = {
       id: `sig-${Date.now()}`,
@@ -482,6 +521,7 @@ export const PDFSignatureStudioPage: React.FC<PDFSignatureStudioPageProps> = ({ 
 
     pushHistory([...elements, newSig]);
     setSelectedElementId(newSig.id);
+    setPendingSigCoords(null);
     setShowSigModal(false);
     toast.success('Signature placed! Drag to reposition.');
   };
@@ -500,6 +540,12 @@ export const PDFSignatureStudioPage: React.FC<PDFSignatureStudioPageProps> = ({ 
     const clickY = (e.clientY - rect.top) / zoom;
 
     if (clickX < 0 || clickX > pageWidth || clickY < 0 || clickY > pageHeight) return;
+
+    if (activeTool === 'signature') {
+      setPendingSigCoords({ x: clickX, y: clickY });
+      setShowSigModal(true);
+      return;
+    }
 
     if (activeTool === 'add_text') {
       const autoW = Math.max(120, measureTextWidth('Click to type', 12, false, 'sans'));
@@ -607,9 +653,9 @@ export const PDFSignatureStudioPage: React.FC<PDFSignatureStudioPageProps> = ({ 
     }
   };
 
-  // ── Drag & Resize Handlers ──────────────────────────────────────────────────
-  const handleElementMouseDown = (
-    e: React.MouseEvent,
+  // ── Drag & Resize Handlers (Pointer Events: PC Mouse + Mobile Touch) ───────
+  const handleElementPointerDown = (
+    e: React.PointerEvent,
     elId: string,
     action: 'drag' | 'resize' = 'drag'
   ) => {
@@ -619,8 +665,9 @@ export const PDFSignatureStudioPage: React.FC<PDFSignatureStudioPageProps> = ({ 
     const targetEl = elements.find((item) => item.id === elId);
     if (!targetEl) return;
 
-    const startMouseX = e.clientX;
-    const startMouseY = e.clientY;
+    const historySnapshot = elements;
+    const startX = e.clientX;
+    const startY = e.clientY;
     const initialX = targetEl.x;
     const initialY = targetEl.y;
     const initialW = targetEl.width;
@@ -628,10 +675,11 @@ export const PDFSignatureStudioPage: React.FC<PDFSignatureStudioPageProps> = ({ 
 
     let hasMoved = false;
 
-    const onMouseMove = (moveEvt: MouseEvent) => {
+    const onPointerMove = (moveEvt: PointerEvent) => {
+      const dx = (moveEvt.clientX - startX) / zoom;
+      const dy = (moveEvt.clientY - startY) / zoom;
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
       hasMoved = true;
-      const dx = (moveEvt.clientX - startMouseX) / zoom;
-      const dy = (moveEvt.clientY - startMouseY) / zoom;
 
       setElements((prev) =>
         prev.map((item) => {
@@ -650,16 +698,18 @@ export const PDFSignatureStudioPage: React.FC<PDFSignatureStudioPageProps> = ({ 
       );
     };
 
-    const onMouseUp = () => {
+    const onPointerUp = () => {
       if (hasMoved) {
-        setHistory((prev) => [...prev.slice(-15), elements]);
+        setHistory((prev) => [...prev.slice(-15), historySnapshot]);
       }
-      window.removeEventListener('mousemove', onMouseMove);
-      window.removeEventListener('mouseup', onMouseUp);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerUp);
     };
 
-    window.addEventListener('mousemove', onMouseMove);
-    window.addEventListener('mouseup', onMouseUp);
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerUp);
   };
 
   // ── Save & Flatten PDF ──────────────────────────────────────────────────────
@@ -691,8 +741,20 @@ export const PDFSignatureStudioPage: React.FC<PDFSignatureStudioPageProps> = ({ 
         size: data.size || 0,
       });
 
-      downloadFile(data.download_url, data.filename || 'edited_document.pdf');
-      toast.success('PDF text edited, flattened & downloaded successfully!');
+      if (!gate.isSubscriptionLocked) {
+        downloadFile(data.download_url, data.filename || 'edited_document.pdf');
+        toast.success('PDF text edited, flattened & downloaded successfully!');
+      } else {
+        toast.success('PDF text edited & flattened! Upgrade to download your file.');
+        const { useNotificationStore } = await import('@/store/notificationStore');
+        useNotificationStore.getState().pushLocalNotification({
+          title: 'PDF Edited & Flattened',
+          message: data.filename || 'edited_document.pdf',
+          severity: 'info',
+          event_type: 'pdf.sign_and_fill.completed',
+          action_url: '/pricing',
+        });
+      }
     } catch (err: any) {
       toast.error(err?.response?.data?.detail || 'Failed to save and flatten PDF.');
     } finally {
@@ -722,7 +784,7 @@ export const PDFSignatureStudioPage: React.FC<PDFSignatureStudioPageProps> = ({ 
   // RENDER: REAL-TIME INTERACTIVE EDITING STUDIO
   // ══════════════════════════════════════════════════════════════════════════
   return (
-    <div className="min-h-screen bg-slate-100/90 text-slate-900 flex flex-col pt-16">
+    <div className="flex-1 bg-slate-100/90 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col pt-[58px] lg:pt-[64px]">
       {/* ── Top Studio Action Bar ───── */}
       <StudioActionBar
         file={file}
@@ -740,8 +802,14 @@ export const PDFSignatureStudioPage: React.FC<PDFSignatureStudioPageProps> = ({ 
         isExporting={isExporting}
         onResetDocument={() => {
           setFile(null);
+          setFileId(null);
           setPages([]);
           setElements([]);
+          setHistory([]);
+          setSelectedElementId(null);
+          setShowFindReplace(false);
+          setFindQuery('');
+          setReplaceQuery('');
         }}
       />
 
@@ -768,38 +836,45 @@ export const PDFSignatureStudioPage: React.FC<PDFSignatureStudioPageProps> = ({ 
       )}
 
       {/* ── Main Viewport with Floating Controls & PDF Page ──────────────────── */}
-      <main className="flex-1 flex flex-col items-center py-6 px-4 overflow-auto">
+      <main className="flex-1 flex flex-col items-center py-4 sm:py-6 px-2.5 sm:px-4 pb-24 md:pb-8 overflow-y-auto overflow-x-hidden">
+        <GuestModeBanner className="w-full max-w-4xl mb-3" />
         <ZoomNavigationPill
           currentPage={currentPage}
           totalPages={pages.length}
           setCurrentPage={setCurrentPage}
           activeTool={activeTool}
+          granularity={granularity}
           zoom={zoom}
           setZoom={setZoom}
+          onFitZoom={() => setZoom(computeFitZoom(pageWidth))}
         />
 
-        <DocumentCanvas
-          pageContainerRef={pageContainerRef}
-          handleCanvasClick={handleCanvasClick}
-          pageWidth={pageWidth}
-          pageHeight={pageHeight}
-          zoom={zoom}
-          activePagePreview={activePagePreview}
-          currentPage={currentPage}
-          activeDetectedItems={activeDetectedItems}
-          editedSpanIds={editedSpanIds}
-          findQuery={findQuery}
-          activeTool={activeTool}
-          handleEditItem={handleEditItem}
-          granularity={granularity}
-          elements={elements}
-          selectedElementId={selectedElementId}
-          measureTextWidth={measureTextWidth}
-          handleElementMouseDown={handleElementMouseDown}
-          setSelectedElementId={setSelectedElementId}
-          setElements={setElements}
-          pushHistory={pushHistory}
-        />
+        <div className="w-full overflow-x-auto pb-2">
+          <div className="w-fit mx-auto">
+            <DocumentCanvas
+              pageContainerRef={pageContainerRef}
+              handleCanvasClick={handleCanvasClick}
+              pageWidth={pageWidth}
+              pageHeight={pageHeight}
+              zoom={zoom}
+              activePagePreview={activePagePreview}
+              currentPage={currentPage}
+              activeDetectedItems={activeDetectedItems}
+              editedSpanIds={editedSpanIds}
+              findQuery={findQuery}
+              activeTool={activeTool}
+              handleEditItem={handleEditItem}
+              granularity={granularity}
+              elements={elements}
+              selectedElementId={selectedElementId}
+              measureTextWidth={measureTextWidth}
+              handleElementPointerDown={handleElementPointerDown}
+              setSelectedElementId={setSelectedElementId}
+              setElements={setElements}
+              pushHistory={pushHistory}
+            />
+          </div>
+        </div>
 
         <ThumbnailStrip
           pages={pages}
@@ -839,6 +914,7 @@ export const PDFSignatureStudioPage: React.FC<PDFSignatureStudioPageProps> = ({ 
       <DownloadSuccessDialog
         downloadResult={downloadResult}
         onClose={() => setDownloadResult(null)}
+        gate={gate}
       />
     </div>
   );

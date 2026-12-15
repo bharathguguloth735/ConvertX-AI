@@ -1,5 +1,5 @@
 """
-DocuFlow AI — Advanced Adversarial File Security & Validation Test Suite
+ConvertXAI — Advanced Adversarial File Security & Validation Test Suite
 Tests:
 1. Polyglot file attacks (PNG/GIF/JPEG headers combined with embedded PHP webshells).
 2. Cross-platform executable neutralization (Windows PE, Linux ELF, macOS Mach-O).
@@ -8,11 +8,11 @@ Tests:
 5. Path traversal, directory escape, and null-byte injection prevention.
 6. Zero-byte and truncated corrupted byte resilience.
 """
+
 import pytest
 from app.security.file_validation_hardening import (
-    validate_upload_magic_bytes,
-    detect_mime_from_magic_bytes,
     _contains_dangerous_content,
+    validate_upload_magic_bytes,
 )
 from app.services.storage.storage_service import LocalStorageService
 
@@ -77,7 +77,9 @@ def test_script_shebangs_and_xss_injection_neutralization():
 
     for raw in dangerous_headers:
         # Check scanner
-        assert _contains_dangerous_content(raw) or any(raw.startswith(p) for p in [b"#!", b"<!DOCTYPE", b"<svg", b"<script", b"<SCRIPT"])
+        assert _contains_dangerous_content(raw) or any(
+            raw.startswith(p) for p in [b"#!", b"<!DOCTYPE", b"<svg", b"<script", b"<SCRIPT"]
+        )
         # Check upload validator
         res = validate_upload_magic_bytes(raw, category="document", filename="doc.pdf")
         assert res["valid"] is False
@@ -118,7 +120,6 @@ def test_category_enforcement_and_default_deny():
     r_wav = validate_upload_magic_bytes(valid_wav, category="audio", filename="sound.wav")
     assert r_wav["valid"] is True
     assert r_wav["detected_mime"] == "audio/wav"
-
 
 
 def test_path_traversal_and_directory_escape_neutralization():

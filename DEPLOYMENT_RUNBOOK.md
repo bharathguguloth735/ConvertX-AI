@@ -1,4 +1,4 @@
-# 🚀 ConvertX AI (DocuFlow AI) — Production Deployment & Operations Runbook
+# 🚀 ConvertX AI (ConvertXAI) — Production Deployment & Operations Runbook
 
 **Document Version**: `1.0.0`  
 **Classification**: Enterprise Operations & DevOps Runbook  
@@ -63,7 +63,7 @@
 | `APP_ENV` | string | `development` | Yes | Set to `production` (enforces strict security). |
 | `APP_SECRET_KEY` | string | - | Yes | High-entropy 64-char string (`openssl rand -hex 32`). |
 | `JWT_SECRET` | string | - | Yes | Unique 64-char string for HMAC token signing. |
-| `DATABASE_URL` | string | `sqlite+aiosqlite:///docuflow.db` | Yes | `postgresql+asyncpg://user:pass@host:5432/docuflow_prod` |
+| `DATABASE_URL` | string | `sqlite+aiosqlite:///convertxai.db` | Yes | `postgresql+asyncpg://user:pass@host:5432/convertxai_prod` |
 | `DB_POOL_SIZE` | int | `10` | No | `20` to `50` depending on CPU cores and concurrent users. |
 | `DB_MAX_OVERFLOW` | int | `20` | No | `20` to `30` for handling sudden request spikes. |
 | `REDIS_URL` | string | `redis://localhost:6379/0` | Yes | Production Redis with password auth. |
@@ -97,9 +97,9 @@ $$\text{Max DB Connections} = (\text{Uvicorn Workers} \times (\text{DB\_POOL\_SI
 ```bash
 #!/usr/bin/env bash
 set -euo pipefail
-BACKUP_DIR="/var/backups/docuflow"
+BACKUP_DIR="/var/backups/convertxai"
 TIMESTAMP=$(date +"%Y%m%d_%H%M%S")
-FILENAME="$BACKUP_DIR/docuflow_backup_$TIMESTAMP.sql.gz"
+FILENAME="$BACKUP_DIR/convertxai_backup_$TIMESTAMP.sql.gz"
 
 mkdir -p "$BACKUP_DIR"
 pg_dump -h "$DB_HOST" -U "$DB_USER" -d "$DB_NAME" | gzip > "$FILENAME"
@@ -108,7 +108,7 @@ pg_dump -h "$DB_HOST" -U "$DB_USER" -d "$DB_NAME" | gzip > "$FILENAME"
 find "$BACKUP_DIR" -type f -mtime +7 -name "*.sql.gz" -delete
 
 # Sync to offsite encrypted S3 cold storage
-aws s3 cp "$FILENAME" s3://docuflow-backups-cold/db/
+aws s3 cp "$FILENAME" s3://convertxai-backups-cold/db/
 echo "✅ Database backup complete: $FILENAME"
 ```
 
@@ -116,12 +116,12 @@ echo "✅ Database backup complete: $FILENAME"
 1. Stop API traffic: `systemctl stop uvicorn`
 2. Drop and recreate database:
    ```bash
-   dropdb -h localhost -U docuflow_admin docuflow_prod
-   createdb -h localhost -U docuflow_admin docuflow_prod
+   dropdb -h localhost -U convertxai_admin convertxai_prod
+   createdb -h localhost -U convertxai_admin convertxai_prod
    ```
 3. Restore from backup:
    ```bash
-   gunzip -c /var/backups/docuflow/docuflow_backup_20261011_120000.sql.gz | psql -h localhost -U docuflow_admin -d docuflow_prod
+   gunzip -c /var/backups/convertxai/convertxai_backup_20261011_120000.sql.gz | psql -h localhost -U convertxai_admin -d convertxai_prod
    ```
 4. Verify migrations:
    ```bash
@@ -137,23 +137,23 @@ echo "✅ Database backup complete: $FILENAME"
 ### Celery Systemd Unit (`/etc/systemd/system/celery-worker.service`)
 ```ini
 [Unit]
-Description=DocuFlow AI Celery Distributed Worker
+Description=ConvertXAI Celery Distributed Worker
 After=network.target redis.target
 
 [Service]
 Type=forking
-User=docuflow
-Group=docuflow
-WorkingDirectory=/opt/docuflow-ai/backend
-EnvironmentFile=/opt/docuflow-ai/backend/.env
-ExecStart=/opt/docuflow-ai/backend/venv/bin/celery multi start worker1 worker2 \
+User=convertxai
+Group=convertxai
+WorkingDirectory=/opt/convertxai/backend
+EnvironmentFile=/opt/convertxai/backend/.env
+ExecStart=/opt/convertxai/backend/venv/bin/celery multi start worker1 worker2 \
     -A app.workers.celery_app:celery_app \
     --pidfile=/var/run/celery/%n.pid \
     --logfile=/var/log/celery/%n%I.log \
     --loglevel=INFO \
     --concurrency=4 \
     -Q default,high_priority,media,ai
-ExecStop=/opt/docuflow-ai/backend/venv/bin/celery multi stopwait worker1 worker2 \
+ExecStop=/opt/convertxai/backend/venv/bin/celery multi stopwait worker1 worker2 \
     --pidfile=/var/run/celery/%n.pid
 Restart=always
 RestartSec=5
@@ -165,16 +165,16 @@ WantedBy=multi-user.target
 ### Celery Beat Cleaner Unit (`/etc/systemd/system/celery-beat.service`)
 ```ini
 [Unit]
-Description=DocuFlow AI Celery Beat Scheduled Job Scheduler
+Description=ConvertXAI Celery Beat Scheduled Job Scheduler
 After=network.target celery-worker.service
 
 [Service]
 Type=simple
-User=docuflow
-Group=docuflow
-WorkingDirectory=/opt/docuflow-ai/backend
-EnvironmentFile=/opt/docuflow-ai/backend/.env
-ExecStart=/opt/docuflow-ai/backend/venv/bin/celery -A app.workers.celery_app:celery_app beat \
+User=convertxai
+Group=convertxai
+WorkingDirectory=/opt/convertxai/backend
+EnvironmentFile=/opt/convertxai/backend/.env
+ExecStart=/opt/convertxai/backend/venv/bin/celery -A app.workers.celery_app:celery_app beat \
     --loglevel=INFO \
     --schedule=/var/run/celery/celerybeat-schedule
 Restart=always

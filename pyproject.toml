@@ -1,5 +1,5 @@
 [project]
-name = "docuflow-ai"
+name = "convertxai"
 version = "1.0.0"
 description = "ConvertX AI — Production-grade file conversion, document editing, compression, OCR, and AI-powered document understanding platform."
 readme = "README.md"
@@ -7,12 +7,94 @@ license = { text = "MIT" }
 authors = [
     { name = "Guguloth Bharath", email = "bharathguguloth735@gmail.com" },
 ]
-requires-python = ">=3.11"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.30.0",
+    "python-multipart>=0.0.12",
+    "sqlalchemy>=2.0.30",
+    "alembic>=1.13.0",
+    "asyncpg>=0.29.0",
+    "psycopg2-binary>=2.9.9",
+    "pgvector>=0.3.0",
+    "aiosqlite>=0.20.0",
+    "motor>=3.6.0",
+    "redis>=5.0.0",
+    "celery>=5.4.0",
+    "kombu>=5.4.0",
+    "python-jose[cryptography]>=3.3.0",
+    "passlib[bcrypt]>=1.7.4",
+    "bcrypt>=4.2.0",
+    "authlib>=1.3.0",
+    "cryptography>=43.0.0",
+    "pydantic>=2.8.0",
+    "pydantic-settings>=2.4.0",
+    "email-validator>=2.2.0",
+    "httpx>=0.27.0",
+    "PyMuPDF>=1.24.0",
+    "pypdf>=5.0.0",
+    "pdfplumber>=0.11.0",
+    "reportlab>=4.2.0",
+    "python-docx>=1.1.0",
+    "openpyxl>=3.1.5",
+    "pandas>=2.2.0",
+    "python-pptx>=1.0.0",
+    "xlsxwriter>=3.2.0",
+    "Pillow>=10.4.0",
+    "opencv-python-headless>=4.10.0",
+    "pydub>=0.25.1",
+    "audioop-lts>=0.2.1",
+    "pytesseract>=0.3.10",
+    "openai>=1.30.0",
+    "anthropic>=0.30.0",
+    "numpy>=1.26.0",
+    "scikit-learn>=1.5.0",
+    "structlog>=24.4.0",
+    "sentry-sdk[fastapi]>=2.10.0",
+    "opentelemetry-api>=1.26.0",
+    "opentelemetry-sdk>=1.26.0",
+    "opentelemetry-instrumentation-fastapi>=0.47b0",
+    "opentelemetry-exporter-otlp-proto-http>=1.26.0",
+    "python-magic>=0.4.27",
+    "aiofiles>=24.1.0",
+    "python-dateutil>=2.9.0",
+    "shortuuid>=1.0.11",
+    "boto3>=1.34.0",
+    "pytz>=2024.1",
+    "chardet>=5.2.0",
+    "Markdown>=3.6",
+    "Jinja2>=3.1.4",
+    "yt-dlp>=2024.7.0",
+    "imageio-ffmpeg>=0.5.0",
+    "razorpay>=1.4.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pip-tools>=7.4.0",
+    "pytest>=8.0.0",
+    "pytest-asyncio>=0.23.0",
+    "pytest-cov>=5.0.0",
+    "factory-boy>=3.3.0",
+    "ruff>=0.5.0",
+    "black>=24.4.0",
+    "mypy>=1.10.0",
+]
+test = [
+    "pytest>=8.0.0",
+    "pytest-asyncio>=0.23.0",
+    "pytest-cov>=5.0.0",
+    "factory-boy>=3.3.0",
+]
+
+[tool.pip-tools]
+generate-hashes = false
+strip-extras = false
 
 [tool.ruff]
-target-version = "py311"
+target-version = "py312"
 line-length = 120
-src = ["backend"]
+src = ["backend/app", "backend/tests"]
 
 [tool.ruff.lint]
 select = [
@@ -26,16 +108,42 @@ select = [
     "T20",  # flake8-print
 ]
 ignore = [
+    "E402",   # module level import not at top of file (runtime env setup / sys.path)
     "E501",   # line length (handled by formatter)
+    "E712",   # explicit True/False comparisons used in SQLAlchemy filters
+    "E741",   # short comprehension variable names
+    "B008",   # function call in default arg (FastAPI Depends)
+    "B017",   # pytest.raises(Exception) in legacy negative tests
+    "B904",   # raise without from inside except
+    "B905",   # zip without explicit strict
     "S101",   # assert usage (allowed in tests)
     "S104",   # hardcoded bind all interfaces
+    "S105",   # false positives on token_type="access"/"bearer"
+    "S106",   # false positives on token_type="bearer"
+    "S107",   # false positives on token default literals
+    "S110",   # try-except-pass in best-effort cleanup/telemetry
+    "S112",   # try-except-continue in best-effort loops
+    "S311",   # non-cryptographic jitter/backoff
     "S603",   # subprocess call (trusted inputs)
-    "B008",   # function call in default arg (FastAPI Depends)
+    "S607",   # partial executable path (ffmpeg/tesseract/ffprobe)
+    "UP006",  # keep typing.List/Dict compatibility across codebase
+    "UP007",  # keep typing.Union compatibility
+    "UP017",  # keep datetime.timezone.utc compatibility
+    "UP035",  # keep typing imports across codebase
+    "UP037",  # keep quoted forward-ref annotations
+    "UP042",  # keep (str, Enum) SQLAlchemy compatibility
+    "UP045",  # keep typing.Optional compatibility
+    "UP046",  # keep Generic[T] compatibility
+    "UP047",  # keep TypeVar generic function syntax
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"backend/tests/**" = ["S101", "S106", "T20"]
+"backend/tests/**" = ["S", "T20"]
 "backend/app/api/**" = ["B008"]
+"backend/app/workers/**" = ["T20"]
+"backend/scripts/**" = ["T20"]
+"backend/inspect_doc.py" = ["T20"]
+"backend/verify_*.py" = ["T20"]
 
 [tool.ruff.format]
 quote-style = "double"
@@ -67,3 +175,16 @@ exclude_lines = [
     "pass",
     "raise NotImplementedError",
 ]
+
+[tool.pyright]
+include = ["backend"]
+exclude = [
+    "**/node_modules",
+    "**/__pycache__",
+    "backend/venv",
+    "backend/.venv",
+]
+extraPaths = ["backend"]
+venvPath = "backend"
+venv = ".venv"
+

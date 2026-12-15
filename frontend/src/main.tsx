@@ -1,26 +1,29 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
-import * as Sentry from "@sentry/react";
 import App from './App.tsx'
+import './preloader.css'
 import './index.css'
 import './mobile/mobile.css'
+import { I18nextProvider } from 'react-i18next'
+import i18n from './i18n/config'
+import { initWebVitals } from './utils/webVitals'
+import { initErrorReporter } from './utils/errorReporter'
+import { initDevAccessibility } from './utils/devAccessibility'
 
-if (import.meta.env.VITE_SENTRY_DSN) {
-  Sentry.init({
-    dsn: import.meta.env.VITE_SENTRY_DSN,
-    integrations: [
-      Sentry.browserTracingIntegration(),
-      Sentry.replayIntegration(),
-    ],
-    tracesSampleRate: 1.0, 
-    replaysSessionSampleRate: 0.1, 
-    replaysOnErrorSampleRate: 1.0, 
-  });
+// Initialize real-user Web Vitals monitoring (CLS, LCP, INP, FCP, TTFB)
+if (typeof window !== 'undefined') {
+  initWebVitals();
+  initErrorReporter();
+  if (import.meta.env.DEV) {
+    initDevAccessibility();
+  }
 }
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <App />
+    <I18nextProvider i18n={i18n}>
+      <App />
+    </I18nextProvider>
   </React.StrictMode>,
 )
 

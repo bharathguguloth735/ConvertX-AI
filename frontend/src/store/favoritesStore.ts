@@ -1,4 +1,4 @@
-// DocuFlow AI — Favorites Zustand Store with LocalStorage Persistence
+// ConvertXAI — Favorites Zustand Store with LocalStorage Persistence
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 
@@ -51,7 +51,7 @@ export const useFavoritesStore = create<FavoritesState>()(
       clearFavorites: () => set({ favoriteIds: [] }),
     }),
     {
-      name: 'docuflow-favorites',
+      name: 'convertxai-favorites',
       storage: createJSONStorage(() => localStorage),
     }
   )

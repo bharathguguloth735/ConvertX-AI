@@ -1,12 +1,26 @@
-"""DocuFlow AI — Video Celery Tasks"""
+"""ConvertXAI — Video Celery Tasks"""
+
 from app.workers.celery_app import celery_app
 
-@celery_app.task(bind=True, name="video.process")
+
+@celery_app.task(
+    bind=True,
+    name="video.process",
+    max_retries=3,
+    default_retry_delay=10,
+    retry_backoff=True,
+    retry_backoff_max=120,
+    retry_jitter=True,
+    time_limit=1800,
+    soft_time_limit=1740,
+)
 def video_process_task(self, job_id: str, input_path: str, user_id: str, options: dict):
-    from app.workers.pdf_tasks import _get_sync_db, _update_job, _create_output_file
+
+    from celery.exceptions import SoftTimeLimitExceeded
+
+    from app.services.storage.storage_service import generate_storage_path, storage
     from app.services.video.video_service import VideoService
-    from app.services.storage.storage_service import storage, generate_storage_path
-    import uuid
+    from app.workers.pdf_tasks import _create_output_file, _get_sync_db, _update_job
 
     db = _get_sync_db()
     try:
@@ -55,8 +69,12 @@ def video_process_task(self, job_id: str, input_path: str, user_id: str, options
             output_file_id = _create_output_file(
                 db, user_id, out_filename, out_path, output_mime, len(output_bytes), operation, "video"
             )
-            _update_job(db, job_id, "completed", 100, output_file_id=output_file_id,
-                        result={"output_file_id": output_file_id})
+            _update_job(
+                db, job_id, "completed", 100, output_file_id=output_file_id, result={"output_file_id": output_file_id}
+            )
+    except SoftTimeLimitExceeded:
+        _update_job(db, job_id, "failed", 0, error_message="Task exceeded time limit and was cancelled.")
+        raise
     except Exception as e:
         _update_job(db, job_id, "failed", error_message=str(e)[:500])
         raise

@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback } from 'react';
 import { useDropzone } from 'react-dropzone';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -10,6 +10,11 @@ import toast from 'react-hot-toast';
 import { getDownloadUrlWithToken } from '@/utils/downloadHelper';
 import { BackToToolsButton } from '@/components/BackToToolsButton';
 import { ToolDropZone } from '../common/ToolDropZone';
+import { GuestModeBanner } from '../common/GuestModeBanner';
+import { CustomOutputNameField, buildFinalFilename } from '../common/CustomOutputNameField';
+import { SubscriptionDownloadGate } from '@/components/SubscriptionDownloadGate';
+import { useToolSubscriptionGate } from '@/hooks/useToolSubscriptionGate';
+import { useToolKeyboardAndPaste } from '@/hooks/useToolKeyboardAndPaste';
 
 interface MergeResult {
   output_file_id: string;
@@ -18,8 +23,10 @@ interface MergeResult {
 }
 
 export const VideoMergerTool: React.FC = () => {
+  const gate = useToolSubscriptionGate('video-merge', 'Video Merger');
   const [files, setFiles] = useState<File[]>([]);
   const [outputFormat, setOutputFormat] = useState('mp4');
+  const [customFilename, setCustomFilename] = useState('merged_video.mp4');
   const [uploading, setUploading] = useState(false);
   const [uploadPercent, setUploadPercent] = useState(0);
   const [result, setResult] = useState<MergeResult | null>(null);
@@ -47,29 +54,7 @@ export const VideoMergerTool: React.FC = () => {
     multiple: true,
   });
 
-  // Fast access: Global paste handler (Ctrl+V)
-  useEffect(() => {
-    const handlePaste = (e: ClipboardEvent) => {
-      const items = e.clipboardData?.items;
-      if (!items) return;
-      const pastedFiles: File[] = [];
-      for (let i = 0; i < items.length; i++) {
-        const item = items[i];
-        if (item.kind === 'file') {
-          const f = item.getAsFile();
-          if (f && (f.type.startsWith('video/') || /\.(mp4|mov|avi|mkv|webm)$/i.test(f.name))) {
-            pastedFiles.push(f);
-          }
-        }
-      }
-      if (pastedFiles.length > 0) {
-        onDrop(pastedFiles);
-        toast.success(`Pasted ${pastedFiles.length} video clip(s)`);
-      }
-    };
-    window.addEventListener('paste', handlePaste);
-    return () => window.removeEventListener('paste', handlePaste);
-  }, [onDrop]);
+  // Global Ctrl+V paste and keyboard shortcuts handled via shared useToolKeyboardAndPaste hook below
 
   const removeFile = (index: number) => {
     setFiles(prev => prev.filter((_, i) => i !== index));
@@ -101,6 +86,8 @@ export const VideoMergerTool: React.FC = () => {
         formData.append('files', file);
       });
       formData.append('output_format', outputFormat);
+      const finalVideoName = buildFinalFilename(customFilename, `merged_video.${outputFormat}`, outputFormat);
+      formData.append('custom_filename', finalVideoName);
 
       const { data } = await uploadWithProgress('/video/merge', formData, setUploadPercent);
       setResult(data);
@@ -122,22 +109,18 @@ export const VideoMergerTool: React.FC = () => {
     }
   };
 
-  // Fast access: Keyboard shortcut (Enter to process, Esc to reset)
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
-        return;
-      }
-      if (e.key === 'Enter' && files.length >= 2 && !uploading && !result) {
-        e.preventDefault();
-        handleProcess();
-      } else if (e.key === 'Escape' && files.length > 0 && !uploading) {
-        reset();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [files.length, uploading, result]);
+  // Fast access: Global Ctrl+V paste, Enter to merge & Esc to reset
+  useToolKeyboardAndPaste({
+    acceptExtensions: ['video/*'],
+    multiple: true,
+    onPasteFiles: onDrop,
+    pasteToastLabel: 'Video Merger',
+    unsupportedPasteMessage: 'Please paste video files (MP4, MOV, AVI, MKV, WebM).',
+    onSubmit: () => handleProcess(),
+    canSubmit: files.length >= 2 && !uploading && !result,
+    onEscape: () => reset(),
+    canEscape: files.length > 0 && !uploading,
+  });
 
   const reset = () => {
     setFiles([]);
@@ -149,24 +132,27 @@ export const VideoMergerTool: React.FC = () => {
   const totalSizeMb = files.reduce((acc, f) => acc + f.size, 0) / (1024 * 1024);
 
   return (
-    <div className="min-h-screen pt-20 pb-20 px-4 sm:px-6 relative z-10 text-slate-900 bg-slate-50/50">
-      <div className="max-w-7xl mx-auto space-y-6">
+    <div className="pt-[66px] sm:pt-[72px] pb-4 sm:pb-6 px-3 sm:px-6 relative z-10 text-slate-900 dark:text-slate-100">
+      <div className="max-w-7xl mx-auto space-y-2.5 sm:space-y-3">
         {/* Navigation & Header Status Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center justify-between gap-2.5 sm:gap-3">
           <BackToToolsButton
             defaultCategory="video"
-            className="text-slate-600 hover:text-slate-900 font-semibold"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white text-xs sm:text-sm font-semibold transition-all shadow-2xs border border-slate-200/80 dark:border-slate-700/80 whitespace-nowrap shrink-0"
           />
           <div className="flex items-center gap-2">
-            <span className="hidden sm:inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
-              ⚡ Fast Access: <kbd className="px-1.5 py-0.5 rounded bg-white font-mono text-[10px] border shadow-2xs">Enter ↵</kbd> to merge
+            <span className="hidden sm:inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+              ⚡ Fast Access: <kbd className="px-1.5 py-0.5 rounded bg-white dark:bg-slate-900 font-mono text-[10px] border dark:border-slate-700 shadow-2xs">Enter ↵</kbd> to merge
             </span>
-            <div className="flex items-center gap-2 text-xs font-bold px-3.5 py-1.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 shadow-2xs">
-              <Video className="w-3.5 h-3.5 text-rose-600" />
-              <span>ConvertX Video Studio</span>
+            <div className="flex items-center gap-1.5 text-xs font-semibold px-2.5 sm:px-3 py-1.5 rounded-full bg-brand-50 dark:bg-brand-950/60 text-brand-700 dark:text-brand-300 border border-brand-200 dark:border-brand-800 shadow-2xs whitespace-nowrap shrink-0">
+              <Video className="w-3.5 h-3.5 text-brand-600 dark:text-brand-400 shrink-0" />
+              <span className="hidden sm:inline">ConvertX Video Studio</span>
+              <span className="sm:hidden">Video Studio</span>
             </div>
           </div>
         </div>
+
+        <GuestModeBanner className="mb-3.5 sm:mb-4" />
 
         {/* Dynamic Studio Workbench: Centered Hero Dropzone when empty, or 2-Column Responsive Studio Workbench */}
         {files.length === 0 && !result ? (
@@ -186,16 +172,16 @@ export const VideoMergerTool: React.FC = () => {
           />
         ) : (
           /* 2-Column Horizontal Split Studio Workbench (Clips Queued or Result Ready) */
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 lg:gap-5 items-start">
             {/* Left Canvas: Video Timeline Sequence Stage (6 cols) */}
-            <div className="lg:col-span-6 space-y-4">
-              <div className="bg-white border border-slate-200/90 rounded-3xl p-6 shadow-sm">
-                <div className="flex items-center justify-between pb-4 border-b border-slate-100">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-9 h-9 rounded-xl bg-rose-50 border border-rose-100 flex items-center justify-center text-rose-600 font-bold">
+            <div className="min-w-0 lg:col-span-6 space-y-3">
+              <div className="bg-white border border-slate-200/90 rounded-2xl sm:rounded-3xl p-3.5 sm:p-4 shadow-sm">
+                <div className="flex items-center justify-between gap-2 mb-2.5">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-9 h-9 rounded-xl bg-rose-50 border border-rose-100 flex items-center justify-center text-rose-600 font-bold shrink-0">
                       <Video className="w-4 h-4" />
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <h2 className="text-base font-bold text-slate-900">Video Clip Sequence</h2>
                       <p className="text-xs text-slate-500 font-medium">
                         {files.length} clips queued • Arrange order for final export
@@ -207,7 +193,7 @@ export const VideoMergerTool: React.FC = () => {
                       type="button"
                       onClick={reset}
                       disabled={uploading}
-                      className="text-xs font-semibold text-slate-500 hover:text-rose-600 px-2.5 py-1 rounded-lg hover:bg-rose-50 transition cursor-pointer"
+                      className="text-xs font-semibold text-slate-500 hover:text-rose-600 px-2.5 py-1 rounded-lg hover:bg-rose-50 transition cursor-pointer whitespace-nowrap shrink-0"
                     >
                       Clear All
                     </button>
@@ -215,8 +201,8 @@ export const VideoMergerTool: React.FC = () => {
                 </div>
 
                 {/* Video List Stage */}
-                <div className="mt-5 space-y-4">
-                  <div className="space-y-2.5 max-h-[460px] overflow-y-auto pr-1">
+                <div className="mt-2.5 sm:mt-3 space-y-2.5">
+                  <div className="space-y-2 max-h-[460px] overflow-y-auto pr-1">
                     <AnimatePresence>
                       {files.map((file, idx) => (
                         <motion.div
@@ -224,18 +210,18 @@ export const VideoMergerTool: React.FC = () => {
                           initial={{ opacity: 0, y: 5 }}
                           animate={{ opacity: 1, y: 0 }}
                           exit={{ opacity: 0, x: -10 }}
-                          className="flex items-center justify-between p-3.5 rounded-2xl bg-slate-50 hover:bg-slate-100/80 border border-slate-200/80 transition-all text-xs group"
+                          className="flex items-center justify-between gap-2 p-2.5 sm:p-3 rounded-xl sm:rounded-2xl bg-slate-50 hover:bg-slate-100/80 border border-slate-200/80 transition-all text-xs group"
                         >
-                          <div className="flex items-center gap-3 min-w-0">
+                          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
                             <span className="w-6 h-6 rounded-lg bg-white border border-slate-200 text-slate-600 font-mono text-[11px] font-bold flex items-center justify-center shrink-0">
                               {idx + 1}
                             </span>
                             <div className="w-8 h-8 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
                               <Video className="w-4 h-4" />
                             </div>
-                            <div className="min-w-0">
-                              <p className="font-bold text-slate-900 truncate max-w-xs sm:max-w-md">{file.name}</p>
-                              <p className="text-[11px] text-slate-500 font-medium">
+                            <div className="min-w-0 flex-1">
+                              <p className="font-bold text-slate-900 truncate">{file.name}</p>
+                              <p className="text-[11px] text-slate-500 font-medium whitespace-nowrap">
                                 {(file.size / (1024 * 1024)).toFixed(2)} MB • Video Clip
                               </p>
                             </div>
@@ -279,10 +265,10 @@ export const VideoMergerTool: React.FC = () => {
                   {!result && (
                     <div
                       {...getRootProps()}
-                      className="border-2 border-dashed border-slate-200 hover:border-rose-400 rounded-2xl p-4 text-center cursor-pointer bg-slate-50/50 hover:bg-rose-50/20 transition-all flex items-center justify-center gap-2 text-xs font-semibold text-slate-600 hover:text-rose-700"
+                      className="border-2 border-dashed border-slate-200 hover:border-rose-400 rounded-xl sm:rounded-2xl p-3 sm:p-3.5 text-center cursor-pointer bg-slate-50/50 hover:bg-rose-50/20 transition-all flex items-center justify-center gap-2 text-xs font-semibold text-slate-600 hover:text-rose-700"
                     >
                       <input {...getInputProps()} />
-                      <Plus className="w-4 h-4" />
+                      <Plus className="w-4 h-4 shrink-0" />
                       <span>Add More Video Clips</span>
                     </div>
                   )}
@@ -291,10 +277,10 @@ export const VideoMergerTool: React.FC = () => {
             </div>
 
             {/* Right Column: Docked Control Deck (6 cols) */}
-            <div className="lg:col-span-6 space-y-5 lg:sticky lg:top-24">
-              <div className="bg-white border border-slate-200/90 rounded-3xl p-6 shadow-sm space-y-6">
+            <div className="min-w-0 lg:col-span-6 space-y-3 sm:space-y-4 lg:sticky lg:top-24">
+              <div className="bg-white border border-slate-200/90 rounded-2xl sm:rounded-3xl p-4 sm:p-5 shadow-sm space-y-4">
                 <div>
-                  <div className="flex items-center gap-2 mb-2">
+                  <div className="flex items-center gap-2 mb-1.5">
                     <div className="w-8 h-8 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center">
                       <Sliders className="w-4 h-4" />
                     </div>
@@ -363,6 +349,18 @@ export const VideoMergerTool: React.FC = () => {
                   </div>
                 )}
 
+                {/* Custom Output Name */}
+                {!result && (
+                  <CustomOutputNameField
+                    value={customFilename}
+                    onChange={setCustomFilename}
+                    extension={outputFormat}
+                    defaultName={`merged_video.${outputFormat}`}
+                    placeholder={`merged_video.${outputFormat}`}
+                    onResetDefault={() => setCustomFilename(`merged_video.${outputFormat}`)}
+                  />
+                )}
+
                 {/* Process Button */}
                 {!result && (
                   <button
@@ -372,7 +370,7 @@ export const VideoMergerTool: React.FC = () => {
                     className={`w-full py-3.5 px-6 rounded-2xl text-sm font-bold flex items-center justify-center gap-2.5 transition active:scale-[0.99] ${
                       files.length < 2 || uploading
                         ? 'bg-slate-100 border border-slate-200/90 text-slate-500 font-bold cursor-not-allowed shadow-2xs'
-                        : 'bg-gradient-to-r from-rose-600 via-pink-600 to-purple-600 hover:from-rose-700 hover:via-pink-700 hover:to-purple-700 text-white shadow-md shadow-rose-500/20 cursor-pointer'
+                        : 'bg-brand-600 hover:bg-brand-700 active:bg-brand-800 text-white shadow-md shadow-brand-500/20 cursor-pointer'
                     }`}
                     id="video-merge-submit-btn"
                   >
@@ -393,42 +391,46 @@ export const VideoMergerTool: React.FC = () => {
                 )}
 
                 {/* Success Result Deck */}
-                {result && (
-                  <motion.div
-                    initial={{ opacity: 0, scale: 0.98 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    className="p-5 rounded-2xl bg-emerald-50/70 border border-emerald-200/80 space-y-4 text-center"
-                  >
-                    <div className="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto shadow-xs">
-                      <CheckCircle className="w-6 h-6" />
-                    </div>
-                    <div>
-                      <h3 className="text-base font-bold text-slate-900">Video Merged Successfully!</h3>
-                      <p className="text-xs text-slate-600 font-mono truncate max-w-xs mx-auto mt-0.5">
-                        {result.filename}
-                      </p>
-                    </div>
-
-                    {/* Video Player */}
-                    {result.download_url && (
-                      <div className="bg-slate-900 p-2 rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
-                        <video
-                          controls
-                          className="w-full max-h-48 rounded-lg"
-                          src={getDownloadUrlWithToken(result.download_url)}
-                        />
+                {result && (() => {
+                  const dlName = buildFinalFilename(customFilename, result.filename || `merged_video.${outputFormat}`, outputFormat);
+                  return (
+                    <motion.div
+                      initial={{ opacity: 0, scale: 0.98 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      className="p-5 rounded-2xl bg-white border border-slate-200/90 space-y-4 text-center shadow-xs"
+                    >
+                      <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-700 border border-emerald-200/90 flex items-center justify-center mx-auto shadow-2xs">
+                        <CheckCircle className="w-6 h-6 text-emerald-600" />
                       </div>
-                    )}
+                      <div>
+                        <h3 className="text-base font-bold text-slate-900">Video Merged Successfully!</h3>
+                        <p className="text-xs text-slate-600 font-mono truncate max-w-xs mx-auto mt-0.5" title={dlName}>
+                          {dlName}
+                        </p>
+                      </div>
 
-                    <div className="space-y-2 pt-1">
-                      <a
-                        href={getDownloadUrlWithToken(result.download_url)}
-                        download={result.filename}
-                        className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 px-4 rounded-xl text-xs flex items-center justify-center gap-2 shadow-xs transition cursor-pointer"
-                        id="video-merge-download-btn"
-                      >
-                        <Download className="w-4 h-4" /> Download Merged Video
-                      </a>
+                      {/* Video Player */}
+                      {result.download_url && !gate.isSubscriptionLocked && (
+                        <div className="bg-slate-900 p-2 rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
+                          <video
+                            controls
+                            className="w-full max-h-48 rounded-lg"
+                            src={getDownloadUrlWithToken(result.download_url, dlName)}
+                          />
+                        </div>
+                      )}
+
+                      <div className="space-y-2 pt-1">
+                        <SubscriptionDownloadGate gate={gate} actionLabel="downloading the merged video file">
+                          <a
+                            href={getDownloadUrlWithToken(result.download_url, dlName)}
+                            download={dlName}
+                            className="w-full bg-brand-600 hover:bg-brand-700 active:bg-brand-800 text-white font-bold py-3 px-4 rounded-xl text-xs flex items-center justify-center gap-2 shadow-md shadow-brand-500/20 transition cursor-pointer"
+                            id="video-merge-download-btn"
+                          >
+                            <Download className="w-4 h-4" /> Download Merged Video
+                          </a>
+                        </SubscriptionDownloadGate>
                       <button
                         type="button"
                         onClick={reset}
@@ -438,7 +440,8 @@ export const VideoMergerTool: React.FC = () => {
                       </button>
                     </div>
                   </motion.div>
-                )}
+                );
+              })()}
               </div>
             </div>
           </div>

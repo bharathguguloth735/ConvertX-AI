@@ -1,15 +1,16 @@
 """
-DocuFlow AI — Unit Tests for Security & Core Utilities
+ConvertXAI — Unit Tests for Security & Core Utilities
 Tests: payment HMAC, session expiry, file validation, rate limiter logic.
 """
-import hmac
+
 import hashlib
-import time
-import sys
+import hmac
 import os
+import sys
+import time
+from datetime import datetime, timedelta, timezone
+
 import pytest
-from datetime import datetime, timezone, timedelta
-from unittest.mock import AsyncMock, MagicMock, patch
 
 # ---------------------------------------------------------------------------
 # Ensure backend is importable
@@ -24,7 +25,7 @@ class TestPaymentHMAC:
     """Validate tamper-proof order token logic in payments.py."""
 
     def _generate(self, order_id: str, plan_id: str, amount: float, secret: str = "test-secret") -> str:
-        message = f"{order_id}:{plan_id}:{amount:.2f}".encode("utf-8")
+        message = f"{order_id}:{plan_id}:{amount:.2f}".encode()
         return hmac.new(secret.encode("utf-8"), message, hashlib.sha256).hexdigest()
 
     def _verify(self, order_id, plan_id, amount, token, secret="test-secret") -> bool:
@@ -113,10 +114,11 @@ class TestFileValidation:
     def _sanitize(self, name: str) -> str:
         """Inline reimplementation of sanitize_filename for unit testing."""
         import re
+
         name = os.path.basename(name)
-        name = re.sub(r'[^\w\s\-.]', '_', name)
-        name = re.sub(r'\s+', '_', name)
-        name = name.strip('._')
+        name = re.sub(r"[^\w\s\-.]", "_", name)
+        name = re.sub(r"\s+", "_", name)
+        name = name.strip("._")
         return name[:200] or "upload"
 
     def test_normal_filename_unchanged(self):
@@ -194,6 +196,7 @@ class TestRateLimiterSlidingWindow:
 
     def test_window_slides(self):
         import time as _time
+
         check = self._make_window(limit=2, window_secs=1)
         check("1.2.3.4")
         check("1.2.3.4")
@@ -211,6 +214,7 @@ class TestConfigProductionSecretValidation:
     def test_dev_mode_insecure_secrets_allowed(self):
         """In development mode insecure secrets must NOT raise."""
         from app.config import Settings
+
         s = Settings(
             app_env="development",
             app_secret_key="dev-secret-key-change-in-prod",
@@ -222,8 +226,9 @@ class TestConfigProductionSecretValidation:
 
     def test_prod_mode_insecure_app_secret_raises(self):
         """In production mode insecure app_secret_key MUST raise ValueError."""
-        from app.config import Settings
         import pydantic
+        from app.config import Settings
+
         with pytest.raises((ValueError, pydantic.ValidationError)):
             Settings(
                 app_env="production",
@@ -235,8 +240,9 @@ class TestConfigProductionSecretValidation:
 
     def test_prod_mode_insecure_jwt_secret_raises(self):
         """In production mode insecure jwt_secret MUST raise ValueError."""
-        from app.config import Settings
         import pydantic
+        from app.config import Settings
+
         with pytest.raises((ValueError, pydantic.ValidationError)):
             Settings(
                 app_env="production",
@@ -248,8 +254,9 @@ class TestConfigProductionSecretValidation:
 
     def test_prod_mode_common_admin_password_raises(self):
         """A commonly guessable first-admin password must be rejected in production."""
-        from app.config import Settings
         import pydantic
+        from app.config import Settings
+
         with pytest.raises((ValueError, pydantic.ValidationError)):
             Settings(
                 app_env="production",
@@ -265,6 +272,7 @@ class TestConfigProductionSecretValidation:
     def test_prod_mode_strong_secrets_ok(self):
         """In production mode strong secrets MUST pass validation."""
         from app.config import Settings
+
         s = Settings(
             app_env="production",
             app_secret_key="a" * 32,

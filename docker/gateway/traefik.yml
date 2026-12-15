@@ -1,0 +1,53 @@
+# =============================================================================
+# ConvertXAI — Traefik v3 API Gateway Static Configuration
+# Centralizes ingress routing, TLS entrypoints, ForwardAuth, rate limiting,
+# circuit-breaking retries, access logging, and Prometheus gateway telemetry.
+# =============================================================================
+
+global:
+  checkNewVersion: false
+  sendAnonymousUsage: false
+
+api:
+  dashboard: true
+  insecure: false
+
+ping:
+  entryPoint: web
+
+entryPoints:
+  web:
+    address: ":80"
+  websecure:
+    address: ":443"
+  traefik:
+    address: ":8080"
+  metrics:
+    address: ":8082"
+
+providers:
+  file:
+    filename: /etc/traefik/dynamic.yml
+    watch: true
+
+metrics:
+  prometheus:
+    entryPoint: metrics
+    addEntryPointsLabels: true
+    addRoutersLabels: true
+    addServicesLabels: true
+
+accessLog:
+  format: json
+  fields:
+    defaultMode: keep
+    headers:
+      defaultMode: drop
+      names:
+        User-Agent: keep
+        X-Request-ID: keep
+        X-Gateway-User-Id: keep
+
+log:
+  level: INFO
+  format: json

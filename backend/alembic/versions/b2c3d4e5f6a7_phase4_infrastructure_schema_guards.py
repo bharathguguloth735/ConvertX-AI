@@ -20,12 +20,12 @@ handles the idempotency via the try/except guard below.
 
 Also stamps the alembic_version so `alembic check` recognises the head.
 """
+
 from typing import Sequence, Union
 
 import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.exc import OperationalError
-
 
 # revision identifiers, used by Alembic.
 revision: str = "b2c3d4e5f6a7"

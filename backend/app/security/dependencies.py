@@ -1,21 +1,23 @@
 """
-DocuFlow AI — FastAPI Dependencies for Authentication
+ConvertXAI — FastAPI Dependencies for Authentication
 """
-import uuid
+
 import logging
+import uuid
 from typing import Optional
-from fastapi import Depends, HTTPException, status, Query, Request
+
+from fastapi import Depends, Form, HTTPException, Query, Request, status
 from fastapi.security import OAuth2PasswordBearer
 from jose import JWTError
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
-from app.models import User, UserRole, SubscriptionPlan
+from app.models import SubscriptionPlan, User, UserRole
 from app.security.auth import decode_token, hash_password, is_token_blacklisted
 from app.security.rate_limiter import extract_client_ip
 
-logger = logging.getLogger("docuflow.security")
+logger = logging.getLogger("convertxai.security")
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
 optional_oauth2 = OAuth2PasswordBearer(tokenUrl="/api/auth/login", auto_error=False)
@@ -109,7 +111,7 @@ async def get_current_user_or_guest(
     guest_id = f"guest_{uuid.uuid4().hex[:16]}"
     guest = User(
         id=guest_id,
-        email=f"{guest_id}@guest.docuflow.ai",
+        email=f"{guest_id}@guest.convertxai.ai",
         username=guest_id,
         hashed_password=hash_password(uuid.uuid4().hex),  # random, unusable password
         full_name="Guest User",
@@ -137,6 +139,7 @@ def require_admin(request: Request, current_user: User = Depends(get_current_use
         )
 
     import os
+
     admin_ips = os.environ.get("ADMIN_IP_ALLOWLIST", "*")
     if admin_ips != "*":
         allowed_ips = {ip.strip() for ip in admin_ips.split(",") if ip.strip()}
@@ -146,8 +149,7 @@ def require_admin(request: Request, current_user: User = Depends(get_current_use
 
         if client_ip not in allowed_ips:
             logger.warning(
-                f"[SECURITY] Blocked admin access from unauthorized IP: {client_ip} "
-                f"for user {current_user.id}"
+                f"[SECURITY] Blocked admin access from unauthorized IP: {client_ip} for user {current_user.id}"
             )
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
@@ -174,3 +176,43 @@ def require_verified_email(current_user: User = Depends(get_current_user)) -> Us
             ),
         )
     return current_user
+
+
+async def enforce_student_dpdp_consent(
+    dpdp_consent: Optional[bool] = Form(None),
+    is_under_18: Optional[bool] = Form(False),
+    guardian_name: Optional[str] = Form(None),
+    guardian_email: Optional[str] = Form(None),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    """
+    DPDP Act Sec. 6 & Sec. 9 validation for student verification uploads:
+    - Rejects explicit non-consent (`dpdp_consent=False`).
+    - Requires verifiable parent/guardian details if applicant declares < 18
+      and updates minor tracking safeguards when first declared.
+    """
+    if dpdp_consent is False:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Explicit affirmative consent under the DPDP Act is required to process your Student ID.",
+        )
+
+    is_minor = bool(is_under_18) or bool(getattr(current_user, "is_minor_account", False))
+    if is_minor:
+        if not getattr(current_user, "guardian_consent_verified", False):
+            g_name = (guardian_name or "").strip()
+            g_email = (guardian_email or "").strip().lower()
+            if len(g_name) < 2 or "@" not in g_email or "." not in g_email.split("@")[-1]:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Under DPDP Act Section 9, students under 18 years require verifiable parent or legal guardian name and email consent.",
+                )
+            current_user.guardian_name = g_name
+            current_user.guardian_email = g_email
+            current_user.guardian_consent_verified = True
+        current_user.is_minor_account = True
+        current_user.age_confirmed_18_plus = False
+        current_user.analytics_consent = False
+        current_user.marketing_consent = False
+        await db.commit()

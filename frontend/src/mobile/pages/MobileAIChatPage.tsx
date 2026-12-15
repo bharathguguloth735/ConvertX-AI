@@ -1,9 +1,9 @@
-// DocuFlow AI — Mobile AI Chat / Ask Document Screen
+// ConvertXAI — Mobile AI Chat / Ask Document Screen
 import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Paperclip, Send, Copy, Download, RefreshCw, FileText,
-  X, Sparkles, Clock, Check
+  X, Bot, Clock, Check
 } from 'lucide-react';
 import { MobileLayout } from '../components/MobileLayout';
 import apiClient from '@/api/client';
@@ -165,7 +165,6 @@ const MobileAIChatPage: React.FC = () => {
           <div className="mobile-ai-quick-prompts">
             {quickPrompts.map(p => (
               <button key={p} className="mobile-ai-quick-btn" onClick={() => handleQuickPrompt(p)}>
-                <Sparkles className="w-3.5 h-3.5" />
                 {p}
               </button>
             ))}
@@ -185,16 +184,23 @@ const MobileAIChatPage: React.FC = () => {
               >
                 {msg.role === 'ai' && (
                   <div className="mobile-ai-msg-avatar">
-                    <Sparkles className="w-4 h-4 text-violet-600" />
+                    <Bot className="w-4 h-4 text-violet-600" />
                   </div>
                 )}
                 <div className={`mobile-ai-msg-bubble ${msg.role}`}>
-                  <div className="mobile-ai-msg-content" dangerouslySetInnerHTML={{
-                    __html: msg.content
-                      .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
-                      .replace(/\n/g, '<br />')
-                      .replace(/• /g, '&bull; ')
-                  }} />
+                  <div className="mobile-ai-msg-content">
+                    {msg.content.split('\n').map((line, lineIdx) => (
+                      <span key={lineIdx}>
+                        {lineIdx > 0 && <br />}
+                        {line
+                          .replace(/• /g, '\u2022 ')
+                          .split(/\*\*(.*?)\*\*/g)
+                          .map((segment, segIdx) =>
+                            segIdx % 2 === 1 ? <strong key={segIdx}>{segment}</strong> : segment
+                          )}
+                      </span>
+                    ))}
+                  </div>
                   {msg.role === 'ai' && msg.content && !msg.isStreaming && (
                     <div className="mobile-ai-msg-actions">
                       <button onClick={() => handleCopy(msg.id, msg.content)}>
@@ -220,7 +226,7 @@ const MobileAIChatPage: React.FC = () => {
           {isLoading && (
             <div className="mobile-ai-typing">
               <div className="mobile-ai-msg-avatar">
-                <Sparkles className="w-4 h-4 text-violet-600" />
+                <Bot className="w-4 h-4 text-violet-600" />
               </div>
               <div className="mobile-ai-typing-dots">
                 <span /><span /><span />

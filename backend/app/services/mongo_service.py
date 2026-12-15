@@ -1,18 +1,20 @@
 """
-DocuFlow AI — MongoDB Repositories (Option A: Hybrid Architecture)
+ConvertXAI — MongoDB Repositories (Option A: Hybrid Architecture)
 
 Provides repository classes for:
 - AI Chat History (Conversations, messages, and citations)
 - Document RAG Chunks (Embeddings, page references, and text segments)
 - Invoice Extractions (Flexible vendor schemas, line items, and validations)
 """
-import uuid
+
 import logging
+import uuid
 from datetime import datetime, timezone
-from typing import Optional, List, Dict, Any
+from typing import Any, Dict, List, Optional
+
 from app.database_mongo import get_mongo_db
 
-logger = logging.getLogger("docuflow.services.mongo")
+logger = logging.getLogger("convertxai.services.mongo")
 
 
 class ChatHistoryRepository:
@@ -24,10 +26,7 @@ class ChatHistoryRepository:
         if db is None:
             return None
         try:
-            doc = await db["ai_conversations"].find_one(
-                {"document_id": document_id, "user_id": user_id},
-                {"_id": 0}
-            )
+            doc = await db["ai_conversations"].find_one({"document_id": document_id, "user_id": user_id}, {"_id": 0})
             return doc
         except Exception as e:
             logger.warning(f"MongoDB error in get_conversation: {e}")
@@ -63,15 +62,13 @@ class ChatHistoryRepository:
                     "document_id": document_id,
                     "user_id": user_id,
                     "created_at": now,
-                }
+                },
             }
             if document_title:
                 update_data["$set"]["document_title"] = document_title
 
             await db["ai_conversations"].update_one(
-                {"document_id": document_id, "user_id": user_id},
-                update_data,
-                upsert=True
+                {"document_id": document_id, "user_id": user_id}, update_data, upsert=True
             )
             return message_obj
         except Exception as e:
@@ -96,10 +93,22 @@ class ChatHistoryRepository:
         if db is None:
             return []
         try:
-            cursor = db["ai_conversations"].find(
-                {"user_id": user_id},
-                {"_id": 0, "document_id": 1, "document_title": 1, "updated_at": 1, "created_at": 1, "message_count": {"$size": "$messages"}}
-            ).sort("updated_at", -1).limit(limit)
+            cursor = (
+                db["ai_conversations"]
+                .find(
+                    {"user_id": user_id},
+                    {
+                        "_id": 0,
+                        "document_id": 1,
+                        "document_title": 1,
+                        "updated_at": 1,
+                        "created_at": 1,
+                        "message_count": {"$size": "$messages"},
+                    },
+                )
+                .sort("updated_at", -1)
+                .limit(limit)
+            )
             return await cursor.to_list(length=limit)
         except Exception as e:
             logger.warning(f"MongoDB error in list_user_conversations: {e}")
@@ -121,15 +130,17 @@ class DocumentChunkRepository:
             docs = []
             now = datetime.now(timezone.utc).isoformat()
             for c in chunks:
-                docs.append({
-                    "id": c.get("id", str(uuid.uuid4())),
-                    "file_id": file_id,
-                    "chunk_index": c.get("chunk_index", 0),
-                    "content": c.get("content", ""),
-                    "page_number": c.get("page_number"),
-                    "embedding": c.get("embedding", []),
-                    "created_at": now,
-                })
+                docs.append(
+                    {
+                        "id": c.get("id", str(uuid.uuid4())),
+                        "file_id": file_id,
+                        "chunk_index": c.get("chunk_index", 0),
+                        "content": c.get("content", ""),
+                        "page_number": c.get("page_number"),
+                        "embedding": c.get("embedding", []),
+                        "created_at": now,
+                    }
+                )
 
             result = await db["document_chunks"].insert_many(docs)
             return len(result.inserted_ids)
@@ -143,10 +154,7 @@ class DocumentChunkRepository:
         if db is None:
             return []
         try:
-            cursor = db["document_chunks"].find(
-                {"file_id": file_id},
-                {"_id": 0}
-            ).sort("chunk_index", 1)
+            cursor = db["document_chunks"].find({"file_id": file_id}, {"_id": 0}).sort("chunk_index", 1)
             return await cursor.to_list(length=2000)
         except Exception as e:
             logger.warning(f"MongoDB error in get_chunks: {e}")
@@ -209,8 +217,6 @@ class InvoiceRepository:
             return None
 
 
-
-
 class StudentVerificationRepository:
     """Manages student verification records with PII protection ('Student Safe')."""
 
@@ -242,11 +248,7 @@ class StudentVerificationRepository:
                 "created_at": now,
                 "updated_at": now,
             }
-            await db["student_verifications"].update_one(
-                {"id": verification_id},
-                {"$set": doc},
-                upsert=True
-            )
+            await db["student_verifications"].update_one({"id": verification_id}, {"$set": doc}, upsert=True)
             doc.pop("_id", None)
             return doc
         except Exception as e:
@@ -270,10 +272,7 @@ class StudentVerificationRepository:
         if db is None:
             return None
         try:
-            return await db["student_verifications"].find_one(
-                {"user_id": user_id},
-                {"_id": 0}
-            )
+            return await db["student_verifications"].find_one({"user_id": user_id}, {"_id": 0})
         except Exception as e:
             logger.warning(f"MongoDB error in get_user_verification: {e}")
             return None
@@ -294,10 +293,9 @@ class StudentVerificationRepository:
                         "activated_at": now,
                         "updated_at": now,
                     }
-                }
+                },
             )
             return res.modified_count > 0 or res.matched_count > 0
         except Exception as e:
             logger.warning(f"MongoDB error in activate_verification: {e}")
             return False
-

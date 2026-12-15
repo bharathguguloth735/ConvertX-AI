@@ -1,7 +1,8 @@
-// DocuFlow AI — Reusable Tool Execution & Progress Component
+// ConvertXAI — Reusable Tool Execution & Progress Component
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { motion } from 'framer-motion';
-import { Loader2, Scissors, Zap, RefreshCw, Sparkles, AlertCircle } from 'lucide-react';
+import { Loader2, Scissors, Zap, RefreshCw, AlertCircle } from 'lucide-react';
 
 export interface ToolExecutionControlsProps {
   file: File | null;
@@ -22,6 +23,7 @@ export const ToolExecutionControls: React.FC<ToolExecutionControlsProps> = ({
   onProcess,
   error,
 }) => {
+  const { t } = useTranslation();
   return (
     <div className="space-y-4">
       {/* Primary Execution Button */}
@@ -30,31 +32,32 @@ export const ToolExecutionControls: React.FC<ToolExecutionControlsProps> = ({
           id="process-btn"
           onClick={onProcess}
           disabled={!file || uploading}
-          className={`w-full py-4 text-base font-black flex items-center justify-center gap-2 rounded-2xl shadow-lg transition-all ${
-            !file
-              ? 'bg-slate-200 text-slate-500 cursor-not-allowed border border-slate-300 shadow-none'
-              : 'btn-primary shadow-brand-500/25 hover:shadow-brand-500/40 hover:scale-[1.01] cursor-pointer'
-          }`}
+          className={`w-full px-5 py-3.5 sm:py-4 text-base font-black flex items-center justify-center gap-3 rounded-2xl shadow-lg transition-all overflow-hidden ${!file
+            ? 'bg-slate-200 text-slate-500 cursor-not-allowed border border-slate-300 shadow-none'
+            : 'btn-primary shadow-brand-500/25 hover:shadow-brand-500/40 hover:scale-[1.01] cursor-pointer'
+            }`}
         >
           {uploading ? (
             <>
-              <Loader2 className="w-5 h-5 animate-spin" />
+              <Loader2 className="w-5 h-5 animate-spin shrink-0" />
               <span>
                 {uploadPercent < 30
-                  ? 'Ingesting File...'
+                  ? t('common.ingesting', 'Ingesting File...')
                   : uploadPercent < 65
-                  ? 'Transforming...'
-                  : uploadPercent < 90
-                  ? 'Optimizing...'
-                  : 'Finalizing...'}{' '}
+                    ? t('common.transforming', 'Transforming...')
+                    : uploadPercent < 90
+                      ? t('common.optimizing', 'Optimizing...')
+                      : t('common.finalizing', 'Finalizing...')}{' '}
                 ({uploadPercent}%)
               </span>
             </>
           ) : (
             <>
-              <Scissors className="w-5 h-5" />
-              <span>{processButtonText || defaultButtonText}</span>
-              <span className="hidden sm:inline-block ml-auto text-[10px] uppercase font-mono px-2 py-0.5 rounded bg-white/20 text-white font-bold">
+              <span className="inline-flex items-center gap-2.5 min-w-0">
+                <Scissors className="w-5 h-5 shrink-0" />
+                <span className="truncate">{processButtonText || defaultButtonText}</span>
+              </span>
+              <span className="hidden sm:inline-flex items-center shrink-0 ml-auto text-[10px] uppercase font-mono px-2.5 py-1 rounded-lg bg-white/20 text-white font-bold border border-white/15">
                 Enter ↵
               </span>
             </>
@@ -77,17 +80,17 @@ export const ToolExecutionControls: React.FC<ToolExecutionControlsProps> = ({
                 {uploadPercent < 30 ? (
                   <>
                     <Zap className="w-3.5 h-3.5 text-amber-500 animate-pulse" />
-                    <span>Phase 1/3: Ingestion</span>
+                    <span>{t('common.phase1', 'Phase 1/3: Ingestion')}</span>
                   </>
                 ) : uploadPercent < 70 ? (
                   <>
                     <RefreshCw className="w-3.5 h-3.5 text-blue-500 animate-spin" />
-                    <span>Phase 2/3: Engine Processing</span>
+                    <span>{t('common.phase2', 'Phase 2/3: Engine Processing')}</span>
                   </>
                 ) : (
                   <>
-                    <Sparkles className="w-3.5 h-3.5 text-emerald-500" />
-                    <span>Phase 3/3: Finalizing</span>
+                    <Zap className="w-3.5 h-3.5 text-emerald-500" />
+                    <span>{t('common.phase3', 'Phase 3/3: Finalizing')}</span>
                   </>
                 )}
               </span>

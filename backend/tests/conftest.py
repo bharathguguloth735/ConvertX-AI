@@ -1,25 +1,25 @@
 """
-DocuFlow AI — Global Test Configuration & Advanced Test Fixtures
+ConvertXAI — Global Test Configuration & Advanced Test Fixtures
 Configures in-memory Celery, SQLite test databases, and fast mock environments.
 """
+
 import io
 import os
 import uuid
-import pytest
-import fitz
-from httpx import AsyncClient, ASGITransport
-from datetime import datetime, timezone
 
-from app.main import app
-from app.workers.celery_app import celery_app
+import fitz
+import pytest
 from app.config import settings
-from app.models.core import User, UserRole, SubscriptionPlan
+from app.main import app
+from app.models.core import SubscriptionPlan, User, UserRole
 from app.security.auth import create_access_token, hash_password
+from app.workers.celery_app import celery_app
 from app.workers.pdf_tasks import _get_sync_db
+from httpx import ASGITransport, AsyncClient
 
 # Force testing flags
 settings.testing = True
-os.environ["DOCUFLOW_TESTING"] = "true"
+os.environ["convertxai_TESTING"] = "true"
 
 # Configure Celery for in-memory synchronous execution in tests
 celery_app.conf.update(
@@ -29,6 +29,7 @@ celery_app.conf.update(
     result_backend="cache+memory://",
 )
 
+
 @pytest.fixture(autouse=True)
 def setup_test_environment():
     """Ensure every test runs with eager tasks and mock environment."""
@@ -36,14 +37,35 @@ def setup_test_environment():
     celery_app.conf.task_eager_propagates = False
     yield
 
+
+def _ensure_test_schema(db) -> None:
+    from app.database import Base, ensure_sqlite_schema_guard
+    from sqlalchemy import text
+
+    try:
+        conn = db.connection()
+        Base.metadata.create_all(bind=conn)
+        ensure_sqlite_schema_guard(conn)
+        db.execute(
+            text(
+                "CREATE UNIQUE INDEX IF NOT EXISTS ix_payment_transactions_idempotency_key ON payment_transactions (idempotency_key)"
+            )
+        )
+        db.commit()
+    except Exception:
+        pass
+
+
 @pytest.fixture
 def sync_db():
     """Provide a sync database session with auto-cleanup."""
     db = _get_sync_db()
+    _ensure_test_schema(db)
     try:
         yield db
     finally:
         db.close()
+
 
 @pytest.fixture
 def mock_user(sync_db):
@@ -65,6 +87,7 @@ def mock_user(sync_db):
     sync_db.refresh(user)
     yield user
 
+
 @pytest.fixture
 def mock_admin(sync_db):
     """Create or retrieve an admin user for tests."""
@@ -85,32 +108,43 @@ def mock_admin(sync_db):
     sync_db.refresh(admin)
     yield admin
 
+
 @pytest.fixture
 def user_token(mock_user):
     """Generate valid JWT access token for standard test user."""
     return create_access_token({"sub": mock_user.id, "email": mock_user.email, "role": mock_user.role})
+
 
 @pytest.fixture
 def admin_token(mock_admin):
     """Generate valid JWT access token for admin test user."""
     return create_access_token({"sub": mock_admin.id, "email": mock_admin.email, "role": mock_admin.role})
 
+
 @pytest.fixture
 def auth_headers(user_token):
     """Standard user Authorization header."""
     return {"Authorization": f"Bearer {user_token}"}
+
 
 @pytest.fixture
 def admin_auth_headers(admin_token):
     """Admin Authorization header."""
     return {"Authorization": f"Bearer {admin_token}"}
 
+
 @pytest.fixture
 async def async_client():
     """AsyncClient connected to the FastAPI ASGI application."""
+    db = _get_sync_db()
+    try:
+        _ensure_test_schema(db)
+    finally:
+        db.close()
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         yield client
+
 
 @pytest.fixture
 def sample_pdf_bytes():
@@ -122,6 +156,7 @@ def sample_pdf_bytes():
     doc.save(buf)
     doc.close()
     return buf.getvalue()
+
 
 @pytest.fixture
 def sample_png_bytes():

@@ -50,7 +50,7 @@ opencv-python-headless==5.0.0.93
 
 # Audio Processing
 pydub==0.25.1
-audioop-lts==0.2.2
+audioop-lts==0.2.2; python_version >= "3.13"
 librosa==1.0.0
 
 # OCR
@@ -91,3 +91,6 @@ aiosqlite==0.22.1
 
 # MongoDB (Async Motor driver for Option A: Hybrid Architecture)
 motor==3.7.1
+
+# Rate Limiting
+slowapi==0.1.10

@@ -17,7 +17,9 @@
     "noFallthroughCasesInSwitch": true,
     "baseUrl": ".",
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      "@convertxai/shared-types": ["./src/types/shared/index.ts"],
+      "@convertxai/shared-types/*": ["./src/types/shared/*"]
     }
   },
   "include": ["src"],

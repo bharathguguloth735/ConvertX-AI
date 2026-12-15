@@ -1,11 +1,12 @@
 """
-DocuFlow AI — File Validation Security
+ConvertXAI — File Validation Security
 """
+
 import hashlib
 import mimetypes
-import os
 from pathlib import Path
 from typing import Optional
+
 try:
     import magic
 except ImportError:
@@ -101,3 +102,97 @@ def validate_file_size(size: int, category: str) -> bool:
 def get_file_hash(file_bytes: bytes) -> str:
     """Compute SHA-256 hash of file content."""
     return hashlib.sha256(file_bytes).hexdigest()
+
+
+async def check_file_duplicate(file_hash: str, user_id: str, db) -> Optional[str]:
+    """
+    Check if a file with the same SHA-256 hash already exists for this user.
+    Returns the existing file ID if found, None otherwise.
+    Enables storage deduplication by reusing existing uploads.
+    """
+    if not file_hash:
+        return None
+    from sqlalchemy import select
+
+    try:
+        from app.models.core import File, FileStatus
+
+        result = await db.execute(
+            select(File.id)
+            .where(
+                File.user_id == user_id,
+                File.file_hash == file_hash,
+                File.status != FileStatus.DELETED.value,
+            )
+            .limit(1)
+        )
+        return result.scalar_one_or_none()
+    except Exception:
+        return None
+
+
+_SAFE_INLINE_DOCUMENT_MIMES = frozenset(
+    {
+        "application/pdf",
+        "image/jpeg",
+        "image/jpg",
+        "image/png",
+        "image/webp",
+        "image/gif",
+    }
+)
+
+_UNSAFE_INLINE_EXTENSIONS = (
+    ".html",
+    ".htm",
+    ".xhtml",
+    ".svg",
+    ".svgz",
+    ".xml",
+    ".js",
+    ".mjs",
+    ".swf",
+)
+
+
+def build_safe_document_response(
+    content: bytes,
+    filename: Optional[str],
+    media_type: Optional[str],
+    *,
+    default_filename: str = "document",
+    inline: bool = True,
+):
+    """
+    Build a hardened FastAPI Response for user/admin-uploaded documents.
+    Forces attachment disposition and neutral media type for active HTML/SVG/JS types,
+    sanitizes Content-Disposition filenames against header injection, and enforces nosniff.
+    """
+    from urllib.parse import quote
+
+    from fastapi.responses import Response
+
+    raw_name = Path(filename or default_filename).name or default_filename
+    safe_name = sanitize_filename(raw_name.replace("\r", "").replace("\n", "").replace('"', "")) or default_filename
+    safe_ascii = safe_name.encode("ascii", "ignore").decode("ascii").strip() or default_filename
+    encoded_name = quote(safe_name)
+
+    normalized_mime = (media_type or "application/octet-stream").split(";")[0].strip().lower()
+    is_unsafe = normalized_mime not in _SAFE_INLINE_DOCUMENT_MIMES or safe_name.lower().endswith(
+        _UNSAFE_INLINE_EXTENSIONS
+    )
+
+    disposition = "inline" if (inline and not is_unsafe) else "attachment"
+    served_mime = "application/octet-stream" if is_unsafe else normalized_mime
+
+    headers = {
+        "Content-Disposition": f"{disposition}; filename=\"{safe_ascii}\"; filename*=UTF-8''{encoded_name}",
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "no-store, private",
+    }
+    if is_unsafe or disposition == "attachment":
+        headers["Content-Security-Policy"] = "default-src 'none'; sandbox"
+    elif served_mime != "application/pdf":
+        headers["Content-Security-Policy"] = "default-src 'none'"
+
+    return Response(content=content, media_type=served_mime, headers=headers)

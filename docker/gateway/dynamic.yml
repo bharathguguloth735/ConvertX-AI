@@ -1,0 +1,200 @@
+# =============================================================================
+# ConvertXAI — Traefik API Gateway Dynamic Routing, Auth, & Traffic Policies
+# =============================================================================
+
+http:
+  middlewares:
+    # ── Centralized Gateway Authentication (ForwardAuth -> FastAPI) ─────────
+    gateway-forward-auth:
+      forwardAuth:
+        address: "http://api:8000/api/gateway/verify"
+        trustForwardHeader: true
+        authResponseHeaders:
+          - X-Gateway-Auth-Verified
+          - X-Gateway-User-Id
+          - X-Gateway-User-Role
+          - X-Gateway-User-Plan
+          - X-Gateway-Request-Id
+
+    gateway-admin-auth:
+      forwardAuth:
+        address: "http://api:8000/api/gateway/verify"
+        trustForwardHeader: true
+        authResponseHeaders:
+          - X-Gateway-Auth-Verified
+          - X-Gateway-User-Id
+          - X-Gateway-User-Role
+          - X-Gateway-User-Plan
+          - X-Gateway-Request-Id
+
+    # ── Centralized Rate Limiting Policies ──────────────────────────────────
+    gateway-ratelimit-api:
+      rateLimit:
+        average: 100
+        burst: 200
+        period: 1s
+
+    gateway-ratelimit-auth:
+      rateLimit:
+        average: 15
+        burst: 30
+        period: 1s
+
+    gateway-ratelimit-ai:
+      rateLimit:
+        average: 20
+        burst: 40
+        period: 1s
+
+    # ── Resilience: Retries, In-Flight Caps & Buffering ─────────────────────
+    gateway-in-flight:
+      inFlightReq:
+        amount: 200
+
+    gateway-retry:
+      retry:
+        attempts: 2
+        initialInterval: 100ms
+
+    gateway-upload-buffer:
+      buffering:
+        maxRequestBodyBytes: 629145600  # 600 MB upload limit matching backend
+
+    gateway-compress:
+      compress: {}
+
+    # ── Centralized Gateway Security & Provenance Headers ───────────────────
+    gateway-headers:
+      headers:
+        frameDeny: true
+        contentTypeNosniff: true
+        browserXssFilter: true
+        referrerPolicy: "strict-origin-when-cross-origin"
+        permissionsPolicy: "camera=(), microphone=(), geolocation=()"
+        customRequestHeaders:
+          X-Gateway-Forwarded-By: "convertxai-traefik"
+        customResponseHeaders:
+          X-Gateway-Provider: "ConvertXAI-Traefik"
+          Reporting-Endpoints: 'csp-endpoint="/api/security/csp-report"'
+
+  routers:
+    # Gateway health probe (/ping handled directly on web entrypoint)
+    gateway-api-dashboard:
+      rule: "PathPrefix(`/dashboard`) || PathPrefix(`/api/rawdata`)"
+      entryPoints:
+        - traefik
+      service: api@internal
+
+    # Protected Admin API (Gateway ForwardAuth enforces JWT + admin role)
+    api-admin:
+      rule: "PathPrefix(`/api/admin`) || PathPrefix(`/api/v1/admin`)"
+      priority: 120
+      entryPoints:
+        - web
+        - websecure
+      middlewares:
+        - gateway-headers
+        - gateway-ratelimit-api
+        - gateway-forward-auth
+        - gateway-in-flight
+      service: convertxai-api
+
+    # Protected Billing / Developer / Workspace APIs (Gateway ForwardAuth)
+    api-protected:
+      rule: "PathPrefix(`/api/developer`) || PathPrefix(`/api/v1/developer`) || PathPrefix(`/api/workspaces`) || PathPrefix(`/api/v1/workspaces`) || PathPrefix(`/api/gdpr`) || PathPrefix(`/api/v1/gdpr`)"
+      priority: 110
+      entryPoints:
+        - web
+        - websecure
+      middlewares:
+        - gateway-headers
+        - gateway-ratelimit-api
+        - gateway-forward-auth
+        - gateway-in-flight
+      service: convertxai-api
+
+    # Strict rate-limited Auth endpoints
+    api-auth:
+      rule: "PathPrefix(`/api/auth`) || PathPrefix(`/api/v1/auth`) || PathPrefix(`/api/oauth`) || PathPrefix(`/api/v1/oauth`)"
+      priority: 105
+      entryPoints:
+        - web
+        - websecure
+      middlewares:
+        - gateway-headers
+        - gateway-ratelimit-auth
+        - gateway-in-flight
+      service: convertxai-api
+
+    # AI Endpoints with dedicated token-protection rate limits & retry resilience
+    api-ai:
+      rule: "PathPrefix(`/api/ai`) || PathPrefix(`/api/v1/ai`)"
+      priority: 102
+      entryPoints:
+        - web
+        - websecure
+      middlewares:
+        - gateway-headers
+        - gateway-ratelimit-ai
+        - gateway-in-flight
+        - gateway-compress
+      service: convertxai-api
+
+    # WebSocket upgrade routes (real-time job progress streaming)
+    api-websocket:
+      rule: "PathPrefix(`/api/jobs/ws`) || PathPrefix(`/api/ws`)"
+      priority: 115
+      entryPoints:
+        - web
+        - websecure
+      middlewares:
+        - gateway-headers
+      service: convertxai-api
+
+    # General Backend API routes (/api/* and /api/v1/*)
+    api-general:
+      rule: "PathPrefix(`/api`) || PathPrefix(`/health`) || PathPrefix(`/metrics`)"
+      priority: 90
+      entryPoints:
+        - web
+        - websecure
+      middlewares:
+        - gateway-headers
+        - gateway-ratelimit-api
+        - gateway-upload-buffer
+        - gateway-retry
+        - gateway-in-flight
+      service: convertxai-api
+
+    # SPA Frontend catch-all
+    frontend-spa:
+      rule: "PathPrefix(`/`)"
+      priority: 10
+      entryPoints:
+        - web
+        - websecure
+      middlewares:
+        - gateway-headers
+        - gateway-compress
+      service: convertxai-frontend
+
+  services:
+    convertxai-api:
+      loadBalancer:
+        passHostHeader: true
+        healthCheck:
+          path: /health/live
+          interval: 10s
+          timeout: 3s
+        servers:
+          - url: "http://api:8000"
+
+    convertxai-frontend:
+      loadBalancer:
+        passHostHeader: true
+        healthCheck:
+          path: /
+          interval: 15s
+          timeout: 3s
+        servers:
+          - url: "http://frontend:80"

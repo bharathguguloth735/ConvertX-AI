@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion } from 'framer-motion';
-import { ShieldCheck, Zap, Sparkles, FileCheck } from 'lucide-react';
+import { ShieldCheck, Zap, FileCheck } from 'lucide-react';
 import fileConverterImg from '@/assets/all_file_converter.webp';
 
 /**
@@ -10,11 +10,11 @@ import fileConverterImg from '@/assets/all_file_converter.webp';
  */
 export const AuthSideShowcase: React.FC = () => {
   return (
-    <div className="flex-1 flex flex-col items-center justify-center w-full max-w-lg text-center px-2 py-4">
+    <div className="hidden lg:flex flex-1 flex-col items-center justify-center w-full max-w-lg text-center px-2 py-4">
       {/* 3D Glossy Hero Graphic Container with Ambient Glow */}
       <div className="relative mb-6 group">
         {/* Soft Radial Backlight */}
-        <div className="absolute inset-0 bg-gradient-to-tr from-blue-500/20 via-purple-500/30 to-pink-500/20 rounded-[32px] blur-2xl group-hover:blur-3xl transition-all opacity-80" />
+        <div className="absolute inset-0 bg-gradient-to-tr from-red-500/[0.08] via-rose-500/[0.11] to-amber-500/[0.08] rounded-[32px] blur-2xl group-hover:blur-3xl transition-all opacity-70" />
 
         <motion.div
           animate={{ y: [0, -5, 0] }}
@@ -24,7 +24,7 @@ export const AuthSideShowcase: React.FC = () => {
           <img
             src={fileConverterImg}
             alt="All File Converter — PDF, Word, Excel, Images, Media"
-            className="w-48 sm:w-56 md:w-60 h-auto rounded-[32px] shadow-[0_15px_40px_-10px_rgba(79,70,229,0.22)] object-contain mx-auto"
+            className="w-48 sm:w-56 md:w-60 h-auto rounded-[32px] shadow-[0_15px_40px_-10px_rgba(220,38,38,0.11)] object-contain mx-auto"
             loading="eager"
           />
         </motion.div>
@@ -40,8 +40,8 @@ export const AuthSideShowcase: React.FC = () => {
 
       {/* Feature Highlights (2x2 Grid) */}
       <div className="grid grid-cols-2 gap-2.5 w-full max-w-md mb-2 text-left">
-        <div className="flex items-center gap-2 p-2.5 rounded-xl bg-purple-50/70 border border-purple-100/80 shadow-xs">
-          <div className="w-7 h-7 rounded-lg bg-purple-600/10 text-purple-600 flex items-center justify-center flex-shrink-0">
+        <div className="flex items-center gap-2 p-2.5 rounded-xl bg-rose-50/80 border border-rose-100/90 shadow-xs">
+          <div className="w-7 h-7 rounded-lg bg-brand-600/10 text-brand-600 flex items-center justify-center flex-shrink-0">
             <Zap className="w-3.5 h-3.5" />
           </div>
           <div>
@@ -52,7 +52,7 @@ export const AuthSideShowcase: React.FC = () => {
 
         <div className="flex items-center gap-2 p-2.5 rounded-xl bg-blue-50/70 border border-blue-100/80 shadow-xs">
           <div className="w-7 h-7 rounded-lg bg-blue-600/10 text-blue-600 flex items-center justify-center flex-shrink-0">
-            <Sparkles className="w-3.5 h-3.5" />
+            <Zap className="w-3.5 h-3.5" />
           </div>
           <div>
             <p className="text-xs font-bold text-slate-800 leading-tight">AI Neural Engine</p>

@@ -2,7 +2,7 @@ import React, { useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   UploadCloud, FileText, X, ArrowRightLeft, ShieldCheck,
-  ChevronDown, Check, Sparkles, Plus
+  ChevronDown, Check, Plus
 } from 'lucide-react';
 import { MobileLayout } from '../components/MobileLayout';
 import { MobileProcessingScreen, MobileSuccessScreen, MobileErrorScreen } from './MobileStatusScreens';
@@ -20,6 +20,7 @@ interface SelectedFile {
 const formatOptions = [
   { id: 'to_docx', label: 'Word Document (.docx)', ext: 'DOCX', icon: '📄' },
   { id: 'to_txt', label: 'Plain Text (.txt)', ext: 'TXT', icon: '📝' },
+  { id: 'to_md', label: 'Markdown (.md)', ext: 'MD', icon: '📋' },
   { id: 'to_xlsx', label: 'Excel Spreadsheet (.xlsx)', ext: 'XLSX', icon: '📈' },
   { id: 'to_pptx', label: 'PowerPoint Slide (.pptx)', ext: 'PPTX', icon: '📊' },
 ];
@@ -70,8 +71,9 @@ const MobileConvertPage: React.FC = () => {
     setProgress(15);
 
     const outputExt = selectedFormat === 'to_docx' ? 'docx' :
-                      selectedFormat === 'to_txt' ? 'txt' :
-                      selectedFormat === 'to_xlsx' ? 'xlsx' : 'pptx';
+      selectedFormat === 'to_txt' ? 'txt' :
+        selectedFormat === 'to_md' ? 'md' :
+          selectedFormat === 'to_xlsx' ? 'xlsx' : 'pptx';
     const outputName = activeFile.name.replace(/\.[^/.]+$/, '') + `.${outputExt}`;
 
     try {
@@ -283,7 +285,6 @@ const MobileConvertPage: React.FC = () => {
         >
           <ArrowRightLeft className="w-5 h-5" />
           <span>Convert to {selectedFormatObj.ext}</span>
-          <Sparkles className="w-4 h-4 ml-1 opacity-80" />
         </motion.button>
 
         {/* Security Card */}

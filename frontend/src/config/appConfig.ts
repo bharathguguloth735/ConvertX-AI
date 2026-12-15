@@ -1,13 +1,13 @@
 /**
- * DocuFlow AI — Application Configuration
+ * ConvertXAI — Application Configuration
  *
  * Configurable timeout for guest users before prompting login/signup.
  * Configured default: 50 minutes (50 * 60 * 1000 ms).
  */
 export const LOGIN_TIMEOUT = 50 * 60 * 1000;
 
-export const GUEST_SESSION_KEY = 'docuflow_guest_started_at';
-export const GUEST_PROMPT_DISMISSED_KEY = 'docuflow_guest_prompt_dismissed';
+export const GUEST_SESSION_KEY = 'convertxai_guest_started_at';
+export const GUEST_PROMPT_DISMISSED_KEY = 'convertxai_guest_prompt_dismissed';
 
 export interface GuestSessionState {
   startedAt: number;

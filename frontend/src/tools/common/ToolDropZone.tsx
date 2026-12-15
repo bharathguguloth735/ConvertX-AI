@@ -1,11 +1,12 @@
-// DocuFlow AI — Reusable Tool Dropzone Component
+// ConvertXAI — Reusable Tool Dropzone Component
 import React from 'react';
+import { useTranslation } from 'react-i18next';
+import { ToolSpecsCard } from './ToolSpecsCard';
+import { ToolWorkflowSteps } from './ToolWorkflowSteps';
 import {
   Upload,
   Lock,
   ShieldCheck,
-  Sparkles,
-  Zap,
   CheckCircle2,
   Check,
   RefreshCw,
@@ -146,36 +147,39 @@ export const ToolDropZone: React.FC<ToolDropZoneProps> = ({
   onReplaceFile,
   filePreviewUrl,
 }) => {
+  const { t } = useTranslation();
   const hasFile = Boolean(selectedFile || uploadedFileName || isUploading);
   const activeFileName = selectedFile?.name || uploadedFileName || 'Selected Document';
   const activeFileSize = formatFileSize(selectedFile?.size || uploadedFileSize);
   const formatInfo = getFileFormatInfo(activeFileName, selectedFile?.type || uploadedFileType);
   const FormatIcon = formatInfo.Icon;
+  const activeStageRootProps = hasFile ? getRootProps() : undefined;
+  const activeStageOrigKeyDown = activeStageRootProps?.onKeyDown as ((e: React.KeyboardEvent) => void) | undefined;
 
   return (
-    <div className="max-w-7xl mx-auto pt-1 sm:pt-2">
+    <div className="max-w-7xl mx-auto pt-0.5 sm:pt-2">
       {/* Mobile-Only Header Hero (Hidden on Laptop/PC where Right Card houses Identity Header) */}
-      <div className="lg:hidden text-center space-y-3 mb-6">
+      <div className="lg:hidden text-center space-y-1 sm:space-y-2.5 mb-2.5 sm:mb-6">
         {icon && (
-          <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-brand-50 to-indigo-50 border border-brand-200/80 flex items-center justify-center text-2xl mx-auto shadow-sm">
+          <div className="w-10 h-10 sm:w-14 sm:h-14 rounded-xl sm:rounded-2xl bg-gradient-to-br from-brand-50 to-rose-50 dark:from-brand-950/60 dark:to-rose-950/40 border border-brand-200/80 dark:border-brand-800/60 flex items-center justify-center text-xl sm:text-2xl mx-auto shadow-sm">
             {typeof icon === 'string' ? (
-              <span className="text-2xl leading-none select-none">{icon}</span>
+              <span className="text-xl sm:text-2xl leading-none select-none">{icon}</span>
             ) : (
               icon
             )}
           </div>
         )}
-        <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
+        <h1 className="text-xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight leading-tight">
           {title}
         </h1>
-        <p className="text-slate-600 text-xs sm:text-sm max-w-xl mx-auto font-medium leading-relaxed">
+        <p className="text-slate-600 dark:text-slate-300 text-xs sm:text-sm max-w-xl mx-auto font-medium leading-snug sm:leading-relaxed line-clamp-2 sm:line-clamp-none">
           {description}
         </p>
       </div>
 
       {/* Responsive Grid: Vertical Stack on Mobile (< lg), Horizontal 2-Column on Laptop/PC (lg:) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
-        
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 lg:gap-6 items-start">
+
         {/* ══════════════════════════════════════════════════════════════════════
             LEFT COLUMN (7 COLS ON LAPTOP/PC):
             STATE A: Empty Dropzone Canvas (When No File is Selected)
@@ -185,12 +189,18 @@ export const ToolDropZone: React.FC<ToolDropZoneProps> = ({
           {hasFile ? (
             /* ── STATE B: UPLOADED FILE STUDIO STAGE (SHOWN ON LEFT SIDE) ── */
             <div
-              {...getRootProps()}
-              className={`group relative rounded-3xl border-2 transition-all duration-300 min-h-[380px] sm:min-h-[440px] flex flex-col justify-between overflow-hidden bg-white shadow-xl hover:shadow-2xl ${
-                isDragActive
-                  ? 'border-brand-500 bg-brand-50/40 shadow-brand-500/20 scale-[1.01] ring-4 ring-brand-500/10'
-                  : 'border-slate-200/90'
-              }`}
+              {...activeStageRootProps}
+              onKeyDown={(e: React.KeyboardEvent) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.stopPropagation();
+                  return;
+                }
+                activeStageOrigKeyDown?.(e);
+              }}
+              className={`group relative rounded-lg sm:rounded-xl lg:rounded-3xl border-2 transition-all duration-300 min-h-[240px] sm:min-h-[280px] lg:min-h-[440px] flex flex-col justify-between overflow-hidden bg-white dark:bg-slate-900 shadow-xl hover:shadow-2xl ${isDragActive
+                ? 'border-brand-500 bg-brand-50/40 dark:bg-brand-950/40 shadow-brand-500/20 scale-[1.01] ring-4 ring-brand-500/10'
+                : 'border-slate-200/90 dark:border-slate-800'
+                }`}
               id="active-file-stage"
             >
               <input {...getInputProps()} id="main-file-input" />
@@ -216,7 +226,7 @@ export const ToolDropZone: React.FC<ToolDropZoneProps> = ({
               />
 
               {/* 1. File Top Header & Fast Action Bar */}
-              <div className="relative z-10 p-4 sm:p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3 bg-slate-50/60">
+              <div className="relative z-10 p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 bg-slate-50/60 dark:bg-slate-800/60">
                 <div className="flex items-center gap-3 min-w-0">
                   <div
                     className={`w-11 h-11 sm:w-12 sm:h-12 rounded-2xl flex items-center justify-center border shadow-xs flex-shrink-0 ${formatInfo.iconBg}`}
@@ -226,7 +236,7 @@ export const ToolDropZone: React.FC<ToolDropZoneProps> = ({
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
                       <h3
-                        className="text-sm sm:text-base font-black text-slate-900 truncate max-w-[190px] sm:max-w-xs md:max-w-sm"
+                        className="text-sm sm:text-base font-black text-slate-900 dark:text-white truncate max-w-[190px] sm:max-w-xs md:max-w-sm"
                         title={activeFileName}
                       >
                         {activeFileName}
@@ -237,12 +247,12 @@ export const ToolDropZone: React.FC<ToolDropZoneProps> = ({
                         {formatInfo.label}
                       </span>
                     </div>
-                    <div className="flex items-center gap-2 text-xs text-slate-500 font-mono mt-0.5">
+                    <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 font-mono mt-0.5">
                       {activeFileSize && <span>{activeFileSize}</span>}
                       {activeFileSize && <span>•</span>}
-                      <span className="flex items-center gap-1 text-emerald-600 font-semibold">
+                      <span className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-semibold">
                         <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
-                        <span>Ready</span>
+                        <span>{t('common.ready', 'Ready')}</span>
                       </span>
                     </div>
                   </div>
@@ -260,21 +270,21 @@ export const ToolDropZone: React.FC<ToolDropZoneProps> = ({
                         inputEl?.click();
                       }
                     }}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 transition-colors shadow-2xs cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 transition-colors shadow-2xs cursor-pointer"
                     title="Choose a different file"
                   >
-                    <RefreshCw className="w-3.5 h-3.5 text-slate-500" />
-                    <span>Change File</span>
+                    <RefreshCw className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+                    <span>{t('common.changeFile', 'Change File')}</span>
                   </button>
                   {onClearFile && (
                     <button
                       type="button"
                       onClick={onClearFile}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 transition-colors shadow-2xs cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold bg-red-50 dark:bg-red-950/60 hover:bg-red-100 dark:hover:bg-red-900/60 text-red-600 dark:text-red-400 border border-red-200 dark:border-red-900 transition-colors shadow-2xs cursor-pointer"
                       title="Remove file"
                     >
                       <X className="w-3.5 h-3.5" />
-                      <span className="hidden sm:inline">Remove</span>
+                      <span className="hidden sm:inline">{t('common.remove', 'Remove')}</span>
                     </button>
                   )}
                 </div>
@@ -291,29 +301,29 @@ export const ToolDropZone: React.FC<ToolDropZoneProps> = ({
                         <Loader2 className="w-8 h-8 sm:w-9 sm:h-9 animate-spin" />
                       </div>
                       <div className="absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-emerald-500 text-white flex items-center justify-center ring-4 ring-white shadow-xs">
-                        <Sparkles className="w-3.5 h-3.5" />
+                        <Upload className="w-3.5 h-3.5" />
                       </div>
                     </div>
 
                     <div className="space-y-1.5">
-                      <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-brand-50 text-brand-700 border border-brand-200">
+                      <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-brand-50 dark:bg-brand-950/60 text-brand-700 dark:text-brand-300 border border-brand-200 dark:border-brand-800">
                         <span className="relative flex h-2 w-2">
                           <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-brand-400 opacity-75" />
                           <span className="relative inline-flex rounded-full h-2 w-2 bg-brand-600" />
                         </span>
                         <span>AI Neural Pipeline Processing</span>
                       </div>
-                      <h3 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight">
+                      <h3 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white tracking-tight">
                         {uploadStatusText || 'Analyzing Document with AI...'}
                       </h3>
-                      <p className="text-xs text-slate-500 max-w-sm mx-auto leading-relaxed">
+                      <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto leading-relaxed">
                         Processing semantic context, tokens and content for{' '}
-                        <span className="font-semibold text-slate-700">{activeFileName}</span>
+                        <span className="font-semibold text-slate-700 dark:text-slate-200">{activeFileName}</span>
                       </p>
                     </div>
 
                     {/* Progress Bar Animation */}
-                    <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden border border-slate-200 max-w-xs mx-auto">
+                    <div className="w-full bg-slate-100 dark:bg-slate-800 rounded-full h-2 overflow-hidden border border-slate-200 dark:border-slate-700 max-w-xs mx-auto">
                       <div
                         className="h-full bg-gradient-to-r from-brand-500 via-indigo-500 to-brand-500 w-full animate-pulse transition-all duration-300"
                         style={{
@@ -326,9 +336,9 @@ export const ToolDropZone: React.FC<ToolDropZoneProps> = ({
                   /* Loaded & Ready State */
                   <div className="max-w-md mx-auto space-y-5 animate-fadeIn">
                     {filePreviewUrl ? (
-                      <div className="relative max-h-56 max-w-full overflow-hidden rounded-2xl border border-slate-200 shadow-md mx-auto">
+                      <div className="relative max-h-56 max-w-full overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-700 shadow-md mx-auto">
                         {formatInfo.label === 'PDF Document' || activeFileName.toLowerCase().endsWith('.pdf') ? (
-                          <iframe src={filePreviewUrl} title={activeFileName} className="w-full h-56 border-0 bg-white" />
+                          <iframe src={filePreviewUrl} title={activeFileName} className="w-full h-56 border-0 bg-white dark:bg-slate-900" />
                         ) : (
                           <img src={filePreviewUrl} alt={activeFileName} className="object-contain max-h-56 rounded-xl mx-auto" />
                         )}
@@ -340,34 +350,34 @@ export const ToolDropZone: React.FC<ToolDropZoneProps> = ({
                         >
                           <FormatIcon className="w-9 h-9 sm:w-10 sm:h-10" />
                         </div>
-                        <div className="absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-emerald-500 text-white flex items-center justify-center ring-4 ring-white shadow-xs">
+                        <div className="absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-emerald-500 text-white flex items-center justify-center ring-4 ring-white dark:ring-slate-900 shadow-xs">
                           <Check className="w-4 h-4 stroke-[3]" />
                         </div>
                       </div>
                     )}
 
                     <div className="space-y-1.5">
-                      <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                        <span>Document Loaded & Ready</span>
+                      <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                        <span>Document Loaded &amp; Ready</span>
                       </div>
-                      <h3 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight truncate max-w-xs sm:max-w-sm mx-auto">
+                      <h3 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white tracking-tight truncate max-w-xs sm:max-w-sm mx-auto">
                         {activeFileName}
                       </h3>
-                      <p className="text-xs text-slate-500 max-w-sm mx-auto leading-relaxed">
+                      <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto leading-relaxed">
                         Document successfully loaded. Configure options on the right console or drop a new file to replace.
                       </p>
                     </div>
 
                     {/* Specs Cards */}
                     <div className="grid grid-cols-2 gap-2.5 max-w-xs mx-auto text-left">
-                      <div className="bg-slate-50/80 border border-slate-200/80 rounded-xl p-2.5">
+                      <div className="bg-slate-50/80 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 rounded-xl p-2.5">
                         <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Format</span>
-                        <span className="text-xs font-bold text-slate-800 font-mono">{formatInfo.label}</span>
+                        <span className="text-xs font-bold text-slate-800 dark:text-slate-200 font-mono">{formatInfo.label}</span>
                       </div>
-                      <div className="bg-slate-50/80 border border-slate-200/80 rounded-xl p-2.5">
+                      <div className="bg-slate-50/80 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 rounded-xl p-2.5">
                         <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">File Size</span>
-                        <span className="text-xs font-bold text-slate-800 font-mono">{activeFileSize || 'Verified'}</span>
+                        <span className="text-xs font-bold text-slate-800 dark:text-slate-200 font-mono">{activeFileSize || 'Verified'}</span>
                       </div>
                     </div>
                   </div>
@@ -375,13 +385,13 @@ export const ToolDropZone: React.FC<ToolDropZoneProps> = ({
               </div>
 
               {/* 3. Footer Strip */}
-              <div className="relative z-10 px-4 sm:px-6 py-3 border-t border-slate-100 bg-slate-50/60 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+              <div className="relative z-10 px-4 sm:px-6 py-3 border-t border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/60 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
                 <span className="flex items-center gap-1.5">
                   <Lock className="w-3.5 h-3.5 text-slate-400" />
-                  <span>256-Bit SSL Encrypted & Private</span>
+                  <span>{t('common.encrypted', '256-Bit SSL Encrypted & Private')}</span>
                 </span>
                 <span className="font-mono text-[10px] text-slate-400">
-                  Drag new file anywhere to replace
+                  Ctrl+V to replace • Drag file anywhere
                 </span>
               </div>
             </div>
@@ -389,11 +399,10 @@ export const ToolDropZone: React.FC<ToolDropZoneProps> = ({
             /* ── STATE A: INITIAL EMPTY DROPZONE CANVAS ── */
             <div
               {...getRootProps()}
-              className={`group relative rounded-3xl border-2 border-dashed p-6 sm:p-10 md:p-12 text-center cursor-pointer transition-all duration-300 min-h-[360px] sm:min-h-[440px] flex flex-col items-center justify-center overflow-hidden bg-white shadow-xl hover:shadow-2xl ${
-                isDragActive
-                  ? 'border-brand-500 bg-brand-50/40 shadow-brand-500/20 scale-[1.01] ring-4 ring-brand-500/10'
-                  : 'border-slate-300 hover:border-brand-400 hover:bg-slate-50/40'
-              }`}
+              className={`group relative rounded-lg sm:rounded-xl lg:rounded-3xl border-2 border-dashed p-3.5 sm:p-5 md:p-6 lg:p-12 text-center cursor-pointer transition-all duration-300 min-h-[170px] sm:min-h-[210px] md:min-h-[240px] lg:min-h-[440px] flex flex-col items-center justify-center overflow-hidden bg-white dark:bg-slate-900 shadow-xl hover:shadow-2xl ${isDragActive
+                ? 'border-brand-500 bg-brand-50/40 dark:bg-brand-950/40 shadow-brand-500/20 scale-[1.01] ring-4 ring-brand-500/10'
+                : 'border-slate-300 dark:border-slate-700 hover:border-brand-400 dark:hover:border-brand-500 hover:bg-slate-50/40 dark:hover:bg-slate-800/40'
+                }`}
               id="file-drop-zone"
             >
               <input {...getInputProps()} id="main-file-input" />
@@ -408,35 +417,34 @@ export const ToolDropZone: React.FC<ToolDropZoneProps> = ({
               />
 
               {/* Upload Icon Container */}
-              <div className="mb-5 flex justify-center relative z-10">
+              <div className="mb-2 lg:mb-5 flex justify-center relative z-10">
                 <div
-                  className={`w-20 h-20 rounded-3xl flex items-center justify-center transition-all duration-300 shadow-sm ${
-                    isDragActive
-                      ? 'bg-brand-600 text-white scale-110 shadow-lg shadow-brand-500/30 ring-4 ring-brand-500/20'
-                      : 'bg-gradient-to-b from-brand-50 to-indigo-50/70 text-brand-600 border border-brand-200/80 group-hover:scale-105 group-hover:border-brand-300'
-                  }`}
+                  className={`w-10 h-10 sm:w-12 sm:h-12 lg:w-20 lg:h-20 rounded-lg sm:rounded-xl lg:rounded-3xl flex items-center justify-center transition-all duration-300 shadow-sm ${isDragActive
+                    ? 'bg-brand-600 text-white scale-110 shadow-lg shadow-brand-500/30 ring-4 ring-brand-500/20'
+                    : 'bg-gradient-to-b from-brand-50 to-slate-50 dark:from-slate-800 dark:to-slate-800/60 text-brand-600 dark:text-brand-400 border border-brand-200/80 dark:border-slate-700 group-hover:scale-105 group-hover:border-brand-300'
+                    }`}
                 >
-                  <Upload className="w-10 h-10 transition-transform duration-300 group-hover:-translate-y-1" />
+                  <Upload className="w-5 h-5 sm:w-6 sm:h-6 lg:w-10 lg:h-10 transition-transform duration-300 group-hover:-translate-y-1" />
                 </div>
               </div>
 
-              <h2 className="text-xl sm:text-2xl font-black text-slate-900 mb-2 tracking-tight relative z-10">
+              <h2 className="text-base sm:text-lg lg:text-2xl font-black text-slate-900 dark:text-white mb-1 lg:mb-2 tracking-tight relative z-10">
                 {isDragActive
-                  ? dragActiveHeading || 'Release to Load Document!'
-                  : heading || 'Drag & Drop File Here'}
+                  ? dragActiveHeading || t('common.dropzoneActive', 'Release to Load Document!')
+                  : heading || t('common.dragDrop', 'Drag & Drop File Here')}
               </h2>
-              <p className="text-slate-500 text-xs sm:text-sm font-normal max-w-md mx-auto mb-6 leading-relaxed relative z-10 break-normal hyphens-none">
-                {subtitle || 'or click anywhere on this canvas to browse files from your computer or device'}
+              <p className="text-slate-500 dark:text-slate-400 text-xs lg:text-sm font-normal max-w-md mx-auto mb-3 lg:mb-6 leading-snug lg:leading-relaxed relative z-10 break-normal hyphens-none">
+                {subtitle || t('common.dropzoneHint', 'or click anywhere on this canvas to browse files or press Ctrl+V to paste')}
               </p>
 
               {/* Primary Browse Button (The ONLY Selection Button on the Page) */}
-              <div className="mb-6 relative z-10">
+              <div className="mb-2.5 lg:mb-6 relative z-10">
                 <button
                   type="button"
-                  className="inline-flex items-center justify-center gap-2.5 py-3.5 px-8 text-sm sm:text-base font-bold rounded-xl bg-brand-600 hover:bg-brand-700 text-white shadow-md shadow-brand-500/20 hover:shadow-lg hover:shadow-brand-500/30 transition-all duration-200 cursor-pointer pointer-events-none transform group-hover:scale-[1.02]"
+                  className="inline-flex items-center justify-center gap-2 lg:gap-2.5 py-2 sm:py-2.5 lg:py-3.5 px-5 sm:px-6 lg:px-8 text-xs sm:text-sm lg:text-base font-bold rounded-xl bg-brand-600 hover:bg-brand-700 text-white shadow-md shadow-brand-500/20 hover:shadow-lg hover:shadow-brand-500/30 transition-all duration-200 cursor-pointer pointer-events-none transform group-hover:scale-[1.02]"
                 >
-                  <Upload className="w-4 h-4 sm:w-5 sm:h-5" />
-                  <span>{buttonText || 'Browse From Computer'}</span>
+                  <Upload className="w-4 h-4 lg:w-5 lg:h-5 shrink-0" />
+                  <span>{buttonText || t('common.browseFiles', 'Browse From Computer')}</span>
                 </button>
               </div>
 
@@ -445,26 +453,26 @@ export const ToolDropZone: React.FC<ToolDropZoneProps> = ({
                 {acceptedFormats.map((f) => (
                   <span
                     key={f}
-                    className="text-[11px] px-2.5 py-0.5 bg-slate-100 border border-slate-200 rounded-md font-mono text-slate-700 font-semibold uppercase shadow-2xs"
+                    className="text-[10px] sm:text-[11px] px-2 sm:px-2.5 py-0.5 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md font-mono text-slate-700 dark:text-slate-300 font-semibold uppercase shadow-2xs"
                   >
                     {f}
                   </span>
                 ))}
                 {limitText ? (
-                  <span className="text-xs text-slate-400 font-mono ml-2">{limitText}</span>
+                  <span className="text-[11px] sm:text-xs text-slate-400 dark:text-slate-500 font-mono ml-1.5 sm:ml-2">{limitText}</span>
                 ) : maxSizeMB ? (
-                  <span className="text-xs text-slate-400 font-mono ml-2">Max {maxSizeMB}MB</span>
+                  <span className="text-[11px] sm:text-xs text-slate-400 dark:text-slate-500 font-mono ml-1.5 sm:ml-2">Max {maxSizeMB}MB</span>
                 ) : null}
               </div>
 
-              <div className="mt-4 text-xs text-slate-400 font-medium relative z-10">
+              <div className="hidden lg:block mt-4 text-xs text-slate-400 dark:text-slate-500 font-medium relative z-10">
                 💡 Tip: You can also paste copied files directly with{' '}
-                <kbd className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-600 font-mono font-bold text-[11px]">
+                <kbd className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-mono font-bold text-[11px]">
                   Ctrl+V
                 </kbd>
               </div>
 
-              </div>
+            </div>
           )}
         </div>
 
@@ -473,22 +481,22 @@ export const ToolDropZone: React.FC<ToolDropZoneProps> = ({
             (Contains Tool Header, Features, Steps, and Trust Badges - NO DUPLICATE BUTTON)
         ══════════════════════════════════════════════════════════════════════ */}
         <div className="lg:col-span-5 xl:col-span-5">
-          <div className="sticky top-24 rounded-3xl bg-white border border-slate-200/90 shadow-xl p-6 sm:p-7 space-y-5">
-            
+          <div className="sticky top-24 rounded-lg sm:rounded-xl lg:rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 shadow-xl p-4 sm:p-5 space-y-3">
+
             {/* 1. Tool Identity Header */}
-            <div className="flex items-start gap-3.5 pb-4 border-b border-slate-100">
-              <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-brand-50 to-indigo-50 border border-brand-200/80 flex items-center justify-center text-2xl flex-shrink-0 shadow-2xs">
+            <div className="flex items-start gap-3">
+              <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-gradient-to-br from-brand-50 to-rose-50 dark:from-brand-950/60 dark:to-rose-950/40 border border-brand-200/80 dark:border-brand-800/80 flex items-center justify-center text-2xl flex-shrink-0 shadow-2xs">
                 {typeof icon === 'string' ? (
                   <span className="text-2xl leading-none select-none">{icon}</span>
                 ) : (
-                  icon || <Sparkles className="w-6 h-6 text-brand-600" />
+                  icon || <FileText className="w-6 h-6 text-brand-600 dark:text-brand-400" />
                 )}
               </div>
               <div className="min-w-0">
-                <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight leading-tight">
+                <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight leading-tight">
                   {title}
                 </h2>
-                <p className="text-slate-500 text-xs mt-1 leading-relaxed">
+                <p className="text-slate-500 dark:text-slate-400 text-xs mt-1 leading-relaxed">
                   {description}
                 </p>
               </div>
@@ -496,84 +504,30 @@ export const ToolDropZone: React.FC<ToolDropZoneProps> = ({
 
             {/* 2. Content: Either Extra Fields (when file is uploaded) OR Studio Workflow & Capabilities Overview */}
             {hasFile && extraFieldsNode ? (
-              <div className="space-y-4 text-left">
+              <div className="space-y-3 text-left">
                 {extraFieldsNode}
               </div>
             ) : (
-              <div className="space-y-4">
-                {/* Specifications Box */}
-                <div className="rounded-2xl bg-slate-50/80 border border-slate-200/80 p-4 space-y-2.5">
-                  <div className="flex items-center justify-between text-xs font-semibold text-slate-700">
-                    <span>Accepted Formats</span>
-                    <span className="text-slate-600 font-mono text-[11px] font-bold">
-                      {acceptedFormats.slice(0, 5).join(', ')}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between text-xs font-semibold text-slate-700">
-                    <span>Specifications</span>
-                    <span className="text-slate-600 font-mono text-[11px]">
-                      {limitText || (maxSizeMB ? `Max ${maxSizeMB}MB • Lossless Quality` : 'Lossless Quality')}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between text-xs font-semibold text-slate-700">
-                    <span>Processing Engine</span>
-                    <span className="text-brand-600 font-semibold text-[11px] flex items-center gap-1 font-mono">
-                      <Zap className="w-3.5 h-3.5 text-brand-600" />
-                      <span>{engineName || 'Lossless 64-bit Engine'}</span>
-                    </span>
-                  </div>
-                </div>
-
-                {/* 3-Step Studio Workflow Pipeline */}
-                <div className="space-y-2.5 pt-1">
-                  <div className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-brand-600" />
-                    <span>Processing Workflow</span>
-                  </div>
-                  
-                  <div className="space-y-2">
-                    {(workflowSteps && workflowSteps.length === 3 ? workflowSteps : [
-                      { step: 1, title: 'Upload Document', desc: 'Drop file or browse on left canvas' },
-                      { step: 2, title: 'Auto-Process & Customize', desc: 'Lossless optimization' },
-                      { step: 3, title: 'Instant Download', desc: 'Ready immediately with zero wait' },
-                    ]).map((ws) => (
-                      <div
-                        key={ws.step}
-                        className={`flex items-center gap-3 p-2.5 rounded-xl border text-xs ${
-                          ws.step === 1
-                            ? 'bg-brand-50/70 border-brand-100'
-                            : 'bg-slate-50 border-slate-200/70'
-                        }`}
-                      >
-                        <div
-                          className={`w-6 h-6 rounded-lg font-bold flex items-center justify-center text-[11px] shrink-0 ${
-                            ws.step === 1
-                              ? 'bg-brand-600 text-white'
-                              : 'bg-slate-200 text-slate-700'
-                          }`}
-                        >
-                          {ws.step}
-                        </div>
-                        <div className="min-w-0">
-                          <span className="font-bold text-slate-900">{ws.title}:</span>
-                          <span className="text-slate-600 ml-1">{ws.desc}</span>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
+              <div className="space-y-2.5 sm:space-y-3">
+                <ToolSpecsCard
+                  acceptedFormats={acceptedFormats}
+                  limitText={limitText}
+                  maxSizeMB={maxSizeMB}
+                  engineName={engineName}
+                />
+                <ToolWorkflowSteps steps={workflowSteps} />
               </div>
             )}
 
             {/* 3. Security Guarantee Footer */}
-            <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400 font-mono">
+            <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px] text-slate-400 dark:text-slate-500 font-mono">
               <span className="flex items-center gap-1">
-                <Lock className="w-3 h-3 text-slate-400" />
-                <span>256-bit SSL</span>
+                <Lock className="w-3 h-3 text-slate-400 dark:text-slate-500" />
+                <span>{t('toolDetails.ssl256', '256-bit SSL')}</span>
               </span>
-              <span className="flex items-center gap-1">
-                <ShieldCheck className="w-3 h-3 text-emerald-500" />
-                <span>Zero-Retention</span>
+              <span className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
+                <ShieldCheck className="w-3 h-3 text-emerald-500 dark:text-emerald-400" />
+                <span>{t('toolDetails.zeroRetention', 'Zero-Retention')}</span>
               </span>
             </div>
           </div>

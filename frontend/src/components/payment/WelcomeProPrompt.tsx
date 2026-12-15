@@ -1,4 +1,4 @@
-// DocuFlow AI — Welcome Celebration Board (Disabled)
+// ConvertXAI — Welcome Celebration Board (Disabled)
 import React from 'react';
 
 export interface WelcomeProPromptProps {

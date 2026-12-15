@@ -1,29 +1,32 @@
 """
-DocuFlow AI — PDF Interactive Tools API Router
+ConvertXAI — PDF Interactive Tools API Router
 Handles PDF document analysis, canvas preview generation, digital signatures, and side-by-side comparison.
 """
-import uuid
-import time
-import json
-import logging
+
 import base64
 import difflib
+import json
+import logging
+import time
+import uuid
 from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+
 import fitz  # PyMuPDF
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
-from app.models import User, File as FileModel, FileStatus, ToolCategory
-from app.security.dependencies import get_current_user_or_guest
-from app.services.storage.storage_service import storage, generate_storage_path
-from app.services.pdf.pdf_service import PDFService
-from app.security.file_validation import sanitize_filename
+from app.models import File as FileModel
+from app.models import FileStatus, ToolCategory, User
 from app.security.ai_safety import validate_pdf_resource_limits
+from app.security.dependencies import get_current_user_or_guest
+from app.security.file_validation import sanitize_filename
+from app.services.pdf.pdf_service import PDFService
+from app.services.storage.storage_service import generate_storage_path, storage
 
 router = APIRouter(tags=["PDF Tools"])
-logger = logging.getLogger("docuflow.api.pdf.tools")
+logger = logging.getLogger("convertxai.api.pdf.tools")
 
 
 @router.post("/info")
@@ -46,6 +49,8 @@ async def render_pdf_preview(
     file_id: Optional[str] = Form(None),
     dpi: int = Form(150),
     max_pages: int = Form(25),
+    start_page: int = Form(1),
+    include_text_data: bool = Form(True),
     current_user: User = Depends(get_current_user_or_guest),
     db: AsyncSession = Depends(get_db),
 ):
@@ -60,11 +65,16 @@ async def render_pdf_preview(
         path = generate_storage_path(current_user.id, filename, "previews")
         await storage.upload(file_bytes, path, "application/pdf")
         db_file = FileModel(
-            id=str(uuid.uuid4()), user_id=current_user.id,
-            original_filename=filename, stored_filename=filename,
-            storage_path=path, mime_type="application/pdf",
-            file_size=len(file_bytes), file_extension=".pdf",
-            status=FileStatus.COMPLETED, tool_type="render_preview",
+            id=str(uuid.uuid4()),
+            user_id=current_user.id,
+            original_filename=filename,
+            stored_filename=filename,
+            storage_path=path,
+            mime_type="application/pdf",
+            file_size=len(file_bytes),
+            file_extension=".pdf",
+            status=FileStatus.COMPLETED,
+            tool_type="render_preview",
             category=ToolCategory.PDF,
         )
         db.add(db_file)
@@ -81,11 +91,23 @@ async def render_pdf_preview(
         raise HTTPException(400, "Either file or file_id must be provided")
 
     try:
-        pages = PDFService.render_pdf_pages_as_images(file_bytes, dpi=dpi, max_pages=max_pages)
+        safe_dpi = min(max(int(dpi), 40), 300)
+        safe_max_pages = min(max(int(max_pages), 1), 60)
+        safe_start_page = max(1, int(start_page))
+        total_pages = PDFService.get_page_count(file_bytes)
+        pages = PDFService.render_pdf_pages_as_images(
+            file_bytes,
+            dpi=safe_dpi,
+            max_pages=safe_max_pages,
+            start_page=safe_start_page,
+            include_text_data=include_text_data,
+        )
         return {
             "file_id": target_file_id,
             "filename": filename,
-            "page_count": len(pages),
+            "page_count": total_pages,
+            "start_page": safe_start_page,
+            "rendered_count": len(pages),
             "pages": pages,
         }
     except Exception as e:
@@ -126,7 +148,12 @@ async def sign_and_fill_pdf(
 
     try:
         signer_info = {
-            "name": signer_name or (current_user.full_name if hasattr(current_user, "full_name") and current_user.full_name else current_user.email),
+            "name": signer_name
+            or (
+                current_user.full_name
+                if hasattr(current_user, "full_name") and current_user.full_name
+                else current_user.email
+            ),
             "email": signer_email or current_user.email,
             "timestamp": time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime()),
         }
@@ -137,15 +164,35 @@ async def sign_and_fill_pdf(
         await storage.upload(signed_pdf, out_path, "application/pdf")
 
         out_file = FileModel(
-            id=str(uuid.uuid4()), user_id=current_user.id,
-            original_filename=out_name, stored_filename=out_name,
-            storage_path=out_path, mime_type="application/pdf",
-            file_size=len(signed_pdf), file_extension=".pdf",
-            status=FileStatus.COMPLETED, tool_type="sign",
-            category=ToolCategory.PDF, is_output=True,
+            id=str(uuid.uuid4()),
+            user_id=current_user.id,
+            original_filename=out_name,
+            stored_filename=out_name,
+            storage_path=out_path,
+            mime_type="application/pdf",
+            file_size=len(signed_pdf),
+            file_extension=".pdf",
+            status=FileStatus.COMPLETED,
+            tool_type="sign",
+            category=ToolCategory.PDF,
+            is_output=True,
         )
         db.add(out_file)
         await db.flush()
+        await db.commit()
+
+        if current_user and not str(current_user.id).startswith("guest"):
+            from app.services.notification_service import create_and_push_notification
+
+            await create_and_push_notification(
+                user_id=str(current_user.id),
+                title="PDF Edited & Flattened",
+                message=f"{out_name} is ready for download.",
+                severity="success",
+                event_type="pdf.sign_and_fill.completed",
+                output_file_id=out_file.id,
+                action_url="/dashboard/files",
+            )
 
         return {
             "status": "completed",
@@ -190,13 +237,15 @@ async def compare_pdfs(
                 pix = page.get_pixmap(matrix=scale)
                 b64 = base64.b64encode(pix.tobytes("png")).decode()
                 text = page.get_text("text") or ""
-                pages.append({
-                    "page_number": i + 1,
-                    "width": float(page.rect.width),
-                    "height": float(page.rect.height),
-                    "image_data": f"data:image/png;base64,{b64}",
-                    "text": text,
-                })
+                pages.append(
+                    {
+                        "page_number": i + 1,
+                        "width": float(page.rect.width),
+                        "height": float(page.rect.height),
+                        "image_data": f"data:image/png;base64,{b64}",
+                        "text": text,
+                    }
+                )
             return pages
 
         pages_a = render_pages(doc_a)
@@ -222,29 +271,35 @@ async def compare_pdfs(
                     continue
                 elif tag == "delete":
                     for line in lines_a[i1:i2]:
-                        changes.append({
-                            "page": page_num,
-                            "type": "removed",
-                            "original": line.strip(),
-                            "revised": "",
-                        })
+                        changes.append(
+                            {
+                                "page": page_num,
+                                "type": "removed",
+                                "original": line.strip(),
+                                "revised": "",
+                            }
+                        )
                 elif tag == "insert":
                     for line in lines_b[j1:j2]:
-                        changes.append({
-                            "page": page_num,
-                            "type": "added",
-                            "original": "",
-                            "revised": line.strip(),
-                        })
+                        changes.append(
+                            {
+                                "page": page_num,
+                                "type": "added",
+                                "original": "",
+                                "revised": line.strip(),
+                            }
+                        )
                 elif tag == "replace":
                     block_a = " ".join(l.strip() for l in lines_a[i1:i2])
                     block_b = " ".join(l.strip() for l in lines_b[j1:j2])
-                    changes.append({
-                        "page": page_num,
-                        "type": "changed",
-                        "original": block_a,
-                        "revised": block_b,
-                    })
+                    changes.append(
+                        {
+                            "page": page_num,
+                            "type": "changed",
+                            "original": block_a,
+                            "revised": block_b,
+                        }
+                    )
 
         added = sum(1 for c in changes if c["type"] == "added")
         removed = sum(1 for c in changes if c["type"] == "removed")

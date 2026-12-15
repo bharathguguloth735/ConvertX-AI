@@ -5,7 +5,7 @@ import {
   Search, FileText, Image, Music, Video, Bot,
   FileArchive, Layers, Scissors, Shield, Languages,
   Receipt, FileCheck, ArrowRightLeft, Crop, RefreshCw,
-  Mic, Sparkles, Volume2, Film, ChevronRight, X
+  Mic, Volume2, Film, ChevronRight, X
 } from 'lucide-react';
 import { MobileLayout } from '../components/MobileLayout';
 
@@ -93,7 +93,7 @@ const allToolsData: ToolItem[] = [
     name: 'Document Summary',
     desc: 'Instant AI executive summary & bullet points',
     category: 'ai',
-    icon: <Sparkles className="w-5 h-5" />,
+    icon: <Bot className="w-5 h-5" />,
     color: '#6366f1',
     bg: '#eef2ff',
     path: '/m/ai-chat',
@@ -115,7 +115,7 @@ const allToolsData: ToolItem[] = [
     name: 'Document Analyser',
     desc: 'Split-view document reader, summary & Q&A',
     category: 'ai',
-    icon: <Sparkles className="w-5 h-5" />,
+    icon: <Bot className="w-5 h-5" />,
     color: '#0ea5e9',
     bg: '#f0f9ff',
     path: '/tools/ai/analyzer',
@@ -251,7 +251,7 @@ const allToolsData: ToolItem[] = [
     name: 'Audio Summary',
     desc: 'AI insights & meeting minutes extraction',
     category: 'audio',
-    icon: <Sparkles className="w-5 h-5" />,
+    icon: <Bot className="w-5 h-5" />,
     color: '#a855f7',
     bg: '#faf5ff',
     path: '/m/audio',
@@ -407,7 +407,13 @@ const MobileToolsPage: React.FC = () => {
                       key={tool.id}
                       className="mobile-tool-list-card"
                       whileTap={{ scale: 0.98 }}
-                      onClick={() => navigate(tool.path)}
+                      onClick={() =>
+                        navigate(tool.path, {
+                          state: {
+                            from: `/tools${selectedCategory !== 'all' ? `?category=${selectedCategory}` : ''}`,
+                          },
+                        })
+                      }
                     >
                       <div className="mobile-tool-card-icon-box" style={{ background: tool.bg, color: tool.color }}>
                         {tool.icon}
@@ -445,7 +451,13 @@ const MobileToolsPage: React.FC = () => {
                   key={tool.id}
                   className="mobile-tool-list-card"
                   whileTap={{ scale: 0.98 }}
-                  onClick={() => navigate(tool.path)}
+                  onClick={() =>
+                    navigate(tool.path, {
+                      state: {
+                        from: `/tools${selectedCategory !== 'all' ? `?category=${selectedCategory}` : ''}`,
+                      },
+                    })
+                  }
                 >
                   <div className="mobile-tool-card-icon-box" style={{ background: tool.bg, color: tool.color }}>
                     {tool.icon}

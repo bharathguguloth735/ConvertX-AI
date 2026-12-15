@@ -1,5 +1,5 @@
 /**
- * DocuFlow AI — Developer Portal Page
+ * ConvertXAI — Developer Portal Page
  * Key management, usage metrics, and interactive API code snippets for B2B developers.
  */
 import React, { useState, useEffect } from 'react';
@@ -34,24 +34,24 @@ type CodeLang = 'curl' | 'python' | 'nodejs';
 // ─── Code Snippets ───────────────────────────────────────────────────────────
 
 const CODE_SNIPPETS: Record<CodeLang, (key: string) => string> = {
-  curl: (key) => `# Convert PDF to DOCX using DocuFlow AI API
-curl -X POST "https://api.docuflowai.com/api/convert/pdf-to-docx" \\
+  curl: (key) => `# Convert PDF to DOCX using ConvertXAI API
+curl -X POST "https://api.ConvertXAI.com/api/convert/pdf-to-docx" \\
   -H "X-API-Key: ${key}" \\
   -H "Accept: application/json" \\
   -F "file=@document.pdf" \\
   -o "output.docx"
 
 # Summarize a document with AI
-curl -X POST "https://api.docuflowai.com/api/ai/summarize" \\
+curl -X POST "https://api.ConvertXAI.com/api/ai/summarize" \\
   -H "X-API-Key: ${key}" \\
   -H "Content-Type: application/json" \\
   -d '{"text": "Your document text here...", "style": "bullets"}'`,
 
   python: (key) => `import requests
 
-# DocuFlow AI Python SDK example
+# ConvertXAI Python SDK example
 API_KEY = "${key}"
-BASE_URL = "https://api.docuflowai.com"
+BASE_URL = "https://api.ConvertXAI.com"
 
 headers = {"X-API-Key": API_KEY}
 
@@ -68,7 +68,7 @@ def convert_pdf_to_docx(pdf_path: str, output_path: str):
         out.write(response.content)
     print(f"Converted successfully → {output_path}")
 
-# AI Document Summarizer
+# Document Text Analysis & Summary API
 def summarize_document(text: str, style: str = "bullets") -> str:
     response = requests.post(
         f"{BASE_URL}/api/ai/summarize",
@@ -88,7 +88,7 @@ const fs = require('fs');
 const fetch = require('node-fetch'); // npm install node-fetch
 
 const API_KEY = '${key}';
-const BASE_URL = 'https://api.docuflowai.com';
+const BASE_URL = 'https://api.ConvertXAI.com';
 
 const headers = { 'X-API-Key': API_KEY };
 
@@ -109,7 +109,7 @@ async function convertPdfToDocx(pdfPath, outputPath) {
   console.log(\`✅ Converted → \${outputPath}\`);
 }
 
-// AI Summarizer
+// Document Text Analysis & Summary API
 async function summarize(text, style = 'bullets') {
   const res = await fetch(\`\${BASE_URL}/api/ai/summarize\`, {
     method: 'POST',

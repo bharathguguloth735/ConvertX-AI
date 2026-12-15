@@ -1,29 +1,29 @@
 """
-DocuFlow AI — Phase 5 Hardening & Production Feature Tests
+ConvertXAI — Phase 5 Hardening & Production Feature Tests
 Tests rate limiting, password strength, support ticket schemas,
 email verification tokens, celery cleanup tasks, and pagination envelopes.
 """
-import pytest
+
 import uuid
-from pydantic import ValidationError
-from fastapi import HTTPException
-from app.database import create_tables, AsyncSessionLocal
-from app.models.core import User, UserRole, SubscriptionPlan, Job, AuditLog, Session
-from app.schemas.auth import RegisterRequest, ResetPasswordRequest, ChangePasswordRequest, UpdateProfileRequest
-from app.schemas.support import SubmitTicketRequest
-from app.api.admin import TicketReplyRequest, StudentReviewRequest, get_audit_logs
-from app.api.jobs import list_jobs
+
+import pytest
+from app.api.admin import StudentReviewRequest, TicketReplyRequest, get_audit_logs
 from app.api.auth import verify_email
+from app.api.jobs import list_jobs
+from app.database import AsyncSessionLocal, create_tables
+from app.models.core import AuditLog, Job, SubscriptionPlan, User, UserRole
+from app.schemas.auth import RegisterRequest
+from app.schemas.support import SubmitTicketRequest
 from app.security.auth import (
-    hash_password,
     create_email_verification_token,
     decode_email_verification_token,
+    hash_password,
 )
-from app.security.rate_limiter import RateLimiter
 from app.workers.cleanup_tasks import (
     purge_expired_sessions_task,
     reset_monthly_quotas_task,
 )
+from pydantic import ValidationError
 
 
 def test_password_strength_validation():
@@ -100,7 +100,7 @@ def test_admin_request_bounds():
 
 def test_email_verification_tokens():
     user_id = str(uuid.uuid4())
-    email = "verify.me@docuflow.ai"
+    email = "verify.me@convertxai.com"
 
     token = create_email_verification_token(user_id, email)
     assert isinstance(token, str)
@@ -119,7 +119,7 @@ def test_email_verification_tokens():
 async def test_email_verification_endpoint():
     await create_tables()
     user_id = str(uuid.uuid4())
-    email = f"verify_{uuid.uuid4().hex[:6]}@docuflow.ai"
+    email = f"verify_{uuid.uuid4().hex[:6]}@convertxai.com"
 
     async with AsyncSessionLocal() as session:
         user = User(
@@ -153,7 +153,7 @@ async def test_jobs_pagination_envelope():
     async with AsyncSessionLocal() as session:
         user = User(
             id=user_id,
-            email=f"jobs_{uuid.uuid4().hex[:6]}@docuflow.ai",
+            email=f"jobs_{uuid.uuid4().hex[:6]}@convertxai.com",
             username=f"jobs_{uuid.uuid4().hex[:6]}",
             hashed_password=hash_password("Password123!"),
             role=UserRole.USER.value,
@@ -163,7 +163,7 @@ async def test_jobs_pagination_envelope():
         session.add(user)
 
         # Add 3 jobs
-        for i in range(3):
+        for _i in range(3):
             session.add(
                 Job(
                     id=str(uuid.uuid4()),
@@ -189,7 +189,7 @@ async def test_admin_logs_pagination_envelope():
     async with AsyncSessionLocal() as session:
         admin_user = User(
             id=str(uuid.uuid4()),
-            email=f"admin_{uuid.uuid4().hex[:6]}@docuflow.ai",
+            email=f"admin_{uuid.uuid4().hex[:6]}@convertxai.com",
             username=f"admin_{uuid.uuid4().hex[:6]}",
             hashed_password=hash_password("Password123!"),
             role=UserRole.ADMIN.value,

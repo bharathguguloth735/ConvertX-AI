@@ -1,13 +1,13 @@
 """
-DocuFlow AI — Video Service
+ConvertXAI — Video Service
 All video processing using FFmpeg.
 """
-import io
+
 import os
 import subprocess
 import tempfile
-import shutil
 from typing import List, Optional
+
 from app.services.audio.audio_service import AudioService
 
 
@@ -23,8 +23,7 @@ class VideoService:
             raise RuntimeError(f"FFmpeg error: {result.stderr.decode('utf-8', errors='replace')[:500]}")
 
     @staticmethod
-    def cut_video(video_bytes: bytes, start_seconds: float, end_seconds: float,
-                  video_format: str = "mp4") -> bytes:
+    def cut_video(video_bytes: bytes, start_seconds: float, end_seconds: float, video_format: str = "mp4") -> bytes:
         """Cut video between start and end time."""
         with tempfile.TemporaryDirectory() as tmpdir:
             in_path = os.path.join(tmpdir, f"input.{video_format}")
@@ -32,13 +31,9 @@ class VideoService:
             with open(in_path, "wb") as f:
                 f.write(video_bytes)
             duration = end_seconds - start_seconds
-            VideoService._ffmpeg([
-                "-ss", str(start_seconds),
-                "-i", in_path,
-                "-t", str(duration),
-                "-c", "copy",
-                out_path
-            ])
+            VideoService._ffmpeg(
+                ["-ss", str(start_seconds), "-i", in_path, "-t", str(duration), "-c", "copy", out_path]
+            )
             with open(out_path, "rb") as f:
                 return f.read()
 
@@ -67,12 +62,7 @@ class VideoService:
 
             # First try stream copy
             try:
-                VideoService._ffmpeg([
-                    "-f", "concat", "-safe", "0",
-                    "-i", concat_list,
-                    "-c", "copy",
-                    out_path
-                ])
+                VideoService._ffmpeg(["-f", "concat", "-safe", "0", "-i", concat_list, "-c", "copy", out_path])
                 if os.path.exists(out_path) and os.path.getsize(out_path) > 0:
                     with open(out_path, "rb") as f:
                         return f.read()
@@ -87,12 +77,22 @@ class VideoService:
                 filter_segments.append(f"[{i}:v][{i}:a]")
 
             filter_complex = f"{''.join(filter_segments)}concat=n={len(inputs)}:v=1:a=1[v][a]"
-            VideoService._ffmpeg(cmd_inputs + [
-                "-filter_complex", filter_complex,
-                "-map", "[v]", "-map", "[a]",
-                "-c:v", "libx264", "-c:a", "aac",
-                out_path
-            ])
+            VideoService._ffmpeg(
+                cmd_inputs
+                + [
+                    "-filter_complex",
+                    filter_complex,
+                    "-map",
+                    "[v]",
+                    "-map",
+                    "[a]",
+                    "-c:v",
+                    "libx264",
+                    "-c:a",
+                    "aac",
+                    out_path,
+                ]
+            )
             with open(out_path, "rb") as f:
                 return f.read()
 
@@ -125,8 +125,9 @@ class VideoService:
                 return f.read()
 
     @staticmethod
-    def compress_video(video_bytes: bytes, crf: int = 28,
-                       video_format: str = "mp4", resolution: Optional[str] = None) -> bytes:
+    def compress_video(
+        video_bytes: bytes, crf: int = 28, video_format: str = "mp4", resolution: Optional[str] = None
+    ) -> bytes:
         """Compress video using H.264 with given CRF (lower = better quality)."""
         with tempfile.TemporaryDirectory() as tmpdir:
             in_path = os.path.join(tmpdir, f"input.{video_format}")
@@ -142,8 +143,7 @@ class VideoService:
                 return f.read()
 
     @staticmethod
-    def extract_audio(video_bytes: bytes, video_format: str = "mp4",
-                      audio_format: str = "mp3") -> bytes:
+    def extract_audio(video_bytes: bytes, video_format: str = "mp4", audio_format: str = "mp3") -> bytes:
         """Extract audio from video."""
         with tempfile.TemporaryDirectory() as tmpdir:
             in_path = os.path.join(tmpdir, f"input.{video_format}")
@@ -155,8 +155,7 @@ class VideoService:
                 return f.read()
 
     @staticmethod
-    def video_to_gif(video_bytes: bytes, video_format: str = "mp4",
-                     fps: int = 10, width: int = 480) -> bytes:
+    def video_to_gif(video_bytes: bytes, video_format: str = "mp4", fps: int = 10, width: int = 480) -> bytes:
         """Convert video to GIF."""
         with tempfile.TemporaryDirectory() as tmpdir:
             in_path = os.path.join(tmpdir, f"input.{video_format}")
@@ -165,22 +164,25 @@ class VideoService:
             with open(in_path, "wb") as f:
                 f.write(video_bytes)
             # Generate palette for better quality
-            VideoService._ffmpeg([
-                "-i", in_path,
-                "-vf", f"fps={fps},scale={width}:-1:flags=lanczos,palettegen",
-                palette_path
-            ])
-            VideoService._ffmpeg([
-                "-i", in_path, "-i", palette_path,
-                "-filter_complex", f"fps={fps},scale={width}:-1:flags=lanczos[x];[x][1:v]paletteuse",
-                out_path
-            ])
+            VideoService._ffmpeg(
+                ["-i", in_path, "-vf", f"fps={fps},scale={width}:-1:flags=lanczos,palettegen", palette_path]
+            )
+            VideoService._ffmpeg(
+                [
+                    "-i",
+                    in_path,
+                    "-i",
+                    palette_path,
+                    "-filter_complex",
+                    f"fps={fps},scale={width}:-1:flags=lanczos[x];[x][1:v]paletteuse",
+                    out_path,
+                ]
+            )
             with open(out_path, "rb") as f:
                 return f.read()
 
     @staticmethod
-    def extract_frames(video_bytes: bytes, video_format: str = "mp4",
-                       fps: float = 1.0) -> List[bytes]:
+    def extract_frames(video_bytes: bytes, video_format: str = "mp4", fps: float = 1.0) -> List[bytes]:
         """Extract frames from video at given FPS."""
         with tempfile.TemporaryDirectory() as tmpdir:
             in_path = os.path.join(tmpdir, f"input.{video_format}")
@@ -208,8 +210,7 @@ class VideoService:
                 return f.read()
 
     @staticmethod
-    def change_speed(video_bytes: bytes, speed: float = 2.0,
-                     video_format: str = "mp4") -> bytes:
+    def change_speed(video_bytes: bytes, speed: float = 2.0, video_format: str = "mp4") -> bytes:
         """Change video playback speed."""
         with tempfile.TemporaryDirectory() as tmpdir:
             in_path = os.path.join(tmpdir, f"input.{video_format}")
@@ -218,13 +219,19 @@ class VideoService:
                 f.write(video_bytes)
             audio_tempo = speed
             video_pts = 1 / speed
-            VideoService._ffmpeg([
-                "-i", in_path,
-                "-filter_complex",
-                f"[0:v]setpts={video_pts:.2f}*PTS[v];[0:a]atempo={audio_tempo:.2f}[a]",
-                "-map", "[v]", "-map", "[a]",
-                out_path
-            ])
+            VideoService._ffmpeg(
+                [
+                    "-i",
+                    in_path,
+                    "-filter_complex",
+                    f"[0:v]setpts={video_pts:.2f}*PTS[v];[0:a]atempo={audio_tempo:.2f}[a]",
+                    "-map",
+                    "[v]",
+                    "-map",
+                    "[a]",
+                    out_path,
+                ]
+            )
             with open(out_path, "rb") as f:
                 return f.read()
 
@@ -233,27 +240,36 @@ class VideoService:
         """Get video metadata using ffprobe or ffmpeg fallback."""
         import json
         import re
+
         with tempfile.TemporaryDirectory() as tmpdir:
             in_path = os.path.join(tmpdir, f"input.{video_format}")
             with open(in_path, "wb") as f:
                 f.write(video_bytes)
             try:
-                result = subprocess.run([
-                    "ffprobe", "-v", "quiet", "-print_format", "json",
-                    "-show_streams", "-show_format", in_path
-                ], capture_output=True, timeout=30)
+                result = subprocess.run(
+                    ["ffprobe", "-v", "quiet", "-print_format", "json", "-show_streams", "-show_format", in_path],
+                    capture_output=True,
+                    timeout=30,
+                )
                 if result.returncode == 0:
                     data = json.loads(result.stdout)
                     fmt = data.get("format", {})
                     streams = data.get("streams", [])
                     video_stream = next((s for s in streams if s.get("codec_type") == "video"), {})
                     audio_stream = next((s for s in streams if s.get("codec_type") == "audio"), {})
+                    from fractions import Fraction
+
+                    raw_fps = str(video_stream.get("r_frame_rate", "") or "")
+                    try:
+                        fps_val = float(Fraction(raw_fps)) if raw_fps else 24.0
+                    except (ValueError, ZeroDivisionError):
+                        fps_val = 24.0
                     return {
                         "duration": float(fmt.get("duration", 0)),
                         "size": int(fmt.get("size", 0)),
                         "width": int(video_stream.get("width", 0)),
                         "height": int(video_stream.get("height", 0)),
-                        "fps": eval(video_stream.get("r_frame_rate", "0/1")) if "/" in str(video_stream.get("r_frame_rate", "")) else 24.0,
+                        "fps": fps_val,
                         "video_codec": video_stream.get("codec_name"),
                         "audio_codec": audio_stream.get("codec_name"),
                         "bitrate": int(fmt.get("bit_rate", 0)),

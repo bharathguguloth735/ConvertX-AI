@@ -1,20 +1,22 @@
 """
-DocuFlow AI — AI Common Helpers & Schemas
+ConvertXAI — AI Common Helpers & Schemas
 Shared request schemas, text extraction, chunking, and retrieval routines.
 """
+
+import asyncio
 import io
 import json
-import uuid
 import logging
-import asyncio
-from typing import Optional, List, Tuple
+import uuid
+from typing import List, Optional, Tuple
+
 from pydantic import BaseModel
 
 from app.models import DocumentChunk
-from app.services.ai.ai_provider import ai_provider, cosine_similarity, compute_dense_embedding
+from app.services.ai.ai_provider import ai_provider
 from app.services.pdf.pdf_service import PDFService
 
-logger = logging.getLogger("docuflow.api.ai.common")
+logger = logging.getLogger("convertxai.api.ai.common")
 
 
 class SummarizeRequest(BaseModel):
@@ -33,6 +35,9 @@ class ChatHistoryItem(BaseModel):
 class AskDocumentRequest(BaseModel):
     file_id: Optional[str] = None
     document_id: Optional[str] = None
+    file_ids: Optional[List[str]] = None
+    document_ids: Optional[List[str]] = None
+    bundle_id: Optional[str] = None
     question: str
     model: Optional[str] = None
     history: Optional[List[ChatHistoryItem]] = None
@@ -87,33 +92,143 @@ def generate_dynamic_sample_questions(text: str, filename: str) -> List[str]:
         ]
 
 
+def generate_bundle_sample_questions(docs_info: List[dict]) -> List[str]:
+    """Generate intelligent cross-document comparative questions for multi-doc workspace bundles."""
+    titles = [d.get("filename", f"Doc {i + 1}") for i, d in enumerate(docs_info[:4])]
+    if not titles:
+        titles = ["Document A", "Document B"]
+
+    first = titles[0]
+    second = titles[1] if len(titles) > 1 else "the other documents"
+
+    return [
+        f"Compare the core findings, figures, and obligations between {first} and {second}.",
+        f"Provide a unified executive briefing synthesizing all {len(docs_info)} documents in this workspace.",
+        "Highlight any conflicting metrics, inconsistent dates, or contractual discrepancies across files.",
+        "Extract a master timeline of all deadlines, deliverables, and milestones across the documents.",
+        "What are the top 3 actionable cross-document conclusions?",
+    ]
+
+
 class TranslateRequest(BaseModel):
     text: str
     target_language: str
     source_language: str = "auto"
 
 
-def _extract_text_from_bytes(file_bytes: bytes, filename: str, mime_type: str = "") -> str:
-    """Extract text from file bytes using PDF text extraction or text decoding."""
-    text = ""
-    safe_name = filename.lower()
-    is_pdf = file_bytes.startswith(b"%PDF") or "pdf" in (mime_type or "").lower() or safe_name.endswith(".pdf")
+def _extract_pdf_text_with_ocr_fallback(
+    file_bytes: bytes,
+    filename: str = "",
+    min_native_words: int = 1,
+) -> str:
+    """Extract text from a PDF, falling back to neural OCR for scanned/image-only pages."""
+    import re
 
+    raw_pdf_text = ""
+    try:
+        raw_pdf_text = PDFService.pdf_to_text(file_bytes)
+    except Exception as exc:
+        logger.warning(f"Native PDF text extraction failed for '{filename}': {exc}")
+
+    meaningful = re.sub(r"---\s*Page\s*\d+\s*---", "", raw_pdf_text).strip()
+    if len(meaningful.split()) >= min_native_words and len(meaningful) >= 2:
+        return raw_pdf_text
+
+    try:
+        from app.api.ocr import _extract_text_and_markdown_from_pdf
+
+        ocr_text, _, _, _ = _extract_text_and_markdown_from_pdf(file_bytes)
+        ocr_clean = re.sub(
+            r"---\s*Page\s*\d+\s*---|\[No text detected on page\]|No recognizable text found in document\.",
+            "",
+            ocr_text,
+        ).strip()
+        if len(ocr_clean.split()) >= 1:
+            return ocr_text
+    except Exception as exc:
+        logger.warning(f"OCR fallback failed for scanned PDF '{filename}': {exc}")
+
+    return raw_pdf_text if meaningful else ""
+
+
+def _extract_text_from_bytes(file_bytes: bytes, filename: str, mime_type: str = "") -> str:
+    """Extract text from file bytes across modalities: PDF (with OCR fallback), DOCX, XLSX, PPTX, CSV, MD, TXT, HTML."""
+    text = ""
+    safe_name = (filename or "").lower()
+    mime = (mime_type or "").lower()
+
+    # 1. PDF (with scanned/image-only OCR fallback)
+    is_pdf = file_bytes.startswith(b"%PDF") or "pdf" in mime or safe_name.endswith(".pdf")
     if is_pdf:
+        text = _extract_pdf_text_with_ocr_fallback(file_bytes, filename, min_native_words=1)
+
+    # 2. DOCX / Word
+    if not text.strip() and (safe_name.endswith((".docx", ".doc")) or "word" in mime or "officedocument" in mime):
         try:
-            text = PDFService.pdf_to_text(file_bytes)
+            text = PDFService.docx_to_text(file_bytes)
+        except Exception:
+            try:
+                text = PDFService.docx_to_markdown(file_bytes)
+            except Exception:
+                text = ""
+
+    # 3. XLSX / Excel Spreadsheet
+    if not text.strip() and (safe_name.endswith((".xlsx", ".xls")) or "spreadsheet" in mime or "excel" in mime):
+        try:
+            import openpyxl
+
+            wb = openpyxl.load_workbook(io.BytesIO(file_bytes), data_only=True)
+            sheet_texts = []
+            for sheet_name in wb.sheetnames:
+                ws = wb[sheet_name]
+                rows_text = []
+                for row in ws.iter_rows(values_only=True):
+                    if any(c is not None for c in row):
+                        row_str = " | ".join(str(c).strip() if c is not None else "" for c in row)
+                        rows_text.append(f"| {row_str} |")
+                if rows_text:
+                    sheet_texts.append(f"### Sheet: {sheet_name}\n" + "\n".join(rows_text))
+            if sheet_texts:
+                text = "\n\n".join(sheet_texts)
         except Exception:
             text = ""
 
-    # Universal fallback: If text is empty or wasn't a binary PDF, try UTF-8 decoding
-    if not text.strip():
+    # 4. PPTX / Presentation
+    if not text.strip() and (safe_name.endswith((".pptx", ".ppt")) or "presentation" in mime or "powerpoint" in mime):
         try:
-            decoded = file_bytes.decode("utf-8", errors="ignore")
-            printable_ratio = sum(1 for c in decoded if c.isprintable() or c in "\n\r\t") / max(1, len(decoded))
-            if printable_ratio > 0.70 and len(decoded.strip()) > 5:
-                text = decoded
+            from pptx import Presentation
+
+            prs = Presentation(io.BytesIO(file_bytes))
+            slide_texts = []
+            for s_idx, slide in enumerate(prs.slides):
+                s_lines = []
+                for shape in slide.shapes:
+                    if getattr(shape, "has_text_frame", False):
+                        tf = getattr(shape, "text_frame", None)
+                        if tf:
+                            txt = getattr(tf, "text", "").strip()
+                            if txt:
+                                s_lines.append(txt)
+                if s_lines:
+                    slide_texts.append(f"--- Slide {s_idx + 1} ---\n" + "\n".join(s_lines))
+            if slide_texts:
+                text = "\n\n".join(slide_texts)
         except Exception:
-            pass
+            text = ""
+
+    # 5. Universal UTF-8 / Text fallback (CSV, TSV, Markdown, HTML, JSON, TXT)
+    # Never decode binary container bytes (PDF, ZIP/OOXML, OLE2) as raw text.
+    is_binary_container = is_pdf or file_bytes.startswith((b"%PDF", b"PK\x03\x04", b"\xd0\xcf\x11\xe0"))
+    if not text.strip() and not is_binary_container:
+        for enc in ("utf-8", "latin-1", "utf-16"):
+            try:
+                decoded = file_bytes.decode(enc, errors="ignore")
+                printable_ratio = sum(1 for c in decoded if c.isprintable() or c in "\n\r\t") / max(1, len(decoded))
+                if printable_ratio > 0.70 and len(decoded.strip()) > 5:
+                    text = decoded
+                    break
+            except Exception:
+                pass
 
     return text.strip()
 
@@ -121,14 +236,22 @@ def _extract_text_from_bytes(file_bytes: bytes, filename: str, mime_type: str = 
 def _format_document_title_and_bullets(text: str, filename: str, summary: str) -> Tuple[str, List[str]]:
     """Generate a clean document title and highlight bullet points."""
     import re
+
     lines = [l.strip() for l in text.split("\n") if l.strip()]
     title = ""
     comp_match = None
     type_match = None
     if lines:
         first_few = " ".join(lines[:5])
-        comp_match = re.search(r'([A-Z][A-Za-z0-9\s.,&-]+?(?:Pvt\.?\s*Ltd\.?|LLC|Inc\.?|Corp\.?|Services|Store|Delivery|Logistics|Technologies))', first_few)
-        type_match = re.search(r'(Order\s+Summary\s*(?:&|and)?\s*Receipt|Tax\s+Invoice|Invoice|Receipt|Purchase\s+Order|Summary|Agreement|Bill)', first_few, re.I)
+        comp_match = re.search(
+            r"([A-Z][A-Za-z0-9\s.,&-]+?(?:Pvt\.?\s*Ltd\.?|LLC|Inc\.?|Corp\.?|Services|Store|Delivery|Logistics|Technologies))",
+            first_few,
+        )
+        type_match = re.search(
+            r"(Order\s+Summary\s*(?:&|and)?\s*Receipt|Tax\s+Invoice|Invoice|Receipt|Purchase\s+Order|Summary|Agreement|Bill)",
+            first_few,
+            re.I,
+        )
         if comp_match and type_match:
             title = f"{comp_match.group(1).strip()} — {type_match.group(1).strip()}"
         elif comp_match:
@@ -150,19 +273,21 @@ def _format_document_title_and_bullets(text: str, filename: str, summary: str) -
             clean = line.lstrip("•-* ").strip()
             if len(clean) > 8:
                 bullet_points.append(clean)
-        elif re.match(r'^\d+[\.\)]\s+', line):
-            clean = re.sub(r'^\d+[\.\)]\s+', '', line).strip()
+        elif re.match(r"^\d+[\.\)]\s+", line):
+            clean = re.sub(r"^\d+[\.\)]\s+", "", line).strip()
             if len(clean) > 8:
                 bullet_points.append(clean)
 
     # 2. If no bullet points found, extract high-yield key factual sentences from text/summary
     if not bullet_points:
-        order_match = re.search(r'(?:Order ID|Invoice No|Receipt ID)[:\s]*([A-Za-z0-9\-_]+)', text, re.I)
-        date_match = re.search(r'(?:Order Date & Time|Date & Time|Date)[:\s]*([0-9A-Za-z\s,:]+?(?:AM|PM|\d{4}))', text, re.I)
-        cust_match = re.search(r'(?:Customer Name|Billed To)[:\s]*([A-Za-z\s.]+)', text, re.I)
-        total_match = re.search(r'(?:Total|Grand Total)[:\s]*([₹$€£]?\s*[\d,]+\.?\d*)', text, re.I)
-        email_match = re.search(r'[\w\.-]+@[\w\.-]+\.\w+', text)
-        phone_match = re.search(r'\+?\d[\d\s-]{8,}\d', text)
+        order_match = re.search(r"(?:Order ID|Invoice No|Receipt ID)[:\s]*([A-Za-z0-9\-_]+)", text, re.I)
+        date_match = re.search(
+            r"(?:Order Date & Time|Date & Time|Date)[:\s]*([0-9A-Za-z\s,:]+?(?:AM|PM|\d{4}))", text, re.I
+        )
+        cust_match = re.search(r"(?:Customer Name|Billed To)[:\s]*([A-Za-z\s.]+)", text, re.I)
+        total_match = re.search(r"(?:Total|Grand Total)[:\s]*([₹$€£]?\s*[\d,]+\.?\d*)", text, re.I)
+        email_match = re.search(r"[\w\.-]+@[\w\.-]+\.\w+", text)
+        phone_match = re.search(r"\+?\d[\d\s-]{8,}\d", text)
 
         if comp_match or order_match:
             lead = f"The document is an order summary and receipt from {comp_match.group(1).strip() if comp_match else 'the issuer'}"
@@ -189,39 +314,84 @@ def _format_document_title_and_bullets(text: str, filename: str, summary: str) -
 
     # Fallback to general sentences if still empty
     if not bullet_points:
-        sentences = [s.strip() for s in re.split(r'(?<=[.!?])\s+', summary if len(summary) > 60 else text) if len(s.strip()) > 15]
+        sentences = [
+            s.strip() for s in re.split(r"(?<=[.!?])\s+", summary if len(summary) > 60 else text) if len(s.strip()) > 15
+        ]
         for s in sentences[:4]:
             bullet_points.append(s)
 
     if not bullet_points:
         bullet_points = [
             f"The document '{filename}' has been analyzed and indexed.",
-            "All content is available for instant interactive document Q&A."
+            "All content is available for instant interactive document Q&A.",
         ]
 
     return title, bullet_points
 
 
-def _chunk_text(text: str, chunk_size: int = 500, overlap: int = 50) -> List[Tuple[str, int]]:
-    """Split text into overlapping chunks. Returns list of (chunk_text, page_number)."""
+def _chunk_text(
+    text: str,
+    chunk_size: int = 500,
+    overlap: int = 50,
+    doc_title: Optional[str] = None,
+) -> List[Tuple[str, int]]:
+    """
+    Split text into overlapping chunks with hierarchical Markdown table boundary preservation.
+    Ensures table headers are prepended to continuation chunks for accurate LLM tabular reasoning.
+    Returns list of (chunk_text, page_number).
+    """
     chunks = []
-    words = text.split()
-    i = 0
-    page_num = 1
-    while i < len(words):
-        chunk_words = words[i:i + chunk_size]
-        chunk = " ".join(chunk_words)
-        if "--- Page" in chunk:
-            try:
-                page_num = int(chunk.split("--- Page")[1].split("---")[0].strip())
-            except Exception:
-                pass
-        chunks.append((chunk, page_num))
-        i += chunk_size - overlap
-    return chunks
+    lines = text.split("\n")
+    current_words: List[str] = []
+    current_page = 1
+    active_table_header = ""
+
+    for line in lines:
+        line_clean = line.strip()
+        if "--- Page" in line_clean or "## Page" in line_clean or "--- Slide" in line_clean:
+            import re
+
+            m = re.search(r"(?:Page|Slide)\s*(\d+)", line_clean)
+            if m:
+                try:
+                    current_page = int(m.group(1))
+                except Exception:
+                    pass
+
+        # Detect table headers to prevent row severance
+        if line_clean.startswith("|") and line_clean.endswith("|"):
+            if not active_table_header:
+                active_table_header = line_clean
+        elif not line_clean.startswith("|") and active_table_header:
+            active_table_header = ""
+
+        words = line.split()
+        if not words:
+            continue
+
+        current_words.extend(words)
+
+        if len(current_words) >= chunk_size:
+            chunk_body = " ".join(current_words[:chunk_size])
+            if active_table_header and not chunk_body.startswith(active_table_header):
+                chunk_body = f"{active_table_header}\n{chunk_body}"
+            if doc_title:
+                chunk_body = f"[{doc_title} | Page {current_page}]\n{chunk_body}"
+            chunks.append((chunk_body, current_page))
+            current_words = current_words[chunk_size - overlap :]
+
+    if current_words:
+        chunk_body = " ".join(current_words)
+        if doc_title:
+            chunk_body = f"[{doc_title} | Page {current_page}]\n{chunk_body}"
+        chunks.append((chunk_body, current_page))
+
+    return chunks if chunks else [(" ".join(text.split()[:chunk_size]), 1)]
 
 
-async def _build_document_chunks(file_id: str, text: str, chunk_size: int = 500, overlap: int = 50) -> List[DocumentChunk]:
+async def _build_document_chunks(
+    file_id: str, text: str, chunk_size: int = 500, overlap: int = 50
+) -> List[DocumentChunk]:
     """Chunk text and compute embeddings concurrently with a bounded semaphore."""
     chunks = _chunk_text(text, chunk_size=chunk_size, overlap=overlap)
     sem = asyncio.Semaphore(10)
@@ -238,13 +408,12 @@ async def _build_document_chunks(file_id: str, text: str, chunk_size: int = 500,
                 embedding_json=json.dumps(emb),
             )
 
-    doc_chunks = await asyncio.gather(
-        *[_embed_single(i, c_text, p_num) for i, (c_text, p_num) in enumerate(chunks)]
-    )
+    doc_chunks = await asyncio.gather(*[_embed_single(i, c_text, p_num) for i, (c_text, p_num) in enumerate(chunks)])
 
     # Sync chunks to MongoDB Atlas asynchronously (Option A: Hybrid Architecture)
     try:
         from app.services.mongo_service import DocumentChunkRepository
+
         mongo_chunks = [
             {
                 "id": c.id,
@@ -265,6 +434,7 @@ async def _build_document_chunks(file_id: str, text: str, chunk_size: int = 500,
 async def background_build_and_index_chunks(file_id: str, text: str, chunk_size: int = 500, overlap: int = 50):
     """Background task to build document chunks and save to SQL db out-of-band."""
     from app.database import AsyncSessionLocal
+
     try:
         async with AsyncSessionLocal() as session:
             doc_chunks = await _build_document_chunks(file_id, text, chunk_size, overlap)
@@ -276,115 +446,68 @@ async def background_build_and_index_chunks(file_id: str, text: str, chunk_size:
 
 
 import httpx
+
 from app.config import settings
+
 
 async def retrieve_top_chunks(chunks: List[DocumentChunk], question: str, top_k: int = 6) -> List[DocumentChunk]:
     """
-    Hybrid RAG retrieval combining dense vector similarity with lexical BM25/keyword scoring.
+    Hybrid RAG retrieval combining dense vector similarity with lexical BM25 term frequency scoring,
+    fused using Reciprocal Rank Fusion (RRF) and optional Cohere cross-encoder re-ranking.
     """
     if len(chunks) <= top_k:
         return list(chunks)
-
-    import re
-    import math
-
-    stop_words = {
-        "what", "when", "where", "which", "how", "does", "have", "this", "that", "tell", "show",
-        "give", "with", "from", "about", "could", "would", "should", "there", "their", "they"
-    }
-    q_words = [w for w in re.findall(r'\w{3,}', question.lower()) if w not in stop_words]
-    tokens = [w for w in re.findall(r'\w+', question.lower()) if len(w) > 2]
-    q_bigrams = [f"{tokens[i]} {tokens[i+1]}" for i in range(len(tokens) - 1)]
 
     try:
         q_emb = await ai_provider.embed(question)
     except Exception:
         q_emb = []
 
-    scored_chunks = []
-    raw_lexical_scores = []
-    vector_scores = []
+    from app.services.ai.hybrid_search import hybrid_search_retrieve
 
-    for c in chunks:
-        c_low = c.content.lower()
-        lex_score = 0.0
-
-        for w in q_words:
-            cnt = c_low.count(w)
-            if cnt > 0:
-                lex_score += 1.0 + math.log(cnt)
-
-        for bg in q_bigrams:
-            if bg in c_low:
-                lex_score += 3.5
-
-        if any(k in c_low for k in ["total", "amount", "invoice", "receipt", "order", "date", "customer", "bill to", "tax"]):
-            lex_score += 1.5
-
-        matched_unique_words = sum(1 for w in q_words if w in c_low)
-        if len(q_words) > 0 and (matched_unique_words / len(q_words)) >= 0.5:
-            lex_score += 2.0 * matched_unique_words
-
-        v_score = 0.0
-        if q_emb and c.embedding_json:
+    def _extract_chunk_emb(c: DocumentChunk) -> Optional[List[float]]:
+        if c.embedding_json:
             try:
-                c_emb = json.loads(c.embedding_json)
-                v_score = max(0.0, cosine_similarity(q_emb, c_emb))
+                return json.loads(c.embedding_json)
             except Exception:
-                v_score = 0.0
-        elif q_emb:
-            try:
-                c_emb = compute_dense_embedding(c.content)
-                v_score = max(0.0, cosine_similarity(q_emb, c_emb))
-            except Exception:
-                v_score = 0.0
+                return None
+        return None
 
-        raw_lexical_scores.append(lex_score)
-        vector_scores.append(v_score)
+    # Retrieve top candidates via Reciprocal Rank Fusion (RRF)
+    # Fetch top_k * 3 candidates if Cohere re-ranking is configured, else top_k
+    candidate_limit = top_k * 3 if settings.cohere_api_key else top_k
+    top_candidates = hybrid_search_retrieve(
+        query=question,
+        documents=chunks,
+        get_content=lambda c: c.content,
+        get_embedding=_extract_chunk_emb,
+        query_embedding=q_emb if q_emb else None,
+        top_k=candidate_limit,
+        rrf_k=60,
+        lexical_weight=0.5,
+        dense_weight=0.5,
+    )
 
-    max_lex = max(raw_lexical_scores) if raw_lexical_scores else 1.0
-    min_lex = min(raw_lexical_scores) if raw_lexical_scores else 0.0
-    lex_range = max_lex - min_lex if max_lex > min_lex else 1.0
-
-    for idx, c in enumerate(chunks):
-        norm_lex = (raw_lexical_scores[idx] - min_lex) / lex_range if max_lex > min_lex else (1.0 if raw_lexical_scores[idx] > 0 else 0.0)
-        norm_vec = vector_scores[idx]
-        hybrid_score = (0.5 * norm_lex) + (0.5 * norm_vec)
-        scored_chunks.append((hybrid_score, c))
-
-    scored_chunks.sort(key=lambda x: x[0], reverse=True)
-    
-    # Optional: Semantic Re-ranking (Cohere)
-    if settings.cohere_api_key:
+    # Optional: Cross-Encoder Semantic Re-ranking (Cohere)
+    if settings.cohere_api_key and top_candidates:
         try:
-            # Send top K*3 candidates for re-ranking
-            candidates = [c for _, c in scored_chunks[:top_k * 3]]
-            docs = [c.content for c in candidates]
+            docs = [c.content for c in top_candidates]
             async with httpx.AsyncClient(timeout=5.0) as client:
                 res = await client.post(
                     "https://api.cohere.ai/v1/rerank",
-                    headers={
-                        "Authorization": f"Bearer {settings.cohere_api_key}",
-                        "Content-Type": "application/json"
-                    },
-                    json={
-                        "query": question,
-                        "documents": docs,
-                        "model": "rerank-english-v3.0",
-                        "top_n": top_k
-                    }
+                    headers={"Authorization": f"Bearer {settings.cohere_api_key}", "Content-Type": "application/json"},
+                    json={"query": question, "documents": docs, "model": "rerank-english-v3.0", "top_n": top_k},
                 )
                 if res.status_code == 200:
                     data = res.json()
                     reranked_chunks = []
                     for result in data.get("results", []):
                         idx = result["index"]
-                        reranked_chunks.append(candidates[idx])
+                        reranked_chunks.append(top_candidates[idx])
                     return reranked_chunks
                 else:
-                    logger.warning(f"Cohere re-rank failed with {res.status_code}, falling back to hybrid RAG")
+                    logger.warning(f"Cohere re-rank failed with {res.status_code}, falling back to RRF hybrid RAG")
         except Exception as e:
-            logger.warning(f"Cohere re-rank error: {e}, falling back to hybrid RAG")
+            logger.warning(f"Cohere re-rank error: {e}, falling back to RRF hybrid RAG")
 
-    top = [c for _, c in scored_chunks[:top_k]]
-    return top if top else list(chunks[:top_k])
+    return list(top_candidates[:top_k])

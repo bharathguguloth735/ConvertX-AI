@@ -1,13 +1,14 @@
 """
-DocuFlow AI — Task Dispatcher with Resilient Celery & In-Process Fallback
+ConvertXAI — Task Dispatcher with Resilient Celery & In-Process Fallback
 Ensures background tasks never fail or hang when Redis/Celery workers are offline.
 """
+
 import logging
-import asyncio
-from typing import Callable, Any
+from typing import Any, Callable
+
 from fastapi import BackgroundTasks
 
-logger = logging.getLogger("docuflow.tasks")
+logger = logging.getLogger("convertxai.tasks")
 
 
 def _run_worker_task_in_thread(task_func: Callable, *args, **kwargs):
@@ -19,11 +20,7 @@ def _run_worker_task_in_thread(task_func: Callable, *args, **kwargs):
 
 
 async def dispatch_background_job(
-    job_id: str,
-    celery_task: Any,
-    background_tasks: BackgroundTasks,
-    *args,
-    **kwargs
+    job_id: str, celery_task: Any, background_tasks: BackgroundTasks, *args, **kwargs
 ) -> str:
     """
     Attempt to schedule via Celery distributed queue.

@@ -25,10 +25,13 @@ export interface ActiveSessionItem {
   email: string;
   username: string;
   role: string;
+  plan?: string;
   ip_address: string;
   user_agent: string;
   created_at: string | null;
   expires_at: string | null;
+  session_unlimited?: boolean;
+  session_timeout_label?: string;
 }
 
 export function SecurityView() {
@@ -206,8 +209,10 @@ export function SecurityView() {
           <p className="text-xs text-slate-500">Inspect live connected sessions and terminate unauthorized access immediately.</p>
         </div>
 
-        <Table headers={['User', 'Role', 'IP Address', 'Client / User Agent', 'Connected', 'Action']}>
-          {sessionsQuery.data?.items.map((sess) => (
+        <Table headers={['User', 'Role', 'IP Address', 'Client / User Agent', 'Connected', 'Session Expiry', 'Action']}>
+          {sessionsQuery.data?.items.map((sess) => {
+            const isUnlimited = Boolean(sess.session_unlimited || sess.role === 'admin' || !sess.expires_at);
+            return (
             <tr key={sess.id} className="hover:bg-slate-50/70 transition-colors">
               <td className="px-4 py-3.5">
                 <p className="text-slate-900 font-bold text-xs">{sess.username}</p>
@@ -223,6 +228,22 @@ export function SecurityView() {
               <td className="px-4 py-3.5 text-xs text-slate-500 whitespace-nowrap">
                 {sess.created_at ? new Date(sess.created_at).toLocaleString() : '—'}
               </td>
+              <td className="px-4 py-3.5 text-xs whitespace-nowrap">
+                {isUnlimited ? (
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                    Unlimited (Never Expires)
+                  </span>
+                ) : (
+                  <div>
+                    <span className="font-semibold text-slate-700 block">
+                      {new Date(sess.expires_at!).toLocaleString()}
+                    </span>
+                    <span className="text-[10px] font-medium text-slate-400 uppercase">
+                      {sess.plan ? `${sess.plan} · ` : ''}{sess.session_timeout_label || 'Timed'}
+                    </span>
+                  </div>
+                )}
+              </td>
               <td className="px-4 py-3.5">
                 <button
                   disabled={revokeSessionMutation.isPending}
@@ -233,7 +254,8 @@ export function SecurityView() {
                 </button>
               </td>
             </tr>
-          ))}
+            );
+          })}
         </Table>
       </div>
     </div>

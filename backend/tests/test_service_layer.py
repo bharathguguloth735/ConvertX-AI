@@ -1,26 +1,28 @@
 """
-DocuFlow AI — Service Layer Unit Tests
+ConvertXAI — Service Layer Unit Tests
 Tests core functionality for PDFService, StorageService, and AIProvider.
 """
-import pytest
+
 import io
+
 import fitz  # PyMuPDF
+import pytest
+from app.services.ai.ai_provider import (
+    ai_provider,
+    compute_dense_embedding,
+    cosine_similarity,
+)
 from app.services.pdf.pdf_service import PDFService
 from app.services.storage.storage_service import (
     LocalStorageService,
     S3StorageService,
     generate_signed_download_token,
-    verify_signed_download_token,
     generate_storage_path,
-)
-from app.services.ai.ai_provider import (
-    ai_provider,
-    cosine_similarity,
-    compute_dense_embedding,
+    verify_signed_download_token,
 )
 
 
-def _create_sample_pdf(num_pages: int = 3, text_prefix: str = "DocuFlow Page") -> bytes:
+def _create_sample_pdf(num_pages: int = 3, text_prefix: str = "ConvertXAI Page") -> bytes:
     """Helper to generate a valid multi-page PDF in memory."""
     doc = fitz.open()
     for i in range(num_pages):
@@ -35,8 +37,8 @@ def _create_sample_pdf(num_pages: int = 3, text_prefix: str = "DocuFlow Page") -
 
 # ── 1. PDFService Tests ────────────────────────────────────────────────────────
 
-class TestPDFServiceLayer:
 
+class TestPDFServiceLayer:
     def test_pdf_metadata_and_text(self):
         pdf_bytes = _create_sample_pdf(num_pages=2, text_prefix="Hello World Page")
         meta = PDFService.get_pdf_metadata(pdf_bytes)
@@ -110,8 +112,8 @@ class TestPDFServiceLayer:
 
 # ── 2. StorageService Tests ───────────────────────────────────────────────────
 
-class TestStorageServiceLayer:
 
+class TestStorageServiceLayer:
     @pytest.mark.asyncio
     async def test_local_storage_lifecycle(self, tmp_path):
         service = LocalStorageService(base_path=str(tmp_path))
@@ -121,7 +123,7 @@ class TestStorageServiceLayer:
         assert healthy is True
 
         # Upload
-        content = b"DocuFlow Storage Test File"
+        content = b"ConvertXAI Storage Test File"
         path = "test_user/document.txt"
         stored_path = await service.upload(content, path, "text/plain")
         assert stored_path == path
@@ -173,8 +175,8 @@ class TestStorageServiceLayer:
 
 # ── 3. AIProvider Tests ───────────────────────────────────────────────────────
 
-class TestAIProviderLayer:
 
+class TestAIProviderLayer:
     def test_vector_embeddings_and_cosine_similarity(self):
         vec1 = compute_dense_embedding("Financial revenue growth in quarterly report")
         vec2 = compute_dense_embedding("Financial earnings increase this quarter")
@@ -189,10 +191,10 @@ class TestAIProviderLayer:
 
     @pytest.mark.asyncio
     async def test_heuristic_summary_and_qna_fallback(self):
-        text = "DocuFlow AI provides intelligent document workflow automation and batch conversions."
+        text = "ConvertXAI provides intelligent document workflow automation and batch conversions."
         summary = await ai_provider.summarize(text, style="short")
         assert len(summary) > 0
 
         # Ask question fallback
-        answer = await ai_provider.answer_question("What does DocuFlow AI provide?", [text])
+        answer = await ai_provider.answer_question("What does ConvertXAI provide?", [text])
         assert len(answer) > 0

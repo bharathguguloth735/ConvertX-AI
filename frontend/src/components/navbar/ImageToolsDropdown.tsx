@@ -1,14 +1,15 @@
 import React, { useRef } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronDown, ArrowRight } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { ChevronDown, ShieldCheck, Zap, RefreshCw, Sliders, Cpu } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  IMAGE_CONVERT_TOOLS,
-  IMAGE_MODIFY_TOOLS,
-  IMAGE_OPTIMIZE_TOOLS,
+  IMAGE_CONVERT_STUDIO,
+  IMAGE_MODIFY_STUDIO,
+  IMAGE_OPTIMIZE_STUDIO,
   ImageSquareIcon,
 } from './navConstants';
-import { DropdownPortal } from './DropdownPortal';
+import { DropdownPortal, useDropdownCaretOffset } from './DropdownPortal';
 
 interface ImageToolsDropdownProps {
   isOpen: boolean;
@@ -16,7 +17,7 @@ interface ImageToolsDropdownProps {
   onClose: () => void;
   onMouseEnter: () => void;
   onMouseLeave: () => void;
-  dropdownRef: React.RefObject<HTMLDivElement>;
+  dropdownRef: React.RefObject<HTMLDivElement | null>;
   currentPath: string;
 }
 
@@ -29,7 +30,10 @@ export const ImageToolsDropdown: React.FC<ImageToolsDropdownProps> = ({
   dropdownRef,
   currentPath,
 }) => {
+  const { t } = useTranslation();
   const buttonRef = useRef<HTMLButtonElement>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const caretOffset = useDropdownCaretOffset(buttonRef, cardRef, isOpen, 700);
 
   const isActive =
     isOpen ||
@@ -38,31 +42,34 @@ export const ImageToolsDropdown: React.FC<ImageToolsDropdownProps> = ({
   return (
     <div
       ref={dropdownRef}
-      className="relative"
+      className="relative shrink-0"
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
     >
       <button
         ref={buttonRef}
         onClick={onToggle}
-        className={`inline-flex items-center gap-1.5 py-1 px-2.5 rounded-lg transition-colors cursor-pointer ${
-          isActive
-            ? 'text-blue-600 bg-blue-50 font-semibold'
-            : 'hover:text-blue-600 hover:bg-slate-100/80'
-        }`}
-      >
-        <span>Image Converter</span>
-        <ChevronDown
-          className={`w-3.5 h-3.5 transition-transform duration-200 ${
-            isOpen ? 'rotate-180 text-blue-600' : 'text-slate-400'
+        className={`inline-flex items-center gap-1.5 py-1.5 px-2 xl:px-2.5 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 ${isActive
+          ? 'text-brand-600 bg-brand-50 dark:bg-brand-950/60 dark:text-brand-400 font-semibold'
+          : 'text-slate-700 dark:text-slate-200 hover:text-brand-600 dark:hover:text-brand-400 hover:bg-slate-100/80 dark:hover:bg-slate-800/80'
           }`}
+        id="image-tools-menu-trigger"
+        aria-haspopup="true"
+        aria-expanded={isOpen}
+        aria-label={isOpen ? 'Close Image Studio menu' : 'Open Image Studio menu'}
+      >
+        <span className="whitespace-nowrap">{t('nav.imageTools', 'Image Studio')}</span>
+        <ChevronDown
+          aria-hidden="true"
+          className={`w-4 h-4 shrink-0 transition-transform duration-200 ${isOpen ? 'rotate-180 text-brand-600' : 'text-slate-400'
+            }`}
         />
       </button>
 
       <DropdownPortal
-        anchorRef={buttonRef as React.RefObject<HTMLElement>}
+        anchorRef={buttonRef}
         isOpen={isOpen}
-        align="right"
+        align="viewport-center"
         onMouseEnter={onMouseEnter}
         onMouseLeave={onMouseLeave}
       >
@@ -73,136 +80,188 @@ export const ImageToolsDropdown: React.FC<ImageToolsDropdownProps> = ({
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 6, scale: 0.98 }}
               transition={{ duration: 0.15, ease: 'easeOut' }}
-              className="mt-2 w-[720px] max-w-[92vw] bg-white rounded-2xl shadow-2xl border border-slate-200/80 p-6 text-slate-900"
+              className="pt-2 pointer-events-auto max-w-full"
             >
-              {/* Caret */}
-              <div className="absolute -top-2 right-24 w-4 h-4 bg-white border-t border-l border-slate-200/80 transform rotate-45" />
+              <div className="relative max-w-full">
+                {/* Dynamically Aligned Caret */}
+                <div
+                  style={{ left: `${caretOffset}px` }}
+                  className="absolute -top-1.5 w-4 h-4 bg-white dark:bg-slate-900 rotate-45 border-t border-l border-slate-200/90 dark:border-slate-800 shadow-xs -translate-x-1/2 z-20"
+                />
 
-            <div className="relative z-10">
-              <div className="grid grid-cols-3 gap-6">
-                {/* 1. CONVERT IMAGES */}
-                <div>
-                  <div className="flex items-center justify-between mb-3">
-                    <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-                      CONVERT IMAGES
-                    </h3>
-                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200/60">
-                      Fast
-                    </span>
+                <div
+                  ref={cardRef}
+                  className="relative bg-white dark:bg-slate-900 rounded-3xl shadow-[0_25px_70px_-15px_rgba(0,0,0,0.35)] border border-slate-200/90 dark:border-slate-800 p-6 lg:p-7 w-[920px] max-w-full max-h-[calc(100vh-80px)] overflow-y-auto text-slate-900 dark:text-slate-100"
+                >
+                  <div className="relative z-10">
+                {/* Brand Studio Header Bar */}
+                <div className="flex items-center justify-between pb-4 mb-5 border-b border-slate-100 dark:border-slate-800">
+                  <div className="flex items-center gap-3">
+                    <div className="w-8 h-8 rounded-xl bg-amber-50 dark:bg-amber-950/70 border border-amber-200/80 dark:border-amber-800/70 text-amber-600 dark:text-amber-400 flex items-center justify-center shadow-2xs">
+                      <Sliders className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <h2 className="text-sm font-black text-slate-900 dark:text-white tracking-tight">
+                          ConvertX Image Studio
+                        </h2>
+                        <span className="text-[10px] font-bold text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/60 px-2 py-0.5 rounded-full border border-amber-200/80 dark:border-amber-800/70">
+                          Lossless Engine
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 font-normal">
+                        Universal image formatting, government exam sizing &amp; batch optimization.
+                      </p>
+                    </div>
                   </div>
-                  <div className="space-y-1">
-                    {IMAGE_CONVERT_TOOLS.map((item) => (
-                      <Link
-                        key={item.to}
-                        to={item.to}
-                        onClick={onClose}
-                        className="flex items-start gap-2.5 p-2 rounded-xl hover:bg-slate-50 transition-colors group cursor-pointer"
-                      >
-                        <ImageSquareIcon iconKey={item.iconKey} />
-                        <div className="flex-1 min-w-0">
-                          <div className="font-semibold text-xs text-slate-800 group-hover:text-blue-600 transition-colors">
-                            {item.title}
-                          </div>
-                          <div className="text-[11px] text-slate-400 leading-tight truncate">
-                            {item.desc}
-                          </div>
-                        </div>
-                      </Link>
-                    ))}
+                  <div className="hidden sm:flex items-center gap-3.5 text-xs text-slate-500 font-medium">
+                    <span className="flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-300">
+                      <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+                      100% Private Processing
+                    </span>
+                    <span className="flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-300">
+                      <Zap className="w-3.5 h-3.5 text-brand-600 dark:text-brand-400" />
+                      Lossless Compression
+                    </span>
                   </div>
                 </div>
 
-                {/* 2. MODIFY & TRANSFORM */}
-                <div>
-                  <div className="flex items-center justify-between mb-3">
-                    <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-                      MODIFY & TRANSFORM
-                    </h3>
-                  </div>
+                {/* 3 Perfectly Balanced Distinct Columns */}
+                <div className="grid grid-cols-3 gap-6 items-start">
+                  {/* Column 1: Format Conversions */}
                   <div className="space-y-1">
-                    {IMAGE_MODIFY_TOOLS.map((item) => (
-                      <Link
-                        key={item.to}
-                        to={item.to}
-                        onClick={onClose}
-                        className="flex items-start gap-2.5 p-2 rounded-xl hover:bg-slate-50 transition-colors group cursor-pointer"
-                      >
-                        <ImageSquareIcon iconKey={item.iconKey} />
-                        <div className="flex-1 min-w-0">
-                          <div className="font-semibold text-xs text-slate-800 group-hover:text-blue-600 transition-colors">
-                            {item.title}
-                          </div>
-                          <div className="text-[11px] text-slate-400 leading-tight truncate">
-                            {item.desc}
-                          </div>
-                        </div>
-                      </Link>
-                    ))}
-                  </div>
-                </div>
-
-                {/* 3. OPTIMIZE & EXTRACT */}
-                <div>
-                  <div className="flex items-center justify-between mb-3">
-                    <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-                      OPTIMIZE & EXTRACT
-                    </h3>
-                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200/60">
-                      Pro
-                    </span>
-                  </div>
-                  <div className="space-y-1">
-                    {IMAGE_OPTIMIZE_TOOLS.map((item) => (
-                      <Link
-                        key={item.to}
-                        to={item.to}
-                        onClick={onClose}
-                        className="flex items-start gap-2.5 p-2 rounded-xl hover:bg-slate-50 transition-colors group cursor-pointer"
-                      >
-                        <ImageSquareIcon iconKey={item.iconKey} />
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <span
-                              className={`font-semibold text-xs transition-colors ${
-                                item.highlightGreen
-                                  ? 'text-emerald-700 font-bold group-hover:text-emerald-800'
-                                  : 'text-slate-800 group-hover:text-blue-600'
-                              }`}
-                            >
+                    <div className="flex items-center gap-2 mb-3 px-1">
+                      <span className="w-6 h-6 rounded-lg bg-blue-50 border border-blue-200/70 text-blue-600 flex items-center justify-center shadow-2xs">
+                        <RefreshCw className="w-3.5 h-3.5" />
+                      </span>
+                      <div>
+                        <h3 className="text-xs font-black text-slate-900 dark:text-white uppercase tracking-wider">
+                          Format Conversion
+                        </h3>
+                        <span className="text-[10px] text-slate-500 dark:text-slate-400 font-medium block">
+                          Universal Translation
+                        </span>
+                      </div>
+                    </div>
+                    <div className="space-y-0.5">
+                      {IMAGE_CONVERT_STUDIO.map((item) => (
+                        <Link
+                          key={item.to}
+                          to={item.to}
+                          onClick={onClose}
+                          className="flex items-center gap-2.5 py-1.5 px-2 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors group cursor-pointer"
+                        >
+                          <ImageSquareIcon iconKey={item.iconKey || 'img_convert'} />
+                          <div className="min-w-0">
+                            <span className="block font-bold text-xs text-slate-900 dark:text-slate-200 group-hover:text-brand-600 dark:group-hover:text-brand-400 transition-colors truncate">
                               {item.title}
                             </span>
-                            {item.highlightGreen && (
-                              <span className="text-[9px] font-bold px-1 py-0.2 rounded bg-emerald-100 text-emerald-800">
-                                -85%
+                            {item.desc && (
+                              <span className="block text-[10px] text-slate-500 dark:text-slate-400 truncate font-medium">
+                                {item.desc}
                               </span>
                             )}
                           </div>
-                          <div className="text-[11px] text-slate-400 leading-tight truncate">
-                            {item.desc}
+                        </Link>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Column 2: Precision Sizing & Templates */}
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2 mb-3 px-1">
+                      <span className="w-6 h-6 rounded-lg bg-pink-50 border border-pink-200/70 text-pink-600 flex items-center justify-center shadow-2xs">
+                        <Sliders className="w-3.5 h-3.5" />
+                      </span>
+                      <div>
+                        <h3 className="text-xs font-black text-slate-900 dark:text-white uppercase tracking-wider">
+                          Dimensions &amp; Sizing
+                        </h3>
+                        <span className="text-[10px] text-slate-500 dark:text-slate-400 font-medium block">
+                          Presets &amp; Templates
+                        </span>
+                      </div>
+                    </div>
+                    <div className="space-y-0.5">
+                      {IMAGE_MODIFY_STUDIO.map((item) => (
+                        <Link
+                          key={item.to}
+                          to={item.to}
+                          onClick={onClose}
+                          className="flex items-center gap-2.5 py-1.5 px-2 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors group cursor-pointer"
+                        >
+                          <ImageSquareIcon iconKey={item.iconKey || 'img_resize'} />
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-bold text-xs text-slate-900 dark:text-slate-200 group-hover:text-brand-600 dark:group-hover:text-brand-400 transition-colors truncate">
+                                {item.title}
+                              </span>
+                              {item.isNew && (
+                                <span className="text-[9px] font-black uppercase text-brand-700 dark:text-brand-400 bg-brand-50 dark:bg-brand-950/60 px-1 py-0.2 rounded border border-brand-200/70 dark:border-brand-800/70">
+                                  Govt Exam
+                                </span>
+                              )}
+                            </div>
+                            {item.desc && (
+                              <span className="block text-[10px] text-slate-500 dark:text-slate-400 truncate font-medium">
+                                {item.desc}
+                              </span>
+                            )}
                           </div>
-                        </div>
-                      </Link>
-                    ))}
+                        </Link>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Column 3: Compression & Batch Automation */}
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2 mb-3 px-1">
+                      <span className="w-6 h-6 rounded-lg bg-emerald-50 border border-emerald-200/70 text-emerald-600 flex items-center justify-center shadow-2xs">
+                        <Cpu className="w-3.5 h-3.5" />
+                      </span>
+                      <div>
+                        <h3 className="text-xs font-black text-slate-900 dark:text-white uppercase tracking-wider">
+                          Optimize &amp; Batch
+                        </h3>
+                        <span className="text-[10px] text-slate-500 dark:text-slate-400 font-medium block">
+                          High Throughput
+                        </span>
+                      </div>
+                    </div>
+                    <div className="space-y-0.5">
+                      {IMAGE_OPTIMIZE_STUDIO.map((item) => (
+                        <Link
+                          key={item.to}
+                          to={item.to}
+                          onClick={onClose}
+                          className="flex items-center gap-2.5 py-1.5 px-2 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors group cursor-pointer"
+                        >
+                          <ImageSquareIcon iconKey={item.iconKey || 'img_compress'} />
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-bold text-xs text-slate-900 dark:text-slate-200 group-hover:text-brand-600 dark:group-hover:text-brand-400 transition-colors truncate">
+                                {item.title}
+                              </span>
+                              {item.title.includes('Compress') && (
+                                <span className="text-[9px] font-black px-1 py-0.2 rounded bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300">
+                                  -85%
+                                </span>
+                              )}
+                            </div>
+                            {item.desc && (
+                              <span className="block text-[10px] text-slate-500 dark:text-slate-400 truncate font-medium">
+                                {item.desc}
+                              </span>
+                            )}
+                          </div>
+                        </Link>
+                      ))}
+                    </div>
+                  </div>
+                </div>
                   </div>
                 </div>
               </div>
-
-              {/* Bottom quick banner */}
-              <div className="border-t border-slate-100 pt-3.5 mt-4 flex items-center justify-between text-xs">
-                <div className="flex items-center gap-2 text-slate-500">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                  <span>High-fidelity image conversions with metadata preservation</span>
-                </div>
-                <Link
-                  to="/tools/batch-converter"
-                  onClick={onClose}
-                  className="inline-flex items-center gap-1 font-semibold text-blue-600 hover:text-blue-700 transition-colors group"
-                >
-                  <span>Batch Process Files</span>
-                  <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
-                </Link>
-              </div>
-            </div>
             </motion.div>
           )}
         </AnimatePresence>

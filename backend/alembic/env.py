@@ -2,8 +2,8 @@ import os
 import sys
 from logging.config import fileConfig
 
-from sqlalchemy import engine_from_config, pool
 from alembic import context
+from sqlalchemy import engine_from_config, pool
 
 # Ensure backend root is on Python sys.path
 BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
@@ -12,7 +12,6 @@ if BASE_DIR not in sys.path:
 
 from app.config import settings
 from app.database import Base
-import app.models  # Register all ORM models with Base.metadata
 
 config = context.config
 
@@ -68,4 +67,3 @@ if context.is_offline_mode():
     run_migrations_offline()
 else:
     run_migrations_online()
-

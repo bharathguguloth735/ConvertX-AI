@@ -1,0 +1,25 @@
+title = "ConvertXAI Gitleaks Configuration"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Allowlist synthetic test fixtures, template examples, and removed historical test keys"
+
+paths = [
+  '''^\.env\.example$''',
+  '''^\.env\.staging\.example$''',
+  '''^API_SPECIFICATION\.md$''',
+  '''^DEPLOYMENT_RUNBOOK\.md$''',
+  '''^backend/app/security/ai_safety\.py$''',
+  '''^backend/tests/test_ai_safety\.py$''',
+  '''^backend/tests/test_audit_and_abuse_detection\.py$''',
+]
+
+regexes = [
+  '''rzp_test_TmiAX8Of6rGJlI''',
+  '''rzp_test_xxxxxxxxxxxx''',
+  '''rzp_live_xxx''',
+  '''CHANGE_ME_[A-Z0-9_]+''',
+  '''REPLACE_WITH_[A-Z0-9_]+''',
+]

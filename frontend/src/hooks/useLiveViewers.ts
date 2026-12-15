@@ -1,16 +1,46 @@
+/**
+ * @fileoverview Real-time live viewer counter and site telemetry tracker hook.
+ * Connects over WebSocket with keep-alive pings and automatic REST polling fallback.
+ */
+
 import { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
 
+/**
+ * Real-time viewer statistics and status returned by `useLiveViewers`.
+ */
 export interface LiveStats {
+  /**
+   * Approximate number of concurrent active users currently connected to ConvertXAI.
+   */
   liveViewers: number;
+
+  /**
+   * Cumulative page views recorded across all sessions.
+   */
   totalViews: number;
+
+  /**
+   * Cumulative count of unique client sessions recorded by the platform.
+   */
   uniqueViews: number;
+
+  /**
+   * Boolean flag indicating whether the real-time telemetry stream is actively connected.
+   */
   isLive: boolean;
 }
 
-const STORAGE_KEY = 'docuflow_client_uid';
-const STATS_CACHE_KEY = 'docuflow_stats_cache';
+const STORAGE_KEY = 'convertxai_client_uid';
+const STATS_CACHE_KEY = 'convertxai_stats_cache';
 
+/**
+ * Retrieves the persistent pseudo-anonymous client identifier from localStorage,
+ * or generates and caches a new unique identifier if none exists.
+ *
+ * @internal
+ * @returns {string} Unique client identifier token.
+ */
 function getOrCreateClientId(): string {
   try {
     let id = localStorage.getItem(STORAGE_KEY);
@@ -24,6 +54,12 @@ function getOrCreateClientId(): string {
   }
 }
 
+/**
+ * Reads previously cached telemetry statistics from localStorage for instant offline/initial rendering.
+ *
+ * @internal
+ * @returns {{ totalViews: number; uniqueViews: number; liveViewers: number }} Cached statistics snapshot.
+ */
 function getCachedStats(): { totalViews: number; uniqueViews: number; liveViewers: number } {
   try {
     const raw = localStorage.getItem(STATS_CACHE_KEY);
@@ -41,6 +77,14 @@ function getCachedStats(): { totalViews: number; uniqueViews: number; liveViewer
   return { totalViews: 0, uniqueViews: 0, liveViewers: 0 };
 }
 
+/**
+ * Persists current viewer telemetry statistics to localStorage.
+ *
+ * @internal
+ * @param {number} totalViews - Total page views count.
+ * @param {number} uniqueViews - Unique visitors count.
+ * @param {number} liveViewers - Current concurrent live viewers count.
+ */
 function saveCachedStats(totalViews: number, uniqueViews: number, liveViewers: number) {
   try {
     localStorage.setItem(STATS_CACHE_KEY, JSON.stringify({ totalViews, uniqueViews, liveViewers }));
@@ -49,6 +93,31 @@ function saveCachedStats(totalViews: number, uniqueViews: number, liveViewers: n
   }
 }
 
+/**
+ * `useLiveViewers` custom hook
+ *
+ * Subscribes to real-time viewer telemetry via dual-mode networking:
+ * 1. Immediate initial REST fetch against `/api/stats/viewers`.
+ * 2. Persistent full-duplex WebSocket connection (`/api/stats/ws`) with 20-second heartbeat keep-alive pings.
+ * 3. Automatic 3-second reconnection backoff on socket closure or disconnect.
+ * 4. Background REST synchronization interval every 25 seconds for reliable metric parity.
+ *
+ * @example
+ * ```tsx
+ * const LiveCounterBadge: React.FC = () => {
+ *   const { liveViewers, isLive } = useLiveViewers();
+ *
+ *   return (
+ *     <div className="flex items-center gap-2 text-xs font-semibold text-emerald-400">
+ *       <span className={`w-2 h-2 rounded-full ${isLive ? 'bg-emerald-500 animate-pulse' : 'bg-slate-500'}`} />
+ *       <span>{liveViewers} Active Users</span>
+ *     </div>
+ *   );
+ * };
+ * ```
+ *
+ * @returns {LiveStats} Current aggregate viewer statistics, unique visits, and live status.
+ */
 export const useLiveViewers = (): LiveStats => {
   const initialCache = getCachedStats();
   const [liveViewers, setLiveViewers] = useState<number>(initialCache.liveViewers);

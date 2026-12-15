@@ -1,15 +1,17 @@
 """
-DocuFlow AI — Jinja2 Email Template Renderer
+ConvertXAI — Jinja2 Email Template Renderer
 
 Loads and renders email templates from the `app/templates/` directory.
 Provides a centralized, maintainable alternative to inline HTML f-strings.
 """
-import os
+
 import logging
-from typing import Dict, Any
+import os
+from typing import Any, Dict
+
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
-logger = logging.getLogger("docuflow.templates")
+logger = logging.getLogger("convertxai.templates")
 
 # Resolve template directory relative to this file's package root
 _TEMPLATE_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "templates")

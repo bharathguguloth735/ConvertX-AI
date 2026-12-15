@@ -1,48 +1,56 @@
 import React from 'react';
 import { Info } from 'lucide-react';
 
+const HOW_IT_WORKS_STEPS = [
+  {
+    step: 1,
+    title: 'Copy Link',
+    description: 'Open Instagram, find the public Reel or video, and copy the link from the share menu.',
+    badgeClass: 'bg-brand-50 text-brand-600 border-brand-200',
+  },
+  {
+    step: 2,
+    title: 'Paste & Analyze',
+    description: 'Paste the link into the box above and click Download to retrieve HD media options.',
+    badgeClass: 'bg-slate-100 text-slate-700 border-slate-200',
+  },
+  {
+    step: 3,
+    title: 'Save in HD',
+    description: 'Click Download Video (MP4) or Audio (MP3) to save the file directly to your device.',
+    badgeClass: 'bg-emerald-50 text-emerald-600 border-emerald-200',
+  },
+] as const;
+
 export const SocialHowItWorks: React.FC = () => {
   return (
     <>
       {/* 3-Step How It Works Guide */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-10">
-        <div className="bg-white border border-slate-200 rounded-2xl p-5 text-center shadow-xs">
-          <div className="w-10 h-10 rounded-xl bg-pink-50 text-pink-600 font-black text-sm flex items-center justify-center mx-auto mb-3 border border-pink-200">
-            1
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
+        {HOW_IT_WORKS_STEPS.map((item) => (
+          <div
+            key={item.step}
+            className="bg-white border border-slate-200 rounded-2xl p-4 flex items-start gap-3 text-left sm:block sm:text-center shadow-xs"
+          >
+            <div
+              className={`w-9 h-9 rounded-xl font-black text-sm flex items-center justify-center shrink-0 sm:mx-auto sm:mb-2.5 border ${item.badgeClass}`}
+            >
+              {item.step}
+            </div>
+            <div className="min-w-0">
+              <h3 className="font-bold text-slate-900 text-sm mb-1">{item.title}</h3>
+              <p className="text-slate-600 text-xs leading-relaxed font-medium">{item.description}</p>
+            </div>
           </div>
-          <h3 className="font-bold text-slate-900 text-sm mb-1">Copy Link</h3>
-          <p className="text-slate-600 text-xs leading-relaxed font-medium">
-            Open Instagram, find the public Reel or video, and copy the link from the share menu.
-          </p>
-        </div>
-
-        <div className="bg-white border border-slate-200 rounded-2xl p-5 text-center shadow-xs">
-          <div className="w-10 h-10 rounded-xl bg-purple-50 text-purple-600 font-black text-sm flex items-center justify-center mx-auto mb-3 border border-purple-200">
-            2
-          </div>
-          <h3 className="font-bold text-slate-900 text-sm mb-1">Paste & Analyze</h3>
-          <p className="text-slate-600 text-xs leading-relaxed font-medium">
-            Paste the link into the box above and click Download to retrieve HD media options.
-          </p>
-        </div>
-
-        <div className="bg-white border border-slate-200 rounded-2xl p-5 text-center shadow-xs">
-          <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 font-black text-sm flex items-center justify-center mx-auto mb-3 border border-emerald-200">
-            3
-          </div>
-          <h3 className="font-bold text-slate-900 text-sm mb-1">Save in HD</h3>
-          <p className="text-slate-600 text-xs leading-relaxed font-medium">
-            Click Download Video (MP4) or Audio (MP3) to save the file directly to your device.
-          </p>
-        </div>
+        ))}
       </div>
 
       {/* Safety & Compliance Notice Box */}
-      <div className="rounded-2xl p-4 border border-amber-200 bg-amber-50 text-amber-900 text-xs leading-relaxed flex items-start gap-3 shadow-2xs">
-        <Info className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" />
-        <div>
-          <span className="font-bold text-amber-950">Important Notice:</span> This tool strictly accesses publicly available content. Private accounts and DRM-protected media are not accessed. Always respect content creators' rights when downloading and sharing media.
-        </div>
+      <div className="rounded-2xl px-3.5 py-3 sm:px-4 sm:py-3 border border-amber-200 dark:border-amber-800/70 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200 text-[11px] sm:text-xs leading-relaxed flex items-start sm:items-center gap-2.5 sm:gap-3 shadow-2xs">
+        <Info className="w-4 h-4 text-amber-600 dark:text-amber-400 flex-shrink-0 mt-0.5 sm:mt-0" />
+        <p className="min-w-0">
+          <span className="font-bold text-amber-950 dark:text-amber-100">Important Notice:</span> This tool strictly accesses publicly available content. Private or DRM-protected media are excluded — always respect creators&apos; rights.
+        </p>
       </div>
     </>
   );

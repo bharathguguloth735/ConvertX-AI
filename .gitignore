@@ -2,6 +2,7 @@
 .env
 .env.*
 !.env.example
+!.env.staging.example
 
 # Python
 __pycache__/
@@ -41,6 +42,23 @@ docuflow.db
 docuflow_test.db
 test.db
 
+# Celery
+celerybeat-schedule
+celerybeat.pid
+celerybeat-schedule.db
+
+# Large Mobile Build Archives & Flutter Artifacts
+*.zip
+docuflow_mobile_web_bundle.zip
+docuflow_mobile_app.zip
+docuflow_mobile/build/
+docuflow_mobile/.dart_tool/
+docuflow_mobile/.flutter-plugins*
+docuflow_mobile/.packages
+docuflow_mobile/android/.gradle/
+docuflow_mobile/android/local.properties
+docuflow_mobile/ios/Flutter/Generated.xcconfig
+
 # Secrets & Keys
 *.pem
 *.key
@@ -56,12 +74,28 @@ storage_local/
 social_temp/
 scratch_test.*
 
+# Debug & scratch scripts (not for source control)
+scratch_test_route.py
+inspect_doc.py
+verify_databases.py
+verify_security_fixes.py
+backend/inspect_doc.py
+backend/verify_databases.py
+backend/verify_security_fixes.py
+
 # Node / Frontend
 node_modules/
 dist/
 dist-ssr/
+storybook-static/
+.stryker-tmp/
+*.tsbuildinfo
 *.local
 .vite/
+
+# Backups & Mypy cache
+backups/
+.mypy_cache/
 
 # Testing & Reports
 .pytest_cache/
@@ -81,6 +115,14 @@ sample_document.pdf
 logs/
 server.stdout.log
 server.stderr.log
+
+# Mobile build artifacts (too large for git)
+docuflow_mobile_web_bundle.zip
+docuflow_mobile_app.zip
+
+# Celery beat schedule file
+celerybeat-schedule
+celerybeat.pid
 
 # IDE & OS
 .vscode/

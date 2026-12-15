@@ -1,22 +1,25 @@
 """
-DocuFlow AI — PDF Security & Privacy API Router
+ConvertXAI — PDF Security & Privacy API Router
 Handles password encryption/decryption and automated PII scanning & redactions.
 """
-import uuid
-import json
-from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
 
+import json
+import uuid
+from typing import Optional
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.pdf_common import _upload_temp_file
 from app.database import get_db
-from app.models import User, File as FileModel, FileStatus, ToolCategory
+from app.models import File as FileModel
+from app.models import FileStatus, ToolCategory, User
 from app.security.dependencies import get_current_user_or_guest
-from app.services.storage.storage_service import storage, generate_storage_path
+from app.security.file_validation import sanitize_filename
 from app.services.pdf.pdf_service import PDFService
 from app.services.pdf.pii_redaction_service import PIIRedactionService
-from app.security.file_validation import sanitize_filename
-from app.api.pdf_common import _upload_temp_file
+from app.services.storage.storage_service import generate_storage_path, storage
 
 router = APIRouter(tags=["PDF Security"])
 
@@ -36,12 +39,18 @@ async def protect_pdf(
         out_path = generate_storage_path(current_user.id, out_name, "outputs")
         await storage.upload(protected, out_path, "application/pdf")
         out_file = FileModel(
-            id=str(uuid.uuid4()), user_id=current_user.id,
-            original_filename=out_name, stored_filename=out_name,
-            storage_path=out_path, mime_type="application/pdf",
-            file_size=len(protected), file_extension=".pdf",
-            status=FileStatus.COMPLETED, tool_type="protect",
-            category=ToolCategory.PDF, is_output=True,
+            id=str(uuid.uuid4()),
+            user_id=current_user.id,
+            original_filename=out_name,
+            stored_filename=out_name,
+            storage_path=out_path,
+            mime_type="application/pdf",
+            file_size=len(protected),
+            file_extension=".pdf",
+            status=FileStatus.COMPLETED,
+            tool_type="protect",
+            category=ToolCategory.PDF,
+            is_output=True,
         )
         db.add(out_file)
         await db.flush()
@@ -70,12 +79,18 @@ async def unlock_pdf(
         out_path = generate_storage_path(current_user.id, out_name, "outputs")
         await storage.upload(unlocked, out_path, "application/pdf")
         out_file = FileModel(
-            id=str(uuid.uuid4()), user_id=current_user.id,
-            original_filename=out_name, stored_filename=out_name,
-            storage_path=out_path, mime_type="application/pdf",
-            file_size=len(unlocked), file_extension=".pdf",
-            status=FileStatus.COMPLETED, tool_type="unlock",
-            category=ToolCategory.PDF, is_output=True,
+            id=str(uuid.uuid4()),
+            user_id=current_user.id,
+            original_filename=out_name,
+            stored_filename=out_name,
+            storage_path=out_path,
+            mime_type="application/pdf",
+            file_size=len(unlocked),
+            file_extension=".pdf",
+            status=FileStatus.COMPLETED,
+            tool_type="unlock",
+            category=ToolCategory.PDF,
+            is_output=True,
         )
         db.add(out_file)
         await db.flush()
@@ -109,11 +124,16 @@ async def scan_pdf_pii(
         path = generate_storage_path(current_user.id, filename, "redact_sources")
         await storage.upload(file_bytes, path, "application/pdf")
         db_file = FileModel(
-            id=str(uuid.uuid4()), user_id=current_user.id,
-            original_filename=filename, stored_filename=filename,
-            storage_path=path, mime_type="application/pdf",
-            file_size=len(file_bytes), file_extension=".pdf",
-            status=FileStatus.COMPLETED, tool_type="scan_pii",
+            id=str(uuid.uuid4()),
+            user_id=current_user.id,
+            original_filename=filename,
+            stored_filename=filename,
+            storage_path=path,
+            mime_type="application/pdf",
+            file_size=len(file_bytes),
+            file_extension=".pdf",
+            status=FileStatus.COMPLETED,
+            tool_type="scan_pii",
             category=ToolCategory.PDF,
         )
         db.add(db_file)
@@ -173,21 +193,25 @@ async def apply_pdf_redactions(
         raise HTTPException(400, "Invalid redactions_json payload")
 
     try:
-        redacted_pdf = PIIRedactionService.apply_redactions(
-            file_bytes, redaction_items, strip_metadata=strip_metadata
-        )
+        redacted_pdf = PIIRedactionService.apply_redactions(file_bytes, redaction_items, strip_metadata=strip_metadata)
         base = original_name.rsplit(".", 1)[0]
         out_name = f"{base}_redacted.pdf"
         out_path = generate_storage_path(current_user.id, out_name, "outputs")
         await storage.upload(redacted_pdf, out_path, "application/pdf")
 
         out_file = FileModel(
-            id=str(uuid.uuid4()), user_id=current_user.id,
-            original_filename=out_name, stored_filename=out_name,
-            storage_path=out_path, mime_type="application/pdf",
-            file_size=len(redacted_pdf), file_extension=".pdf",
-            status=FileStatus.COMPLETED, tool_type="redact",
-            category=ToolCategory.PDF, is_output=True,
+            id=str(uuid.uuid4()),
+            user_id=current_user.id,
+            original_filename=out_name,
+            stored_filename=out_name,
+            storage_path=out_path,
+            mime_type="application/pdf",
+            file_size=len(redacted_pdf),
+            file_extension=".pdf",
+            status=FileStatus.COMPLETED,
+            tool_type="redact",
+            category=ToolCategory.PDF,
+            is_output=True,
         )
         db.add(out_file)
         await db.flush()

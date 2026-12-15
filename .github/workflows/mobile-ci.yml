@@ -1,0 +1,62 @@
+name: ConvertXAI Mobile CI/CD Pipeline
+
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - 'docuflow_mobile/**'
+      - '.github/workflows/mobile-ci.yml'
+  pull_request:
+    branches: [main, master]
+    paths:
+      - 'docuflow_mobile/**'
+      - '.github/workflows/mobile-ci.yml'
+
+jobs:
+  mobile-ci:
+    name: Flutter Lint, Test & Web/Android Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4.2.2
+
+      - name: Set up Java 17 (JDK)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Flutter Environment
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.24.x'
+          channel: 'stable'
+          cache: true
+          cache-key: "flutter-:os:-:channel:-:version:-:arch:-:hash:"
+
+      - name: Verify Flutter Installation
+        run: flutter doctor -v
+        working-directory: docuflow_mobile
+
+      - name: Install Dart/Flutter Dependencies
+        run: flutter pub get
+        working-directory: docuflow_mobile
+
+      - name: Analyze Flutter Code (Linting)
+        run: flutter analyze --fatal-infos
+        working-directory: docuflow_mobile
+        continue-on-error: true
+
+      - name: Run Flutter Unit & Widget Tests
+        run: flutter test --coverage
+        working-directory: docuflow_mobile
+
+      - name: Build Web Application Bundle
+        run: flutter build web --release --no-tree-shake-icons
+        working-directory: docuflow_mobile
+
+      - name: Build Android APK (Debug)
+        run: flutter build apk --debug
+        working-directory: docuflow_mobile

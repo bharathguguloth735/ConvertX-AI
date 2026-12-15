@@ -1,4 +1,4 @@
-// DocuFlow AI — Official GST Tax Invoice Generator & Downloader
+// ConvertXAI — Official Invoice Generator & Downloader
 import toast from 'react-hot-toast';
 
 export interface InvoiceTransactionData {
@@ -19,37 +19,63 @@ export interface InvoiceTransactionData {
 export function downloadTaxInvoice(tx: InvoiceTransactionData) {
   const planName = tx.plan_name || (tx.plan ? `${tx.plan.toUpperCase()} Plan` : 'Pro Plan');
   const planKey = (tx.plan || 'pro').toLowerCase();
-  const amount = tx.amount != null ? Number(tx.amount) : (planKey === 'student' ? 9 : planKey === 'business' ? 1999 : 499);
-  const txnId = tx.transaction_id || `TXN_DF_${Date.now().toString().slice(-8)}`;
-  const orderId = tx.order_id || `DF_ORD_${Date.now().toString().slice(-6)}`;
-  const bankRef = tx.bank_ref || `UTR_${Date.now().toString().slice(-10)}`;
-  const invoiceNum = tx.invoice_number || `INV-DF-2026-${txnId.slice(-6)}`;
-  const dateStr = tx.timestamp || (tx.created_at ? new Date(tx.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }));
+  const amount = tx.amount != null ? Number(tx.amount) : (planKey === 'student' ? 99 : planKey === 'business' ? 1999 : 499);
+  
+  // Standardize transaction, order, and invoice IDs with CNTAI prefix
+  let rawTxn = tx.transaction_id || `TXN_CNTAI_${Date.now().toString().slice(-8)}`;
+  if (rawTxn.startsWith('TXN_DF_')) {
+    rawTxn = rawTxn.replace(/^TXN_DF_/, 'TXN_CNTAI_');
+  } else if (rawTxn.startsWith('DF_')) {
+    rawTxn = rawTxn.replace(/^DF_/, 'TXN_CNTAI_');
+  } else if (rawTxn.startsWith('CNTAI_')) {
+    rawTxn = `TXN_${rawTxn}`;
+  } else if (!rawTxn.startsWith('TXN_CNTAI_') && !rawTxn.startsWith('TXN_')) {
+    rawTxn = `TXN_CNTAI_${rawTxn}`;
+  }
+  const txnId = rawTxn;
 
-  const subtotal = (amount / 1.18).toFixed(2);
-  const tax = (amount - Number(subtotal)).toFixed(2);
-  const cgst = (Number(tax) / 2).toFixed(2);
-  const sgst = (Number(tax) / 2).toFixed(2);
+  let rawOrder = tx.order_id || `CNTAI_ORD_${Date.now().toString().slice(-6)}`;
+  if (rawOrder.startsWith('DF_ORD_')) {
+    rawOrder = rawOrder.replace(/^DF_ORD_/, 'CNTAI_ORD_');
+  }
+  const orderId = rawOrder;
+
+  const bankRef = tx.bank_ref || `UTR_${Date.now().toString().slice(-10)}`;
+
+  let rawInvoice = tx.invoice_number || `INV-CNTAI-2026-${txnId.slice(-6).toUpperCase()}`;
+  if (rawInvoice.includes('INV-DF-')) {
+    rawInvoice = rawInvoice.replace('INV-DF-', 'INV-CNTAI-');
+  }
+  const invoiceNum = rawInvoice;
+
+  const dateStr = tx.timestamp || (tx.created_at ? new Date(tx.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }));
+  const formattedAmount = amount.toFixed(2);
+  const logoUrl = typeof window !== 'undefined' ? `${window.location.origin}/logo.png` : '/logo.png';
 
   const invoiceHtml = `
     <!DOCTYPE html>
     <html>
     <head>
-      <title>Tax Invoice - ${invoiceNum}</title>
+      <title>Invoice - ${invoiceNum}</title>
       <meta charset="utf-8" />
       <style>
         body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #1e293b; padding: 40px; margin: 0; background: #fff; }
         .invoice-box { max-width: 800px; margin: auto; border: 1px solid #e2e8f0; padding: 30px; border-radius: 12px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05); }
-        .header { display: flex; justify-content: space-between; border-bottom: 2px solid #3b5bfc; padding-bottom: 20px; margin-bottom: 25px; }
-        .logo { font-size: 24px; font-weight: 900; color: #0f172a; }
-        .logo span { color: #3b5bfc; }
+        .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #dc2626; padding-bottom: 18px; margin-bottom: 24px; }
+        .brand-wrap { display: flex; align-items: flex-start; gap: 14px; }
+        .brand-logo { width: 54px; height: 54px; object-fit: contain; flex-shrink: 0; margin-top: 2px; }
+        .brand-details { display: flex; flex-direction: column; }
+        .logo { font-size: 24px; font-weight: 900; color: #0f172a; line-height: 1.15; letter-spacing: -0.02em; margin-bottom: 3px; }
+        .logo span { color: #dc2626; }
+        .company-name { margin: 0 0 2px 0; font-size: 12px; font-weight: 600; color: #334155; line-height: 1.35; }
+        .address { margin: 0; font-size: 11px; color: #64748b; line-height: 1.35; }
         .badge { background: #dcfce7; color: #15803d; font-weight: 700; padding: 4px 10px; border-radius: 20px; font-size: 12px; }
         .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 25px; font-size: 13px; }
         table { width: 100%; border-collapse: collapse; margin-bottom: 25px; font-size: 13px; }
         th { background: #f8fafc; padding: 10px; text-align: left; border-bottom: 1px solid #cbd5e1; font-weight: 700; color: #475569; }
         td { padding: 12px 10px; border-bottom: 1px solid #f1f5f9; }
         .total-box { margin-left: auto; width: 320px; font-size: 13px; }
-        .total-row { display: flex; justify-content: space-between; padding: 5px 0; }
+        .total-row { display: flex; justify-content: space-between; padding: 6px 0; }
         .grand-total { font-size: 16px; font-weight: 800; color: #1e1b4b; border-top: 2px solid #e2e8f0; padding-top: 8px; margin-top: 8px; }
         .footer { text-align: center; margin-top: 35px; font-size: 11px; color: #64748b; border-top: 1px solid #e2e8f0; padding-top: 15px; }
       </style>
@@ -57,14 +83,16 @@ export function downloadTaxInvoice(tx: InvoiceTransactionData) {
     <body>
       <div class="invoice-box">
         <div class="header">
-          <div>
-            <div class="logo">DocuFlow <span>AI</span></div>
-            <p style="margin: 4px 0 0 0; font-size: 12px; color: #64748b;">DocuFlow AI Technologies Pvt. Ltd.</p>
-            <p style="margin: 2px 0; font-size: 11px; color: #64748b;">GSTIN: 29AAACD4918K1ZZ • PAN: AAACD4918K</p>
-            <p style="margin: 2px 0; font-size: 11px; color: #64748b;">Bengaluru, Karnataka - 560034, India</p>
+          <div class="brand-wrap">
+            <img src="${logoUrl}" onerror="this.onerror=null; this.src='/logo.png';" alt="ConvertXAI Logo" class="brand-logo" />
+            <div class="brand-details">
+              <div class="logo">ConvertX<span>AI</span></div>
+              <div class="company-name">ConvertXAI Technologies Pvt. Ltd.</div>
+              <div class="address">Hyderabad, India</div>
+            </div>
           </div>
           <div style="text-align: right;">
-            <span class="badge">TAX INVOICE - PAID</span>
+            <span class="badge">INVOICE - PAID</span>
             <h3 style="margin: 10px 0 2px 0; font-size: 16px; color: #0f172a;">${invoiceNum}</h3>
             <p style="margin: 0; font-size: 12px; color: #64748b;">Date: ${dateStr}</p>
             <p style="margin: 2px 0 0 0; font-size: 11px; color: #64748b;">Order: ${orderId}</p>
@@ -89,7 +117,7 @@ export function downloadTaxInvoice(tx: InvoiceTransactionData) {
           <thead>
             <tr>
               <th>Description</th>
-              <th>HSN / SAC</th>
+              <th>Billing Period</th>
               <th>Qty</th>
               <th style="text-align: right;">Amount (INR)</th>
             </tr>
@@ -97,38 +125,30 @@ export function downloadTaxInvoice(tx: InvoiceTransactionData) {
           <tbody>
             <tr>
               <td>
-                <strong>DocuFlow AI ${planName}</strong><br>
+                <strong>ConvertXAI ${planName}</strong><br>
                 <span style="font-size: 11px; color: #64748b;">30 Days High-Speed Document & Media AI Cloud Suite</span>
               </td>
-              <td>998313</td>
+              <td>Monthly</td>
               <td>1</td>
-              <td style="text-align: right;">₹${subtotal}</td>
+              <td style="text-align: right;">₹${formattedAmount}</td>
             </tr>
           </tbody>
         </table>
 
         <div class="total-box">
           <div class="total-row">
-            <span style="color: #64748b;">Subtotal (Tax Exclusive):</span>
-            <span>₹${subtotal}</span>
-          </div>
-          <div class="total-row">
-            <span style="color: #64748b;">CGST (9%):</span>
-            <span>₹${cgst}</span>
-          </div>
-          <div class="total-row">
-            <span style="color: #64748b;">SGST (9%):</span>
-            <span>₹${sgst}</span>
+            <span style="color: #64748b;">Subtotal:</span>
+            <span>₹${formattedAmount}</span>
           </div>
           <div class="total-row grand-total">
             <span>Total Paid:</span>
-            <span style="color: #15803d;">₹${amount.toFixed(2)}</span>
+            <span style="color: #15803d;">₹${formattedAmount}</span>
           </div>
         </div>
 
         <div class="footer">
-          This is a computer-generated official GST tax invoice and requires no physical signature.<br>
-          DocuFlow AI Support: support@docuflowai.com | www.docuflowai.com
+          This is a computer-generated official invoice and requires no physical signature.<br>
+          ConvertXAI Support: support@convertxai.com | www.convertxai.com
         </div>
       </div>
       <script>
@@ -150,5 +170,5 @@ export function downloadTaxInvoice(tx: InvoiceTransactionData) {
     a.download = `${invoiceNum}.html`;
     a.click();
   }
-  toast.success('Official Tax Invoice opened for printing/downloading!');
+  toast.success('Official Invoice opened for printing/downloading!');
 }

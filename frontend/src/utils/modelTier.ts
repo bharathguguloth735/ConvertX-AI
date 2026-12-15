@@ -1,4 +1,4 @@
-// DocuFlow AI — Model Tier Context
+// ConvertXAI — Model Tier Context
 // Determines AI model quality tier based on user role.
 // Admins get 'advanced', regular users get 'standard'.
 
@@ -62,8 +62,21 @@ export function getModelTier(user?: { role?: string } | null): ModelTierConfig {
 }
 
 /**
- * Returns the model tier configuration for the currently logged-in user.
- * Admins always get ADVANCED; all other roles get STANDARD.
+ * `useModelTier` custom hook
+ *
+ * Evaluates and returns the active AI model tier configuration for the currently authenticated user
+ * based on their account role (e.g., standard users receive standard token/context allotments,
+ * while administrators and pro subscribers receive elevated quota allowances).
+ *
+ * @returns {ModelTierConfig} The computed model tier configuration object.
+ *
+ * @example
+ * ```tsx
+ * const ToolHeader: React.FC = () => {
+ *   const { maxPages, tierName } = useModelTier();
+ *   return <span>Current Tier: {tierName} (Max {maxPages} pages)</span>;
+ * };
+ * ```
  */
 export function useModelTier(): ModelTierConfig {
   const user = useAuthStore((s) => s.user);
@@ -71,7 +84,20 @@ export function useModelTier(): ModelTierConfig {
 }
 
 /**
- * Returns just the tier string ('standard' | 'advanced') for the current user.
+ * `useIsAdmin` custom hook
+ *
+ * Checks whether the currently authenticated user possesses administrative privileges.
+ *
+ * @returns {boolean} `true` if the current user has `role === 'admin'`, `false` otherwise.
+ *
+ * @example
+ * ```tsx
+ * const AdminMenu: React.FC = () => {
+ *   const isAdmin = useIsAdmin();
+ *   if (!isAdmin) return null;
+ *   return <AdminNavLinks />;
+ * };
+ * ```
  */
 export function useIsAdmin(): boolean {
   const user = useAuthStore((s) => s.user);

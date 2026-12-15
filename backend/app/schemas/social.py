@@ -1,8 +1,10 @@
 """
-DocuFlow AI — Social Media Pydantic Schemas
+ConvertXAI — Social Media Pydantic Schemas
 """
+
 from typing import List, Optional
-from pydantic import BaseModel, Field, HttpUrl
+
+from pydantic import BaseModel, Field
 
 
 class ValidateURLRequest(BaseModel):

@@ -5,18 +5,18 @@
 services:
   db:
     image: pgvector/pgvector:pg16
-    container_name: docuflow_db
+    container_name: convertxai_db
     restart: always
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-docuflow}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-docuflow_pass}
-      POSTGRES_DB: ${POSTGRES_DB:-docuflow_db}
+      POSTGRES_USER: ${POSTGRES_USER:-convertxai}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-convertxai_pass}
+      POSTGRES_DB: ${POSTGRES_DB:-convertxai_db}
     ports:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-docuflow} -d ${POSTGRES_DB:-docuflow_db}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-convertxai} -d ${POSTGRES_DB:-convertxai_db}"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -24,7 +24,7 @@ services:
 
   redis:
     image: redis:7-alpine
-    container_name: docuflow_redis
+    container_name: convertxai_redis
     restart: always
     ports:
       - "6379:6379"
@@ -41,18 +41,18 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    container_name: docuflow_api
+    container_name: convertxai_api
     restart: always
     environment:
-      - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-docuflow}:${POSTGRES_PASSWORD:-docuflow_pass}@db:5432/${POSTGRES_DB:-docuflow_db}
-      - SYNC_DATABASE_URL=postgresql://${POSTGRES_USER:-docuflow}:${POSTGRES_PASSWORD:-docuflow_pass}@db:5432/${POSTGRES_DB:-docuflow_db}
+      - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-convertxai}:${POSTGRES_PASSWORD:-convertxai_pass}@db:5432/${POSTGRES_DB:-convertxai_db}
+      - SYNC_DATABASE_URL=postgresql://${POSTGRES_USER:-convertxai}:${POSTGRES_PASSWORD:-convertxai_pass}@db:5432/${POSTGRES_DB:-convertxai_db}
       - REDIS_URL=redis://redis:6379/0
       - CELERY_BROKER_URL=redis://redis:6379/1
       - CELERY_RESULT_BACKEND=redis://redis:6379/2
       - APP_ENV=development
       - STORAGE_LOCAL_PATH=/app/storage
-      - FIRST_ADMIN_EMAIL=${FIRST_ADMIN_EMAIL:-admin@docuflowai.com}
-      - FIRST_ADMIN_PASSWORD=${FIRST_ADMIN_PASSWORD:-Admin@123456}
+      - FIRST_ADMIN_EMAIL=${FIRST_ADMIN_EMAIL:-admin@ConvertXAI.com}
+      - FIRST_ADMIN_PASSWORD=${FIRST_ADMIN_PASSWORD:?FIRST_ADMIN_PASSWORD must be set in .env}
     # Development: enable hot-reload. Production CMD (no reload) lives in the Dockerfile.
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
     ports:
@@ -76,12 +76,12 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    container_name: docuflow_worker
+    container_name: convertxai_worker
     restart: always
     command: celery -A app.workers.celery_app worker --loglevel=info
     environment:
-      - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-docuflow}:${POSTGRES_PASSWORD:-docuflow_pass}@db:5432/${POSTGRES_DB:-docuflow_db}
-      - SYNC_DATABASE_URL=postgresql://${POSTGRES_USER:-docuflow}:${POSTGRES_PASSWORD:-docuflow_pass}@db:5432/${POSTGRES_DB:-docuflow_db}
+      - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-convertxai}:${POSTGRES_PASSWORD:-convertxai_pass}@db:5432/${POSTGRES_DB:-convertxai_db}
+      - SYNC_DATABASE_URL=postgresql://${POSTGRES_USER:-convertxai}:${POSTGRES_PASSWORD:-convertxai_pass}@db:5432/${POSTGRES_DB:-convertxai_db}
       - REDIS_URL=redis://redis:6379/0
       - CELERY_BROKER_URL=redis://redis:6379/1
       - CELERY_RESULT_BACKEND=redis://redis:6379/2
@@ -102,12 +102,12 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    container_name: docuflow_beat
+    container_name: convertxai_beat
     restart: always
-    command: celery -A app.workers.celery_app beat --loglevel=info
+    command: celery -A app.workers.celery_app beat --loglevel=info --schedule=/app/celerybeat-schedule
     environment:
-      - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-docuflow}:${POSTGRES_PASSWORD:-docuflow_pass}@db:5432/${POSTGRES_DB:-docuflow_db}
-      - SYNC_DATABASE_URL=postgresql://${POSTGRES_USER:-docuflow}:${POSTGRES_PASSWORD:-docuflow_pass}@db:5432/${POSTGRES_DB:-docuflow_db}
+      - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-convertxai}:${POSTGRES_PASSWORD:-convertxai_pass}@db:5432/${POSTGRES_DB:-convertxai_db}
+      - SYNC_DATABASE_URL=postgresql://${POSTGRES_USER:-convertxai}:${POSTGRES_PASSWORD:-convertxai_pass}@db:5432/${POSTGRES_DB:-convertxai_db}
       - REDIS_URL=redis://redis:6379/0
       - CELERY_BROKER_URL=redis://redis:6379/1
       - CELERY_RESULT_BACKEND=redis://redis:6379/2
@@ -116,6 +116,7 @@ services:
     volumes:
       - ./backend:/app
       - ./storage:/app/storage
+      - celerybeat_data:/app/celerybeat-schedule
     depends_on:
       redis:
         condition: service_healthy
@@ -124,7 +125,7 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
-    container_name: docuflow_frontend
+    container_name: convertxai_frontend
     restart: always
     environment:
       - VITE_API_URL=http://localhost:8000/api
@@ -142,7 +143,7 @@ services:
 
   nginx:
     image: nginx:1.27-alpine
-    container_name: docuflow_nginx
+    container_name: convertxai_nginx
     restart: always
     ports:
       - "80:80"
@@ -159,6 +160,71 @@ services:
       timeout: 5s
       retries: 3
 
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    container_name: convertxai_prometheus
+    restart: always
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./docker/monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./docker/monitoring/prometheus/alert_rules.yml:/etc/prometheus/alert_rules.yml:ro
+      - prometheus_data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--web.console.libraries=/usr/share/prometheus/console_libraries"
+      - "--web.console.templates=/usr/share/prometheus/consoles"
+    depends_on:
+      api:
+        condition: service_healthy
+
+  grafana:
+    image: grafana/grafana:11.2.0
+    container_name: convertxai_grafana
+    restart: always
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=${GRAFANA_USER:-admin}
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASSWORD:?GRAFANA_PASSWORD environment variable must be set}
+      - GF_USERS_ALLOW_SIGN_UP=false
+    volumes:
+      - ./docker/monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./docker/monitoring/grafana/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - prometheus
+      - loki
+
+  loki:
+    image: grafana/loki:3.1.0
+    container_name: convertxai_loki
+    restart: always
+    ports:
+      - "3100:3100"
+    command: -config.file=/etc/loki/local-config.yaml
+    volumes:
+      - ./docker/monitoring/loki/loki-config.yml:/etc/loki/local-config.yaml:ro
+      - loki_data:/loki
+
+  promtail:
+    image: grafana/promtail:3.1.0
+    container_name: convertxai_promtail
+    restart: always
+    command: -config.file=/etc/promtail/config.yml
+    volumes:
+      - ./docker/monitoring/promtail/promtail-config.yml:/etc/promtail/config.yml:ro
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./storage:/app/logs:ro
+    depends_on:
+      - loki
+
 volumes:
   postgres_data:
   redis_data:
+  celerybeat_data:
+  prometheus_data:
+  grafana_data:
+  loki_data:

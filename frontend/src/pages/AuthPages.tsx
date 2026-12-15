@@ -1,4 +1,4 @@
-// DocuFlow AI — Auth Pages Facade
+// ConvertXAI — Auth Pages Facade
 // Re-exports modularized authentication pages for backwards compatibility.
 export {
   LoginPage,

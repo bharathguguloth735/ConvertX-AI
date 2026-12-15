@@ -1,20 +1,10 @@
-import { useState, type ReactNode } from 'react';
-import { Link, Navigate, useNavigate } from 'react-router-dom';
-import {
-  Activity,
-  CreditCard,
-  FileCog,
-  GraduationCap,
-  LayoutDashboard,
-  LifeBuoy,
-  LogOut,
-  Settings,
-  ShieldAlert,
-  ShieldCheck,
-  Sliders,
-  Users,
-  Wrench,
-} from 'lucide-react';
+import { useState, useMemo, useRef, useEffect } from 'react';
+import { Navigate, useNavigate } from 'react-router-dom';
+import { motion } from 'framer-motion';
+import { LayoutDashboard, Search } from 'lucide-react';
+import { useGmailSidebar } from '@/components/common/SidebarShell';
+import { NavbarProfileMenu } from '@/components/common/NavbarProfileMenu';
+import { NotificationCenter } from '@/components/NotificationCenter';
 import { useAuthStore } from '@/store/authStore';
 import { FileFlowBackground } from '@/components/FileFlowBackground';
 import {
@@ -30,41 +20,43 @@ import {
   TicketsView,
   ToolsView,
   UsersView,
+  AdminCareerApplicationsView,
+  AdminEmployeesView,
+  AdminMaintenanceView,
+  AdminAiAnalyticsView,
+  AdminCreditsView,
+  AdminLoginActivityView,
+  AdminUploadHistoryView,
+  AdminSidebar,
+  adminTabs,
+  type AdminTabId,
 } from '@/components/admin';
-
-type Tab =
-  | 'overview'
-  | 'users'
-  | 'students'
-  | 'jobs'
-  | 'payments'
-  | 'tickets'
-  | 'tools'
-  | 'security'
-  | 'system-settings'
-  | 'logs'
-  | 'system'
-  | 'model-settings';
-
-const tabs: { id: Tab; label: string; icon: ReactNode }[] = [
-  { id: 'overview', label: 'Dashboard', icon: <LayoutDashboard className="w-4 h-4" /> },
-  { id: 'users', label: 'Users', icon: <Users className="w-4 h-4" /> },
-  { id: 'students', label: 'Student IDs', icon: <GraduationCap className="w-4 h-4" /> },
-  { id: 'jobs', label: 'Processing Jobs', icon: <FileCog className="w-4 h-4" /> },
-  { id: 'payments', label: 'Payments', icon: <CreditCard className="w-4 h-4" /> },
-  { id: 'tickets', label: 'Support Tickets', icon: <LifeBuoy className="w-4 h-4" /> },
-  { id: 'tools', label: 'Tool Management', icon: <Wrench className="w-4 h-4" /> },
-  { id: 'security', label: 'Security Center', icon: <ShieldAlert className="w-4 h-4" /> },
-  { id: 'system-settings', label: 'System Settings', icon: <Settings className="w-4 h-4" /> },
-  { id: 'logs', label: 'Audit Logs', icon: <ShieldCheck className="w-4 h-4" /> },
-  { id: 'system', label: 'System Monitor', icon: <Activity className="w-4 h-4" /> },
-  { id: 'model-settings', label: 'Model Settings', icon: <Sliders className="w-4 h-4" /> },
-];
 
 export default function AdminPage() {
   const { user, logout } = useAuthStore();
   const navigate = useNavigate();
-  const [tab, setTab] = useState<Tab>('overview');
+  const [tab, setTab] = useState<AdminTabId>('overview');
+  const [uploadHistoryUserId, setUploadHistoryUserId] = useState<string | null>(null);
+  const sidebar = useGmailSidebar();
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchFocused, setSearchFocused] = useState(false);
+  const searchRef = useRef<HTMLDivElement>(null);
+
+  const matchingTabs = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return [];
+    return adminTabs.filter((item) => item.label.toLowerCase().includes(q)).slice(0, 6);
+  }, [searchQuery]);
+
+  useEffect(() => {
+    const handleOutsideClick = (e: MouseEvent) => {
+      if (searchRef.current && !searchRef.current.contains(e.target as Node)) {
+        setSearchFocused(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, []);
 
   if (!user) return <Navigate to="/login" replace />;
   if (user.role !== 'admin') return <Navigate to="/dashboard" replace />;
@@ -74,124 +66,214 @@ export default function AdminPage() {
     navigate('/');
   };
 
+  const operatorName = user.full_name || user.username || 'Admin';
+
+  const selectTab = (nextTab: AdminTabId) => {
+    if (nextTab !== 'upload-history') {
+      setUploadHistoryUserId(null);
+    }
+    setTab(nextTab);
+  };
+
+  const selectTabFromSearch = (tabId: AdminTabId) => {
+    selectTab(tabId);
+    setSearchQuery('');
+    setSearchFocused(false);
+  };
+
   return (
-    <div className="h-screen w-full flex bg-[#F8FAFC] text-slate-800 relative font-sans overflow-hidden">
+    <div className="h-[100dvh] w-full flex bg-[#F8FAFC] dark:bg-slate-950 text-slate-800 dark:text-slate-100 relative font-sans overflow-hidden">
       <FileFlowBackground />
 
-      {/* Modern Light Sidebar Matching Landing Page — completely locked in place */}
-      <aside className="w-64 shrink-0 flex-shrink-0 border-r border-slate-200/80 bg-white/85 backdrop-blur-xl p-4 hidden md:flex flex-col h-screen shadow-xs z-20">
-        {/* Brand Header */}
-        <Link to="/" className="flex items-center gap-2.5 px-3 py-3 border-b border-slate-100 mb-3 group">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-brand-500 to-accent-500 flex items-center justify-center text-white font-bold shadow-md shadow-brand-500/20 group-hover:scale-105 transition-transform">
-            <ShieldCheck className="w-5 h-5" />
-          </div>
-          <div>
-            <span className="font-black text-lg text-slate-900 tracking-tight">DocuFlow <span className="gradient-text">Admin</span></span>
-            <p className="text-[10px] font-semibold text-slate-600 tracking-wider">MANAGEMENT PORTAL</p>
-          </div>
-        </Link>
-
-        {/* Navigation Tabs */}
-        <nav className="space-y-1 mt-1 flex-1 overflow-y-auto pr-1">
-          {tabs.map((item) => {
-            const isActive = tab === item.id;
-            return (
-              <button
-                key={item.id}
-                onClick={() => setTab(item.id)}
-                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all duration-150 text-left ${isActive
-                    ? 'bg-blue-600 text-white shadow-md shadow-blue-500/25 border border-blue-600'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 border border-transparent'
-                  }`}
-              >
-                <span className={isActive ? 'text-white' : 'text-slate-500'}>{item.icon}</span>
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
-        </nav>
-
-        {/* User Card & Logout */}
-        <div className="pt-3 border-t border-slate-100 mt-auto space-y-2">
-          <div className="flex items-center gap-2.5 px-2 py-1.5 rounded-xl bg-slate-50 border border-slate-200/60">
-            <div className="w-8 h-8 rounded-lg bg-brand-500/10 text-brand-600 flex items-center justify-center font-bold text-xs">
-              {user.username?.charAt(0).toUpperCase()}
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-xs font-bold text-slate-900 truncate">{user.username}</p>
-              <p className="text-[10px] text-slate-500 font-medium">Platform Admin</p>
-            </div>
-          </div>
-          <button
-            onClick={exit}
-            className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50 transition-colors"
-          >
-            <LogOut className="w-4 h-4" /> Exit to Homepage
-          </button>
+      {/* Persistent Gmail-style Sidebar: Compact symbol rail on mobile (< md), hover-expandable & collapsible on PC */}
+      <aside
+        aria-label="Admin portal sidebar"
+        data-collapsed={sidebar.isMobile || sidebar.collapsed ? 'true' : 'false'}
+        data-hover-expanded={sidebar.isHoverOverlayActive ? 'true' : 'false'}
+        onMouseEnter={sidebar.handleMouseEnter}
+        onMouseLeave={sidebar.handleMouseLeave}
+        onTouchStart={sidebar.handleTouchStart}
+        onTouchEnd={sidebar.handleTouchEnd}
+        className={`relative flex shrink-0 ${
+          sidebar.isMobile ? 'w-[60px]' : sidebar.collapsed ? 'w-[72px]' : 'w-72'
+        } h-full shadow-xs select-none transition-[width] duration-200 ${
+          sidebar.isHoverOverlayActive ? 'z-40' : 'z-20'
+        }`}
+      >
+        <div
+          className={
+            sidebar.isHoverOverlayActive
+              ? 'absolute inset-y-0 left-0 w-72 h-full shadow-2xl shadow-slate-900/15 dark:shadow-black/50 z-40'
+              : 'w-full h-full'
+          }
+        >
+          <AdminSidebar
+            activeTab={tab}
+            onSelectTab={selectTab}
+            userName={operatorName}
+            avatarUrl={user.avatar_url}
+            onExit={exit}
+            collapsed={sidebar.effectiveAsideCollapsed}
+            compactRail={sidebar.isMobile}
+            isHoverExpanded={sidebar.isHoverOverlayActive}
+            onToggleCollapse={sidebar.handleHamburgerToggle}
+            onHoverEnter={sidebar.handleMouseEnter}
+          />
         </div>
       </aside>
 
-      {/* Main Content Area */}
-      <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 overflow-y-auto max-w-7xl mx-auto w-full relative z-10 h-screen">
-        {/* Top Navbar Header */}
-        <header className="flex items-center justify-between pb-6 mb-6 border-b border-slate-200/80">
-          <div>
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold text-brand-700 bg-brand-50 border border-brand-200 mb-1.5 shadow-2xs">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              <span>SECURE WORKSPACE</span>
+      {/* Mobile Touch-Expanded Admin Drawer Overlay */}
+      {sidebar.mobileOpen && (
+        <div
+          className="fixed inset-0 z-50 md:hidden"
+          onTouchStart={sidebar.handleTouchStart}
+          onTouchEnd={sidebar.handleTouchEnd}
+        >
+          <div
+            className="absolute inset-0 bg-slate-950/50 backdrop-blur-sm transition-opacity"
+            onClick={() => sidebar.setMobileOpen(false)}
+            aria-hidden="true"
+          />
+          <motion.div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Admin management navigation drawer"
+            initial={{ x: -280 }}
+            animate={{ x: 0 }}
+            exit={{ x: -280 }}
+            transition={{ type: 'spring', damping: 30, stiffness: 300 }}
+            className="relative w-72 max-w-[82vw] h-full bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col overflow-hidden rounded-r-3xl z-10"
+          >
+            <AdminSidebar
+              mobile
+              activeTab={tab}
+              onSelectTab={selectTab}
+              userName={operatorName}
+              avatarUrl={user.avatar_url}
+              onExit={exit}
+              onClose={() => sidebar.setMobileOpen(false)}
+            />
+          </motion.div>
+        </div>
+      )}
+
+      {/* Main Content Area — full edge-to-edge right pane matching DashboardLayout */}
+      <div className="flex-1 flex flex-col h-full min-h-0 min-w-0 overflow-hidden relative z-10">
+        {/* Pinned Edge-to-Edge Top Navbar Header aligned at h-[68px] with SidebarBrandHeader */}
+        <header className="w-full h-[68px] bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200/90 dark:border-slate-800 px-3 sm:px-6 lg:px-8 flex items-center justify-between gap-3 sm:gap-4 flex-shrink-0 z-30 shadow-xs">
+          <div className="flex items-center gap-3 min-w-0 flex-1">
+            {/* Quick-jump admin section search matching User Dashboard navbar */}
+            <div ref={searchRef} className="relative hidden sm:flex items-center flex-1 max-w-md">
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
+              <input
+                type="text"
+                id="admin-search"
+                aria-label="Search admin sections"
+                value={searchQuery}
+                onFocus={() => setSearchFocused(true)}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setSearchFocused(true);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && matchingTabs.length > 0) {
+                    e.preventDefault();
+                    selectTabFromSearch(matchingTabs[0].id);
+                  } else if (e.key === 'Escape') {
+                    setSearchFocused(false);
+                  }
+                }}
+                placeholder="Search admin sections, tools, or settings..."
+                className="input text-sm !pl-10 pr-4 py-2.5 w-full bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-slate-800 rounded-xl"
+              />
+              {searchFocused && matchingTabs.length > 0 && (
+                <div className="absolute left-0 right-0 top-full mt-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-xl py-1.5 z-50 overflow-hidden">
+                  {matchingTabs.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => selectTabFromSearch(item.id)}
+                      className="w-full flex items-center justify-between px-4 py-2 text-sm text-left text-slate-700 dark:text-slate-200 hover:bg-brand-50 dark:hover:bg-brand-950/50 hover:text-brand-700 dark:hover:text-brand-300 font-medium transition-colors cursor-pointer"
+                    >
+                      <span>{item.label}</span>
+                      {item.id === tab && (
+                        <span className="text-[11px] font-bold text-brand-600 dark:text-brand-400">Active</span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
-            <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
-              {tabs.find((x) => x.id === tab)?.label}
-            </h1>
           </div>
 
-          <div className="flex items-center gap-2.5">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200/80 shadow-2xs">
-              <ShieldCheck className="w-3.5 h-3.5 text-amber-500" />
-              <span>Administrator Mode</span>
-            </span>
-            <button
-              onClick={exit}
-              className="md:hidden inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold text-rose-600 bg-rose-50 border border-rose-200"
-            >
-              <LogOut className="w-3.5 h-3.5" /> Logout
-            </button>
+          <div className="flex items-center gap-2 sm:gap-3 flex-shrink-0">
+            <NotificationCenter variant="dashboard" buttonId="admin-notifications-btn" />
+
+            <NavbarProfileMenu
+              buttonId="admin-profile-btn"
+              ariaLabel="Admin Profile and Account Menu"
+              name={operatorName}
+              email={user.email}
+              subtitle="Platform Admin"
+              avatarUrl={user.avatar_url}
+              badges={[
+                { label: 'Platform Admin', tone: 'info' },
+                { label: 'Admin', tone: 'warning' },
+              ]}
+              links={[
+                {
+                  to: '/dashboard',
+                  label: 'User Dashboard',
+                  icon: <LayoutDashboard className="w-4 h-4 text-brand-600 dark:text-brand-400" />,
+                  variant: 'brand',
+                },
+              ]}
+              onLogout={exit}
+            />
           </div>
         </header>
 
-        {/* Mobile Horizontal Tabs */}
-        <div className="md:hidden flex gap-2 overflow-x-auto pb-3 mb-4 -mx-4 px-4 no-scrollbar">
-          {tabs.map((item) => {
-            const isActive = tab === item.id;
-            return (
-              <button
-                key={item.id}
-                onClick={() => setTab(item.id)}
-                className={`whitespace-nowrap px-3 py-1.5 rounded-xl text-xs font-semibold shrink-0 transition-all ${isActive
-                    ? 'bg-blue-600 text-white shadow-sm'
-                    : 'bg-white text-slate-600 border border-slate-200 shadow-2xs'
-                  }`}
-              >
-                {item.label}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Tab Views */}
+        {/* Scrollable Edge-to-Edge Main View */}
+        <main
+          className="flex-1 min-h-0 w-full overflow-y-auto overflow-x-clip overscroll-y-auto touch-pan-y p-3 pb-12 sm:p-5 lg:p-6"
+          style={{ WebkitOverflowScrolling: 'touch' }}
+        >
+          {/* Tab Views */}
         {tab === 'overview' && <Overview />}
-        {tab === 'users' && <UsersView />}
+        {tab === 'ai-analytics' && <AdminAiAnalyticsView />}
+        {tab === 'credits' && <AdminCreditsView />}
+        {tab === 'users' && (
+          <UsersView
+            onInspectHistory={(uid) => {
+              setUploadHistoryUserId(uid);
+              setTab('upload-history');
+            }}
+          />
+        )}
+        {tab === 'upload-history' && (
+          <AdminUploadHistoryView
+            initialUserId={uploadHistoryUserId}
+            onClearInitialUser={() => setUploadHistoryUserId(null)}
+          />
+        )}
         {tab === 'students' && <StudentsView />}
+        {tab === 'employees' && <AdminEmployeesView section="directory" onNavigateSection={setTab} />}
+        {tab === 'employees-documents' && <AdminEmployeesView section="documents" onNavigateSection={setTab} />}
+        {tab === 'employees-careers' && <AdminCareerApplicationsView initialTab="applications" />}
+        {tab === 'employees-recruitments' && <AdminCareerApplicationsView initialTab="postings" />}
         {tab === 'jobs' && <JobsView />}
         {tab === 'payments' && <PaymentsView />}
         {tab === 'tickets' && <TicketsView />}
         {tab === 'tools' && <ToolsView />}
+        {tab === 'maintenance' && <AdminMaintenanceView />}
         {tab === 'security' && <SecurityView />}
+        {tab === 'login-activity' && <AdminLoginActivityView />}
         {tab === 'system-settings' && <SystemSettingsView />}
         {tab === 'logs' && <LogsView />}
         {tab === 'system' && <SystemView />}
         {tab === 'model-settings' && <ModelSettingsView />}
-      </main>
+        </main>
+      </div>
     </div>
   );
 }

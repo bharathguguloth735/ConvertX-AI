@@ -1,10 +1,12 @@
 """
-DocuFlow AI — Smart PII Masking & AI Document Redaction Service
+ConvertXAI — Smart PII Masking & AI Document Redaction Service
 Uses Regex NER pattern engine and PyMuPDF to locate and permanently burn redactions.
 """
+
 import io
 import re
-from typing import List, Dict, Any, Tuple
+from typing import Any, Dict, List, Tuple
+
 import fitz  # PyMuPDF
 
 
@@ -28,34 +30,13 @@ class PIIRedactionService:
     """Scans documents for sensitive entities and permanently destroys them via PDF redactions."""
 
     PATTERNS: Dict[str, Tuple[str, str]] = {
-        "email": (
-            r'\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b',
-            "Email Address"
-        ),
-        "phone": (
-            r'(?:\+?\d{1,3}[-.\s]?)?(?:\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}|\b[6-9]\d{9}\b)',
-            "Phone Number"
-        ),
-        "credit_card": (
-            r'\b(?:\d{4}[-\s]?){3}\d{4}\b',
-            "Credit Card Number"
-        ),
-        "ssn": (
-            r'\b\d{3}-\d{2}-\d{4}\b',
-            "Social Security Number"
-        ),
-        "aadhaar": (
-            r'\b[2-9]\d{3}\s?\d{4}\s?\d{4}\b',
-            "Aadhaar Number"
-        ),
-        "pan": (
-            r'\b[A-Z]{5}[0-9]{4}[A-Z]\b',
-            "PAN Card ID"
-        ),
-        "ip_address": (
-            r'\b(?:\d{1,3}\.){3}\d{1,3}\b',
-            "IP Address"
-        ),
+        "email": (r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b", "Email Address"),
+        "phone": (r"(?:\+?\d{1,3}[-.\s]?)?(?:\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}|\b[6-9]\d{9}\b)", "Phone Number"),
+        "credit_card": (r"\b(?:\d{4}[-\s]?){3}\d{4}\b", "Credit Card Number"),
+        "ssn": (r"\b\d{3}-\d{2}-\d{4}\b", "Social Security Number"),
+        "aadhaar": (r"\b[2-9]\d{3}\s?\d{4}\s?\d{4}\b", "Aadhaar Number"),
+        "pan": (r"\b[A-Z]{5}[0-9]{4}[A-Z]\b", "PAN Card ID"),
+        "ip_address": (r"\b(?:\d{1,3}\.){3}\d{1,3}\b", "IP Address"),
     }
 
     @classmethod
@@ -99,25 +80,24 @@ class PIIRedactionService:
                             continue
                         seen_keys.add(dedup_key)
 
-                        detected_items.append({
-                            "id": f"pii-{len(detected_items) + 1}",
-                            "type": pii_type,
-                            "label": label,
-                            "text": matched_str,
-                            "page": page_num,
-                            "bbox": [round(r.x0, 2), round(r.y0, 2), round(r.x1, 2), round(r.y1, 2)],
-                            "selected": True,
-                        })
+                        detected_items.append(
+                            {
+                                "id": f"pii-{len(detected_items) + 1}",
+                                "type": pii_type,
+                                "label": label,
+                                "text": matched_str,
+                                "page": page_num,
+                                "bbox": [round(r.x0, 2), round(r.y0, 2), round(r.x1, 2), round(r.y1, 2)],
+                                "selected": True,
+                            }
+                        )
 
         doc.close()
         return detected_items
 
     @classmethod
     def apply_redactions(
-        cls,
-        pdf_bytes: bytes,
-        redaction_items: List[Dict[str, Any]],
-        strip_metadata: bool = True
+        cls, pdf_bytes: bytes, redaction_items: List[Dict[str, Any]], strip_metadata: bool = True
     ) -> bytes:
         """
         Burn opaque black rectangles into PDF pages and permanently purge underlying text/vectors.
@@ -145,11 +125,13 @@ class PIIRedactionService:
             page.apply_redactions(images=fitz.PDF_REDACT_IMAGE_PIXELS)
 
         if strip_metadata:
-            doc.set_metadata({
-                "title": "Redacted Document",
-                "author": "DocuFlow AI Redaction Engine",
-                "producer": "DocuFlow AI",
-            })
+            doc.set_metadata(
+                {
+                    "title": "Redacted Document",
+                    "author": "ConvertXAI Redaction Engine",
+                    "producer": "ConvertXAI",
+                }
+            )
 
         buf = io.BytesIO()
         doc.save(buf, deflate=True, clean=True)

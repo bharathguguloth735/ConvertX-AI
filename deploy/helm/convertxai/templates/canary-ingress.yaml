@@ -1,0 +1,43 @@
+{{- if and .Values.ingress.enabled .Values.deploymentStrategy (eq .Values.deploymentStrategy.type "Canary") .Values.deploymentStrategy.canary.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ .Release.Name }}-ingress-canary
+  labels:
+    app.kubernetes.io/name: {{ .Chart.Name }}-canary
+    app.kubernetes.io/instance: {{ .Release.Name }}
+  annotations:
+    kubernetes.io/ingress.class: {{ .Values.ingress.className | default "nginx" }}
+    nginx.ingress.kubernetes.io/canary: "true"
+    nginx.ingress.kubernetes.io/canary-weight: "{{ .Values.deploymentStrategy.canary.weight | default 15 }}"
+    {{- if .Values.deploymentStrategy.canary.header }}
+    nginx.ingress.kubernetes.io/canary-by-header: "{{ .Values.deploymentStrategy.canary.header }}"
+    nginx.ingress.kubernetes.io/canary-by-header-value: "{{ .Values.deploymentStrategy.canary.headerValue | default "always" }}"
+    {{- end }}
+    nginx.ingress.kubernetes.io/proxy-body-size: "500m"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "600"
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+spec:
+  ingressClassName: {{ .Values.ingress.className | default "nginx" }}
+  rules:
+    {{- range .Values.ingress.hosts }}
+    - host: {{ .host | quote }}
+      http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $.Release.Name }}-api-canary
+                port:
+                  number: {{ $.Values.service.port }}
+          - path: /health
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $.Release.Name }}-api-canary
+                port:
+                  number: {{ $.Values.service.port }}
+    {{- end }}
+{{- end }}

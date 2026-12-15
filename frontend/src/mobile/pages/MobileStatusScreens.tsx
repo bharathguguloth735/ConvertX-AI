@@ -1,4 +1,4 @@
-// DocuFlow AI — Mobile Processing / Success / Error Screens
+// ConvertXAI — Mobile Processing / Success / Error Screens
 import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
@@ -7,6 +7,7 @@ import {
   FileText, AlertTriangle, WifiOff, ShieldX, FileX2, HardDrive
 } from 'lucide-react';
 import { MobileLayout } from '../components/MobileLayout';
+import { executeSmartBack } from '@/utils/navigationTracker';
 
 /* ─── Processing Screen ──────────────────────────────────────────────────────── */
 
@@ -115,68 +116,68 @@ export const MobileSuccessScreen: React.FC<{
   outputFile = 'Converted document',
   downloadUrl,
 }) => {
-  const navigate = useNavigate();
+    const navigate = useNavigate();
 
-  return (
-    <MobileLayout title="Complete" showBack hideNav>
-      <div className="mobile-success-screen">
-        <motion.div
-          className="mobile-success-checkmark"
-          initial={{ scale: 0 }}
-          animate={{ scale: 1 }}
-          transition={{ type: 'spring', stiffness: 300, damping: 15 }}
-        >
-          <CheckCircle2 className="w-16 h-16 text-emerald-500" />
-        </motion.div>
+    return (
+      <MobileLayout title="Complete" showBack hideNav>
+        <div className="mobile-success-screen">
+          <motion.div
+            className="mobile-success-checkmark"
+            initial={{ scale: 0 }}
+            animate={{ scale: 1 }}
+            transition={{ type: 'spring', stiffness: 300, damping: 15 }}
+          >
+            <CheckCircle2 className="w-16 h-16 text-emerald-500" />
+          </motion.div>
 
-        <motion.h2
-          className="mobile-success-title"
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.2 }}
-        >
-          Conversion Complete!
-        </motion.h2>
+          <motion.h2
+            className="mobile-success-title"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.2 }}
+          >
+            Conversion Complete!
+          </motion.h2>
 
-        <motion.div
-          className="mobile-success-files"
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.3 }}
-        >
-          <div className="mobile-success-file-row">
-            <span className="mobile-success-file-label">Original:</span>
-            <span className="mobile-success-file-name">{originalFile}</span>
-          </div>
-          <div className="mobile-success-file-row">
-            <span className="mobile-success-file-label">Output:</span>
-            <span className="mobile-success-file-name output">{outputFile}</span>
-          </div>
-        </motion.div>
+          <motion.div
+            className="mobile-success-files"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.3 }}
+          >
+            <div className="mobile-success-file-row">
+              <span className="mobile-success-file-label">Original:</span>
+              <span className="mobile-success-file-name">{originalFile}</span>
+            </div>
+            <div className="mobile-success-file-row">
+              <span className="mobile-success-file-label">Output:</span>
+              <span className="mobile-success-file-name output">{outputFile}</span>
+            </div>
+          </motion.div>
 
-        <motion.div
-          className="mobile-success-actions"
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.4 }}
-        >
-          <button className="mobile-success-btn primary" onClick={() => downloadUrl && window.open(downloadUrl, '_blank')}>
-            <Download className="w-5 h-5" /> Download
-          </button>
-          <button className="mobile-success-btn">
-            <FileText className="w-5 h-5" /> Open File
-          </button>
-          <button className="mobile-success-btn">
-            <Share2 className="w-5 h-5" /> Share
-          </button>
-          <button className="mobile-success-btn" onClick={() => navigate(-1)}>
-            <RotateCw className="w-5 h-5" /> Process Again
-          </button>
-        </motion.div>
-      </div>
-    </MobileLayout>
-  );
-};
+          <motion.div
+            className="mobile-success-actions"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.4 }}
+          >
+            <button className="mobile-success-btn primary" onClick={() => downloadUrl && window.open(downloadUrl, '_blank')}>
+              <Download className="w-5 h-5" /> Download
+            </button>
+            <button className="mobile-success-btn">
+              <FileText className="w-5 h-5" /> Open File
+            </button>
+            <button className="mobile-success-btn">
+              <Share2 className="w-5 h-5" /> Share
+            </button>
+            <button className="mobile-success-btn" onClick={() => executeSmartBack(navigate, { fallbackUrl: '/m/convert' })}>
+              <RotateCw className="w-5 h-5" /> Process Again
+            </button>
+          </motion.div>
+        </div>
+      </MobileLayout>
+    );
+  };
 
 /* ─── Error Screen ───────────────────────────────────────────────────────────── */
 
@@ -218,7 +219,7 @@ export const MobileErrorScreen: React.FC<{
               <RotateCw className="w-5 h-5" /> Retry
             </button>
           )}
-          <button className="mobile-error-btn" onClick={() => navigate(-1)}>
+          <button className="mobile-error-btn" onClick={() => executeSmartBack(navigate, { fallbackUrl: '/m/convert' })}>
             <ArrowLeft className="w-5 h-5" /> Go Back
           </button>
         </div>

@@ -1,8 +1,10 @@
 """
-DocuFlow AI — Pydantic Schemas for Tool Ratings
+ConvertXAI — Pydantic Schemas for Tool Ratings
 """
+
 from typing import Optional
-from pydantic import BaseModel, field_validator, ConfigDict
+
+from pydantic import BaseModel, ConfigDict, field_validator
 
 
 class SubmitRatingRequest(BaseModel):

@@ -1,26 +1,29 @@
 """
-DocuFlow AI — Student Program & ID Verification Router
+ConvertXAI — Student Program & ID Verification Router
 Handles student verification upload, scanning status, and student discount eligibility.
 """
+
 from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, status
-from fastapi.responses import Response
-from sqlalchemy.ext.asyncio import AsyncSession
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
 from app.models import User
 from app.models.student import StudentVerification, StudentVerificationStatus
 from app.security.dependencies import get_current_user
+from app.services.dependencies import get_storage_service, get_student_verification_service
+from app.services.storage.storage_service import StorageProvider
 from app.services.student.student_verification_service import StudentVerificationService
-from app.services.storage.storage_service import storage
 
 router = APIRouter(prefix="/api/student", tags=["Student Program"])
 
-ALLOWED_MIME_TYPES = {
-    "image/jpeg", "image/png", "image/webp", "image/jpg", "application/pdf"
-}
+ALLOWED_MIME_TYPES = {"image/jpeg", "image/png", "image/webp", "image/jpg", "application/pdf"}
 MAX_FILE_SIZE = 10 * 1024 * 1024  # 10 MB
+
+
+from app.security.dependencies import enforce_student_dpdp_consent
 
 
 @router.post("/verify-id")
@@ -30,8 +33,10 @@ async def upload_student_id(
     college_name: str = Form(...),
     student_id_number: str = Form(...),
     graduation_year: Optional[int] = Form(None),
+    _dpdp: None = Depends(enforce_student_dpdp_consent),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
+    verification_service: StudentVerificationService = Depends(get_student_verification_service),
 ):
     """
     Upload a student ID card, run real-time extraction & validation,
@@ -44,16 +49,25 @@ async def upload_student_id(
     if content_type not in ALLOWED_MIME_TYPES:
         raise HTTPException(
             status_code=400,
-            detail="Unsupported format. Please upload a clear image (JPEG, PNG, WebP) or PDF of your student ID card."
+            detail="Unsupported format. Please upload a clear image (JPEG, PNG, WebP) or PDF of your student ID card.",
         )
 
     file_bytes = await file.read()
+    from app.security.file_validation_hardening import detect_mime_from_magic_bytes
+
+    detected_mime, is_dangerous = detect_mime_from_magic_bytes(file_bytes[:512])
+    if is_dangerous or detected_mime not in ALLOWED_MIME_TYPES:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid or unsafe file content. Please upload a clear JPEG, PNG, WebP, or PDF student ID card.",
+        )
+    content_type = detected_mime
     if len(file_bytes) > MAX_FILE_SIZE:
         raise HTTPException(status_code=400, detail="Student ID file exceeds 10MB limit")
     if len(file_bytes) < 100:
         raise HTTPException(status_code=400, detail="Uploaded file is empty or corrupted")
 
-    result = await StudentVerificationService.process_student_id_upload(
+    result = await verification_service.process_student_id_upload(
         db=db,
         user_id=current_user.id,
         student_name=student_name.strip(),
@@ -75,15 +89,17 @@ async def upload_student_id(
 async def get_student_status(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
+    verification_service: StudentVerificationService = Depends(get_student_verification_service),
 ):
-    """Check the user's student verification status and ₹9 pricing eligibility."""
-    verification = await StudentVerificationService.get_user_verification(db, current_user.id)
+    """Check the user's student verification status and ₹99 Student Plan pricing eligibility."""
+    verification = await verification_service.get_user_verification(db, current_user.id)
 
     if not verification:
         return {
             "verified": False,
             "status": "not_submitted",
             "is_eligible_for_9_rupees": False,
+            "is_eligible_for_student_pricing": False,
             "current_plan": current_user.plan,
             "student_price": 499.0,
             "discounted_price": 99.0,
@@ -94,8 +110,10 @@ async def get_student_status(
         "verified": is_approved,
         "status": verification.status,
         "is_eligible_for_9_rupees": is_approved,
+        "is_eligible_for_student_pricing": is_approved,
         "current_plan": current_user.plan,
         "student_price": 99.0 if is_approved else 499.0,
+        "discounted_price": 99.0,
         "verification_details": {
             "id": verification.id,
             "student_name": verification.student_name,
@@ -106,7 +124,7 @@ async def get_student_status(
             "rejection_reason": verification.rejection_reason,
             "valid_until": verification.valid_until.isoformat() if verification.valid_until else None,
             "created_at": verification.created_at.isoformat() if verification.created_at else None,
-        }
+        },
     }
 
 
@@ -115,6 +133,7 @@ async def get_student_id_card_document(
     verification_id: str,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
+    storage_service: StorageProvider = Depends(get_storage_service),
 ):
     """View/Download the uploaded student ID card image (Restricted to owner or Admin)."""
     stmt = select(StudentVerification).where(StudentVerification.id == verification_id)
@@ -129,12 +148,15 @@ async def get_student_id_card_document(
         raise HTTPException(status_code=403, detail="Forbidden: You cannot access this student ID card")
 
     try:
-        data = await storage.download(record.id_card_path)
+        data = await storage_service.download(record.id_card_path)
     except Exception as e:
         raise HTTPException(status_code=404, detail=f"File could not be retrieved: {e}")
 
-    return Response(
-        content=data,
-        media_type=record.mime_type,
-        headers={"Content-Disposition": f'inline; filename="{record.id_card_filename}"'}
+    from app.security.file_validation import build_safe_document_response
+
+    return build_safe_document_response(
+        data,
+        record.id_card_filename,
+        record.mime_type,
+        default_filename="student-id",
     )

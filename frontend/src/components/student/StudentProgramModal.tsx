@@ -1,5 +1,5 @@
-// ConvertX AI — Student Program & Instant ID Verification Modal
-import React, { useState, useRef } from 'react';
+// ConvertXAI — Student Program & Instant ID Verification Modal
+import React, { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
 import {
@@ -9,8 +9,8 @@ import {
   AlertCircle,
   X,
   FileText,
-  Sparkles,
   Loader2,
+  Clock,
   ShieldCheck,
   CreditCard,
   RefreshCw,
@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import apiClient from '@/api/client';
 import { useAuthStore } from '@/store/authStore';
+import { SUBSCRIPTION_PLANS } from '@/utils/tools';
 import toast from 'react-hot-toast';
 
 interface StudentProgramModalProps {
@@ -25,6 +26,8 @@ interface StudentProgramModalProps {
   onClose: () => void;
   onVerificationApproved: () => void;
   onProceedToPayment: (studentPlan: any) => void;
+  onVerificationSubmitted?: () => void;
+  studentStatus?: any;
 }
 
 export const StudentProgramModal: React.FC<StudentProgramModalProps> = ({
@@ -32,9 +35,12 @@ export const StudentProgramModal: React.FC<StudentProgramModalProps> = ({
   onClose,
   onVerificationApproved,
   onProceedToPayment,
+  onVerificationSubmitted,
+  studentStatus,
 }) => {
   const { user } = useAuthStore();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const stepIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // Form fields
   const [studentName, setStudentName] = useState(user?.full_name || user?.username || '');
@@ -43,6 +49,12 @@ export const StudentProgramModal: React.FC<StudentProgramModalProps> = ({
   const [graduationYear, setGraduationYear] = useState<number>(new Date().getFullYear() + 2);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [filePreview, setFilePreview] = useState<string | null>(null);
+
+  // Consent & compliance state (must remain above early return so hook count never changes)
+  const [dpdpConsent, setDpdpConsent] = useState(false);
+  const [isUnder18, setIsUnder18] = useState(false);
+  const [guardianName, setGuardianName] = useState('');
+  const [guardianEmail, setGuardianEmail] = useState('');
 
   // Scanning & processing state
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -56,6 +68,31 @@ export const StudentProgramModal: React.FC<StudentProgramModalProps> = ({
     'Verifying institution credentials & roll number...',
     'Finalizing student discount verification...',
   ];
+
+  // Sync full name when user signs in after initial mount
+  useEffect(() => {
+    if (user && !studentName.trim()) {
+      setStudentName(user.full_name || user.username || '');
+    }
+  }, [user, isOpen]);
+
+  // Clean up timer and stale verification result when modal closes or unmounts
+  useEffect(() => {
+    if (!isOpen) {
+      if (stepIntervalRef.current) {
+        clearInterval(stepIntervalRef.current);
+        stepIntervalRef.current = null;
+      }
+      setIsSubmitting(false);
+      setVerificationResult(null);
+    }
+    return () => {
+      if (stepIntervalRef.current) {
+        clearInterval(stepIntervalRef.current);
+        stepIntervalRef.current = null;
+      }
+    };
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -94,6 +131,13 @@ export const StudentProgramModal: React.FC<StudentProgramModalProps> = ({
     }
   };
 
+  const stopScanProgress = () => {
+    if (stepIntervalRef.current) {
+      clearInterval(stepIntervalRef.current);
+      stepIntervalRef.current = null;
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) {
@@ -108,12 +152,23 @@ export const StudentProgramModal: React.FC<StudentProgramModalProps> = ({
       toast.error('Please complete all student verification fields.');
       return;
     }
+    if (!dpdpConsent) {
+      toast.error('Please accept the DPDP Act Student ID processing consent before continuing.');
+      return;
+    }
+    const trimmedGuardianEmail = guardianEmail.trim();
+    const emailDomain = trimmedGuardianEmail.split('@')[1] || '';
+    if (isUnder18 && (guardianName.trim().length < 2 || !trimmedGuardianEmail.includes('@') || !emailDomain.includes('.'))) {
+      toast.error('Under DPDP Act Sec. 9, students under 18 require parent/guardian name and email consent.');
+      return;
+    }
 
+    stopScanProgress();
     setIsSubmitting(true);
     setScanStepIndex(0);
 
-    // Simulate progressive scanning steps
-    const stepInterval = setInterval(() => {
+    // Simulate progressive scanning steps only after client-side validation passes
+    stepIntervalRef.current = setInterval(() => {
       setScanStepIndex((prev) => (prev < scanSteps.length - 1 ? prev + 1 : prev));
     }, 700);
 
@@ -122,6 +177,12 @@ export const StudentProgramModal: React.FC<StudentProgramModalProps> = ({
     formData.append('student_name', studentName.trim());
     formData.append('college_name', collegeName.trim());
     formData.append('student_id_number', studentIdNumber.trim());
+    formData.append('dpdp_consent', 'true');
+    if (isUnder18) {
+      formData.append('is_under_18', 'true');
+      formData.append('guardian_name', guardianName.trim());
+      formData.append('guardian_email', trimmedGuardianEmail);
+    }
     if (graduationYear) {
       formData.append('graduation_year', graduationYear.toString());
     }
@@ -131,9 +192,10 @@ export const StudentProgramModal: React.FC<StudentProgramModalProps> = ({
         headers: { 'Content-Type': 'multipart/form-data' },
       });
 
-      clearInterval(stepInterval);
+      stopScanProgress();
       setScanStepIndex(scanSteps.length - 1);
       setVerificationResult(data);
+      onVerificationSubmitted?.();
 
       if (data.status === 'approved') {
         toast.success('Student ID verified! ₹99 Student Plan unlocked.');
@@ -144,7 +206,7 @@ export const StudentProgramModal: React.FC<StudentProgramModalProps> = ({
         toast.error(data.message || 'Verification could not be approved.');
       }
     } catch (err: any) {
-      clearInterval(stepInterval);
+      stopScanProgress();
       const msg = err.response?.data?.detail || 'Failed to submit student ID. Please try again.';
       toast.error(msg);
       setVerificationResult({
@@ -152,24 +214,28 @@ export const StudentProgramModal: React.FC<StudentProgramModalProps> = ({
         message: msg,
       });
     } finally {
+      stopScanProgress();
       setIsSubmitting(false);
     }
   };
 
   const handleClaimOffer = () => {
+    const canonicalStudentPlan = SUBSCRIPTION_PLANS.find((p) => p.id === 'student');
     onClose();
     onProceedToPayment({
+      ...(canonicalStudentPlan || {}),
       id: 'student',
       name: 'Student Plan',
       price: 99,
       currency: 'INR',
-      period: 'monthly',
-      features: [
+      period: 'monthly' as const,
+      features: canonicalStudentPlan?.features || [
         { label: '100 conversions / month', included: true },
-        { label: '5GB secure storage', included: true },
-        { label: 'All PDF, Image, Video tools', included: true },
-        { label: '50 AI requests / month', included: true },
-        { label: 'Verified Student Pricing (₹99/mo)', included: true },
+        { label: '5GB cloud storage', included: true },
+        { label: '50MB max file size', included: true },
+        { label: '100 AI Credits / month', included: true },
+        { label: 'Batch Zip processing', included: true },
+        { label: 'REST API access', included: false },
       ],
     });
   };
@@ -193,37 +259,36 @@ export const StudentProgramModal: React.FC<StudentProgramModalProps> = ({
         exit={{ opacity: 0, scale: 0.95, y: 10 }}
         className="relative w-full max-w-2xl bg-white border border-slate-200 rounded-2xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh] my-auto text-slate-800"
       >
-        {/* Top Header — Clean white with subtle divider */}
-        <div className="relative p-5 sm:p-6 bg-gradient-to-b from-slate-50 to-white border-b border-slate-100 flex-shrink-0">
+        {/* Top Header — Clean seamless surface without horizontal divider */}
+        <div className="relative px-4 pt-4 pb-2 sm:px-6 sm:pt-5 sm:pb-2 bg-gradient-to-b from-slate-50/70 to-white flex-shrink-0">
           <button
             onClick={onClose}
-            className="absolute top-4 right-4 sm:top-5 sm:right-5 p-2 text-slate-400 hover:text-slate-700 rounded-xl bg-slate-100 hover:bg-slate-200 transition-colors z-10"
+            className="absolute top-3.5 right-3.5 sm:top-5 sm:right-5 p-2 text-slate-400 hover:text-slate-700 rounded-xl bg-slate-100 hover:bg-slate-200 transition-colors z-10"
             aria-label="Close"
           >
             <X className="w-5 h-5" />
           </button>
 
-          <div className="flex items-center gap-2 mb-2 pr-10">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-300/80 shadow-sm">
-              <GraduationCap className="w-3.5 h-3.5 text-amber-700" />
-              SPECIAL STUDENT PROGRAM
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 mb-2.5 pr-11">
+            <span className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-bold bg-amber-100 text-amber-800 border border-amber-300/80 shadow-sm whitespace-nowrap shrink-0">
+              <GraduationCap className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+              <span>SPECIAL STUDENT PROGRAM</span>
             </span>
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-brand-50 text-brand-700 border border-brand-200 shadow-sm">
-              <Sparkles className="w-3.5 h-3.5 text-brand-600" />
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] sm:text-xs font-bold bg-brand-50 text-brand-700 border border-brand-200 shadow-sm whitespace-nowrap shrink-0">
               ₹99 / month
             </span>
           </div>
 
-          <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight pr-10">
+          <h2 className="text-lg sm:text-2xl font-black text-slate-900 tracking-tight pr-10 leading-snug">
             Verify Student ID & Get Pro for <span className="text-transparent bg-clip-text bg-gradient-to-r from-brand-600 via-indigo-600 to-amber-600">₹99</span>
           </h2>
-          <p className="text-xs sm:text-sm text-slate-600 mt-1">
+          <p className="text-xs sm:text-sm text-slate-600 mt-1 leading-relaxed">
             Instant AI student verification for college & university students. Upload your student card to unlock all premium tools at ₹99 (regularly ₹499).
           </p>
         </div>
 
         {/* Content Body — Clean white scrollable body */}
-        <div className="p-5 sm:p-6 space-y-6 overflow-y-auto flex-1 bg-white">
+        <div className="px-4 pb-4 pt-2 sm:px-6 sm:pb-6 sm:pt-2.5 space-y-4 sm:space-y-5 overflow-y-auto flex-1 bg-white">
           {/* Result view */}
           {verificationResult ? (
             <div className="space-y-6 text-center py-4">
@@ -272,7 +337,7 @@ export const StudentProgramModal: React.FC<StudentProgramModalProps> = ({
               {verificationResult.status === 'pending_review' && (
                 <div className="space-y-4">
                   <div className="w-16 h-16 bg-amber-100 border border-amber-300 rounded-full flex items-center justify-center mx-auto text-amber-600">
-                    <Loader2 className="w-8 h-8 animate-spin" />
+                    <Clock className="w-8 h-8" />
                   </div>
                   <div>
                     <h3 className="text-xl font-bold text-slate-900">Application Under Review</h3>
@@ -280,12 +345,23 @@ export const StudentProgramModal: React.FC<StudentProgramModalProps> = ({
                       {verificationResult.message}
                     </p>
                   </div>
-                  <button
-                    onClick={onClose}
-                    className="px-6 py-2.5 rounded-xl text-sm bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold transition-colors"
-                  >
-                    Close & Check Status Later
-                  </button>
+                  <div className="flex flex-wrap items-center justify-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={resetForm}
+                      className="px-5 py-2.5 rounded-xl text-sm bg-brand-600 hover:bg-brand-700 text-white font-semibold inline-flex items-center gap-2 transition-colors shadow-sm"
+                    >
+                      <RefreshCw className="w-4 h-4" />
+                      <span>Upload Clearer Photo / PDF</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onClose}
+                      className="px-6 py-2.5 rounded-xl text-sm bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold transition-colors"
+                    >
+                      Close &amp; Check Status Later
+                    </button>
+                  </div>
                 </div>
               )}
 
@@ -312,19 +388,43 @@ export const StudentProgramModal: React.FC<StudentProgramModalProps> = ({
             </div>
           ) : (
             /* Upload & Verification Form */
-            <form onSubmit={handleSubmit} className="space-y-5">
+            <form onSubmit={handleSubmit} className="space-y-4">
               {!user && (
-                <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-sm">
-                  <div className="flex items-center gap-2">
+                <div className="p-3 sm:px-3.5 sm:py-2.5 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 sm:gap-3 shadow-sm">
+                  <div className="flex items-center gap-2 min-w-0 flex-1">
                     <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
-                    <span className="font-medium">Please log in or register so your student discount is linked to your account.</span>
+                    <span className="font-medium leading-snug">
+                      Sign in or register to link your student discount to your account.
+                    </span>
                   </div>
                   <a
-                    href="/login"
-                    className="px-3.5 py-1.5 bg-amber-500 hover:bg-amber-600 text-white font-bold rounded-xl text-xs whitespace-nowrap transition-all shadow-sm self-end sm:self-auto"
+                    href={`/login?redirect=${encodeURIComponent(
+                      typeof window !== 'undefined' && window.location.pathname.startsWith('/dashboard/subscription')
+                        ? '/dashboard/subscription?openStudent=true'
+                        : '/pricing?tier=student&openStudent=true'
+                    )}`}
+                    className="px-3.5 py-2 bg-amber-500 hover:bg-amber-600 text-white font-bold rounded-xl text-xs whitespace-nowrap transition-all shadow-sm self-end sm:self-auto shrink-0"
                   >
                     Sign In / Register →
                   </a>
+                </div>
+              )}
+
+              {user && !verificationResult && studentStatus?.status === 'pending_review' && (
+                <div className="p-3 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-center gap-2.5">
+                  <Clock className="w-4 h-4 text-amber-600 shrink-0" />
+                  <span>
+                    Your previous ID submission is currently <strong>under review</strong>. You can upload a clearer front photo or text-readable PDF below for instant AI approval.
+                  </span>
+                </div>
+              )}
+
+              {user && !verificationResult && studentStatus?.status === 'rejected' && (
+                <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-xs text-rose-900 flex items-center gap-2.5">
+                  <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                  <span>
+                    Previous verification was not approved{studentStatus?.verification_details?.rejection_reason ? `: ${studentStatus.verification_details.rejection_reason}` : '.'} Upload a clearer Student ID photo or PDF below.
+                  </span>
                 </div>
               )}
 
@@ -467,6 +567,70 @@ export const StudentProgramModal: React.FC<StudentProgramModalProps> = ({
                   </div>
                 </div>
               )}
+
+              {/* DPDP Act 2023 Itemized Notice, Minor Safeguard & Affirmative Consent */}
+              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5 text-xs text-slate-700">
+                <p className="font-bold text-slate-900">
+                  DPDP Act Privacy Notice — Student Verification
+                </p>
+                <p className="leading-relaxed text-slate-600">
+                  Your Student ID card, name, roll number, and college are used solely to verify eligibility for the ₹99 Student Plan (valid up to 1 year) and are permanently erased upon account deletion. Grievance Officer:{' '}
+                  <a href="mailto:grievance@ConvertXAI.com" className="text-brand-600 font-semibold hover:underline">
+                    grievance@ConvertXAI.com
+                  </a>{' '}
+                  •{' '}
+                  <a href="/privacy" className="text-brand-600 font-semibold hover:underline">
+                    Privacy Policy
+                  </a>
+                </p>
+
+                <label className="flex items-start gap-2 cursor-pointer select-none pt-0.5">
+                  <input
+                    id="student-under-18"
+                    type="checkbox"
+                    checked={isUnder18}
+                    onChange={(e) => setIsUnder18(e.target.checked)}
+                    className="mt-0.5 w-4 h-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500 cursor-pointer"
+                  />
+                  <span>
+                    I am <strong>under 18 years of age</strong> (DPDP Act Sec. 9 parent/guardian consent required; analytics &amp; tracking disabled).
+                  </span>
+                </label>
+
+                {isUnder18 && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1 pl-6">
+                    <input
+                      type="text"
+                      required={isUnder18}
+                      value={guardianName}
+                      onChange={(e) => setGuardianName(e.target.value)}
+                      placeholder="Parent / Guardian Full Name *"
+                      className="w-full px-3 py-2 rounded-xl bg-white border border-slate-300 text-xs text-slate-900 outline-none focus:border-brand-500"
+                    />
+                    <input
+                      type="email"
+                      required={isUnder18}
+                      value={guardianEmail}
+                      onChange={(e) => setGuardianEmail(e.target.value)}
+                      placeholder="Parent / Guardian Email *"
+                      className="w-full px-3 py-2 rounded-xl bg-white border border-slate-300 text-xs text-slate-900 outline-none focus:border-brand-500"
+                    />
+                  </div>
+                )}
+
+                <label className="flex items-start gap-2 cursor-pointer select-none pt-0.5">
+                  <input
+                    id="student-dpdp-consent"
+                    type="checkbox"
+                    checked={dpdpConsent}
+                    onChange={(e) => setDpdpConsent(e.target.checked)}
+                    className="mt-0.5 w-4 h-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500 cursor-pointer"
+                  />
+                  <span className="font-medium text-slate-800">
+                    I give explicit affirmative consent under the <strong>DPDP Act 2023</strong> to verify my Student ID for the ₹99 Student Plan, and acknowledge I can withdraw consent or delete my data anytime in Dashboard Settings.
+                  </span>
+                </label>
+              </div>
 
               {/* Submit CTA */}
               <div className="pt-2">

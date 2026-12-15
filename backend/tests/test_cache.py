@@ -1,7 +1,7 @@
-import pytest
-import asyncio
 import time
-from app.utils.cache import cache_get, cache_set, cache_delete, cache_delete_pattern, _memory_cache
+
+import pytest
+from app.utils.cache import _memory_cache, cache_delete, cache_delete_pattern, cache_get, cache_set
 
 
 @pytest.mark.asyncio

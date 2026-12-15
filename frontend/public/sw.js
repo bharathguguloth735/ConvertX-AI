@@ -1,11 +1,19 @@
-// DocuFlow AI — Progressive Web App Service Worker
-const CACHE_NAME = 'docuflow-v1';
+// ConvertXAI — Progressive Web App Service Worker (v3)
+const CACHE_NAME = 'convertxai-v3';
 const PRECACHE_ASSETS = [
   '/',
   '/index.html',
-  '/manifest.json'
+  '/manifest.json',
+  '/offline.html',
+  '/favicon.png',
+  '/favicon.ico',
+  '/favicon.svg',
+  '/favicon-192.png',
+  '/favicon-512.png',
+  '/logo.png',
 ];
 
+// ── Install: Precache shell assets including offline fallback ─────────────────
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
@@ -14,6 +22,7 @@ self.addEventListener('install', (event) => {
   );
 });
 
+// ── Activate: Purge stale caches from previous SW versions ───────────────────
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) => {
@@ -28,32 +37,45 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+// ── Fetch: Network-first for navigation, Cache-first for static assets ────────
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
 
-  // Skip non-GET requests and API calls
-  if (event.request.method !== 'GET' || url.pathname.startsWith('/api/') || url.pathname.startsWith('/docs') || url.pathname.startsWith('/health')) {
+  // Skip non-GET requests, API calls, and browser-extension requests
+  if (
+    event.request.method !== 'GET' ||
+    url.pathname.startsWith('/api/') ||
+    url.pathname.startsWith('/docs') ||
+    url.pathname.startsWith('/health') ||
+    !url.origin.startsWith(self.location.origin)
+  ) {
     return;
   }
 
-  // Navigation requests: Network-first, fallback to /index.html for SPA
+  // Navigation requests: Network-first → SPA index → offline fallback
   if (event.request.mode === 'navigate') {
     event.respondWith(
-      fetch(event.request).catch(() => {
-        return caches.match('/index.html') || caches.match('/');
-      })
+      fetch(event.request)
+        .catch(() =>
+          caches.match('/index.html')
+            .then((cached) => cached || caches.match('/offline.html'))
+        )
     );
     return;
   }
 
-  // Static assets: Cache-first with network fallback
+  // Static assets (.js, .css, images, fonts): Cache-first, then network + cache
   event.respondWith(
     caches.match(event.request).then((cachedResponse) => {
       if (cachedResponse) {
         return cachedResponse;
       }
       return fetch(event.request).then((networkResponse) => {
-        if (!networkResponse || networkResponse.status !== 200 || networkResponse.type !== 'basic') {
+        if (
+          !networkResponse ||
+          networkResponse.status !== 200 ||
+          networkResponse.type !== 'basic'
+        ) {
           return networkResponse;
         }
         const responseToCache = networkResponse.clone();
@@ -61,7 +83,14 @@ self.addEventListener('fetch', (event) => {
           cache.put(event.request, responseToCache);
         });
         return networkResponse;
+      }).catch(() => {
+        // For image/font requests that fail offline, return a transparent response
+        if (event.request.destination === 'image') {
+          return new Response('', { status: 200, headers: { 'Content-Type': 'image/svg+xml' } });
+        }
+        return caches.match('/offline.html');
       });
     })
   );
 });
+

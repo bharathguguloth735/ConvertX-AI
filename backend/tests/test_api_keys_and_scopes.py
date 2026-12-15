@@ -1,5 +1,5 @@
 """
-DocuFlow AI — Advanced Developer API Keys & Security Test Suite
+ConvertXAI — Advanced Developer API Keys & Security Test Suite
 Tests:
 1. Cryptographic key generation, entropy, and SHA-256 hash storage.
 2. Complete API Key CRUD lifecycle (Create, List, Revoke).
@@ -7,12 +7,14 @@ Tests:
 4. Negative security tests: missing keys, invalid prefixes, revoked keys, inactive users.
 5. Last-used timestamp tracking and rate limit assignment by subscription tier.
 """
+
 import hashlib
 import io
 import uuid
+
 import pytest
-from app.models.core import ApiKey, User, UserRole, SubscriptionPlan
-from app.security.auth import hash_password, create_access_token
+from app.models.core import ApiKey, SubscriptionPlan, User, UserRole
+from app.security.auth import hash_password
 
 
 @pytest.mark.asyncio
@@ -34,7 +36,6 @@ async def test_api_key_crud_lifecycle(async_client, auth_headers, mock_user):
     # Pro plan tier gets 1000/min
     assert data["rate_limit_per_min"] == 1000
     api_key_id = data["id"]
-    raw_key = data["key"]
 
     # 2. List API Keys (raw key must NEVER be returned in listing!)
     list_resp = await async_client.get("/api/developer/api-keys", headers=auth_headers)

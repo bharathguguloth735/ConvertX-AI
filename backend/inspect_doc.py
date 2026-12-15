@@ -1,6 +1,6 @@
 import sqlite3
 
-conn = sqlite3.connect('docuflow.db')
+conn = sqlite3.connect('convertxai.db')
 c = conn.cursor()
 c.execute('SELECT id, original_filename, storage_path FROM files WHERE id="2ec28b90-b044-4219-a1aa-4943a1f7c57d"')
 file_row = c.fetchone()

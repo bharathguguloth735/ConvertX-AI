@@ -5,10 +5,10 @@
 
 /* ─── CSS Variables ──────────────────────────────────────────────────────────── */
 :root {
-  --m-brand: #3b5bfc;
-  --m-brand-light: #607fff;
-  --m-accent: #a855f7;
-  --m-accent-light: #c084fc;
+  --m-brand: #dc2626;
+  --m-brand-light: #ef4444;
+  --m-accent: #ea580c;
+  --m-accent-light: #f97316;
   --m-bg: #f8fafc;
   --m-bg-card: #ffffff;
   --m-text: #0f172a;
@@ -26,8 +26,8 @@
   --m-header-height: 56px;
   --m-page-px: 16px;
   --m-safe-bottom: max(16px, env(safe-area-inset-bottom));
-  --m-gradient: linear-gradient(135deg, #3b5bfc, #a855f7);
-  --m-gradient-soft: linear-gradient(135deg, #eff6ff, #faf5ff);
+  --m-gradient: linear-gradient(135deg, #dc2626, #b91c1c);
+  --m-gradient-soft: linear-gradient(135deg, #fef2f2, #fff1f2);
 }
 
 .dark {
@@ -173,7 +173,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 2px 8px rgba(59, 91, 252, 0.3);
+  box-shadow: 0 2px 8px rgba(220, 38, 38, 0.3);
 }
 
 .mobile-logo-text {
@@ -224,7 +224,7 @@
 }
 
 .mobile-nav-item.active {
-  color: var(--m-brand);
+  color: #0f172a;
 }
 
 .mobile-nav-item:active {
@@ -251,7 +251,7 @@
   width: 4px;
   height: 4px;
   border-radius: 50%;
-  background: var(--m-brand);
+  background: #0f172a;
 }
 
 .mobile-nav-center-btn {
@@ -271,17 +271,17 @@
   width: 56px;
   height: 56px;
   border-radius: 50%;
-  background: var(--m-gradient);
+  background: linear-gradient(135deg, #0f172a, #1e293b);
   display: flex;
   align-items: center;
   justify-content: center;
   color: white;
-  box-shadow: 0 4px 20px rgba(59, 91, 252, 0.4);
+  box-shadow: 0 4px 20px rgba(15, 23, 42, 0.35);
   transition: all 0.3s;
 }
 
 .mobile-nav-center-btn:active .mobile-nav-plus-ring {
-  box-shadow: 0 2px 10px rgba(59, 91, 252, 0.3);
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.25);
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════════
@@ -323,7 +323,7 @@
 }
 
 .dark .mobile-drawer-profile {
-  background: rgba(59, 91, 252, 0.08);
+  background: rgba(220, 38, 38, 0.08);
 }
 
 .mobile-drawer-avatar {
@@ -338,7 +338,7 @@
   font-weight: 800;
   font-size: 20px;
   flex-shrink: 0;
-  box-shadow: 0 4px 12px rgba(59, 91, 252, 0.3);
+  box-shadow: 0 4px 12px rgba(220, 38, 38, 0.3);
 }
 
 .mobile-drawer-user-info {
@@ -366,7 +366,7 @@
   font-size: 11px;
   font-weight: 700;
   color: var(--m-brand);
-  background: rgba(59, 91, 252, 0.1);
+  background: rgba(220, 38, 38, 0.1);
   padding: 3px 10px;
   border-radius: 8px;
 }
@@ -415,7 +415,7 @@
 }
 
 .mobile-drawer-item.active {
-  background: rgba(59, 91, 252, 0.08);
+  background: rgba(220, 38, 38, 0.08);
   color: var(--m-brand);
 }
 
@@ -505,7 +505,7 @@
   left: -30%;
   width: 60%;
   height: 40%;
-  background: radial-gradient(circle, rgba(59, 91, 252, 0.12) 0%, transparent 70%);
+  background: radial-gradient(circle, rgba(220, 38, 38, 0.12) 0%, transparent 70%);
   border-radius: 50%;
   pointer-events: none;
 }
@@ -533,7 +533,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 8px 32px rgba(59, 91, 252, 0.35);
+  box-shadow: 0 8px 32px rgba(220, 38, 38, 0.35);
 }
 
 .mobile-splash-illustration {
@@ -637,14 +637,14 @@
   font-weight: 700;
   border: none;
   cursor: pointer;
-  box-shadow: 0 4px 20px rgba(59, 91, 252, 0.35);
+  box-shadow: 0 4px 20px rgba(220, 38, 38, 0.35);
   transition: all 0.3s;
   min-height: 54px;
 }
 
 .mobile-splash-btn-primary:active {
   transform: scale(0.97);
-  box-shadow: 0 2px 10px rgba(59, 91, 252, 0.25);
+  box-shadow: 0 2px 10px rgba(220, 38, 38, 0.25);
 }
 
 .mobile-splash-btn-secondary {
@@ -703,7 +703,7 @@
 
 .mobile-search-bar:focus-within {
   border-color: var(--m-brand);
-  box-shadow: 0 0 0 3px rgba(59, 91, 252, 0.1);
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.1);
 }
 
 .mobile-search-icon {
@@ -874,7 +874,7 @@
 }
 
 .mobile-section-see-all:active {
-  background: rgba(59, 91, 252, 0.06);
+  background: rgba(220, 38, 38, 0.06);
 }
 
 /* Recent Tools Row */
@@ -1076,7 +1076,7 @@
   background: var(--m-brand);
   color: white;
   border-color: var(--m-brand);
-  box-shadow: 0 2px 8px rgba(59, 91, 252, 0.3);
+  box-shadow: 0 2px 8px rgba(220, 38, 38, 0.3);
 }
 
 .mobile-filter-chip:active {
@@ -1290,7 +1290,7 @@
 }
 
 .mobile-ai-quick-btn:active {
-  background: rgba(59, 91, 252, 0.06);
+  background: rgba(220, 38, 38, 0.06);
   border-color: var(--m-brand);
   color: var(--m-brand);
 }
@@ -1483,7 +1483,7 @@
 .mobile-ai-send-btn.active {
   background: var(--m-gradient);
   color: white;
-  box-shadow: 0 2px 12px rgba(59, 91, 252, 0.3);
+  box-shadow: 0 2px 12px rgba(220, 38, 38, 0.3);
 }
 
 .mobile-ai-send-btn:active {
@@ -1509,7 +1509,7 @@
 }
 
 .dark .mobile-profile-card {
-  background: rgba(59, 91, 252, 0.06);
+  background: rgba(220, 38, 38, 0.06);
   border: 1px solid var(--m-border);
 }
 
@@ -1525,7 +1525,7 @@
   font-weight: 800;
   font-size: 28px;
   margin-bottom: 12px;
-  box-shadow: 0 6px 20px rgba(59, 91, 252, 0.3);
+  box-shadow: 0 6px 20px rgba(220, 38, 38, 0.3);
 }
 
 .mobile-profile-name {
@@ -1548,7 +1548,7 @@
   font-size: 12px;
   font-weight: 700;
   color: var(--m-brand);
-  background: rgba(59, 91, 252, 0.1);
+  background: rgba(220, 38, 38, 0.1);
   padding: 5px 14px;
   border-radius: 10px;
 }
@@ -1751,7 +1751,7 @@
 
 .mobile-sub-card.highlighted {
   border-color: var(--m-brand);
-  box-shadow: 0 4px 24px rgba(59, 91, 252, 0.15);
+  box-shadow: 0 4px 24px rgba(220, 38, 38, 0.15);
 }
 
 .mobile-sub-badge {
@@ -2074,7 +2074,7 @@
   background: var(--m-gradient);
   color: white;
   border: none;
-  box-shadow: 0 4px 16px rgba(59, 91, 252, 0.3);
+  box-shadow: 0 4px 16px rgba(220, 38, 38, 0.3);
 }
 
 .mobile-success-btn:active {
@@ -2260,7 +2260,7 @@
   height: 16px;
   border-radius: 50%;
   background: var(--m-brand);
-  box-shadow: 0 1px 6px rgba(59, 91, 252, 0.4);
+  box-shadow: 0 1px 6px rgba(220, 38, 38, 0.4);
   transition: left 0.1s linear;
 }
 
@@ -2304,7 +2304,7 @@
   background: var(--m-gradient);
   color: white;
   cursor: pointer;
-  box-shadow: 0 4px 16px rgba(59, 91, 252, 0.35);
+  box-shadow: 0 4px 16px rgba(220, 38, 38, 0.35);
   transition: all 0.2s;
 }
 
@@ -2533,11 +2533,11 @@
   text-align: center;
   padding: 32px 20px;
   border-radius: var(--m-radius-xl);
-  border: 2px dashed rgba(59, 91, 252, 0.35);
+  border: 2px dashed rgba(220, 38, 38, 0.35);
   background: linear-gradient(180deg, rgba(239, 246, 255, 0.6) 0%, rgba(255, 255, 255, 0.9) 100%);
   cursor: pointer;
   transition: all 0.25s ease;
-  box-shadow: 0 4px 20px rgba(59, 91, 252, 0.05);
+  box-shadow: 0 4px 20px rgba(220, 38, 38, 0.05);
 }
 
 .dark .mobile-upload-card {
@@ -2555,12 +2555,12 @@
   width: 68px;
   height: 68px;
   border-radius: 22px;
-  background: rgba(59, 91, 252, 0.1);
+  background: rgba(220, 38, 38, 0.1);
   display: flex;
   align-items: center;
   justify-content: center;
   margin-bottom: 14px;
-  box-shadow: 0 4px 14px rgba(59, 91, 252, 0.15);
+  box-shadow: 0 4px 14px rgba(220, 38, 38, 0.15);
   transition: transform 0.25s ease;
 }
 
@@ -2749,7 +2749,7 @@
   font-weight: 800;
   padding: 2px 7px;
   border-radius: 6px;
-  background: rgba(59, 91, 252, 0.12);
+  background: rgba(220, 38, 38, 0.12);
   color: var(--m-brand);
 }
 
@@ -2815,7 +2815,7 @@
   font-weight: 700;
   border: none;
   cursor: pointer;
-  box-shadow: 0 6px 24px rgba(59, 91, 252, 0.35);
+  box-shadow: 0 6px 24px rgba(220, 38, 38, 0.35);
   transition: all 0.2s ease;
   margin-top: 4px;
 }
@@ -2828,7 +2828,7 @@
 
 .mobile-convert-cta-btn:not(:disabled):active {
   transform: scale(0.98);
-  box-shadow: 0 2px 10px rgba(59, 91, 252, 0.25);
+  box-shadow: 0 2px 10px rgba(220, 38, 38, 0.25);
 }
 
 /* Security Notice Card */
@@ -2838,7 +2838,7 @@
   gap: 12px;
   padding: 16px;
   border-radius: var(--m-radius-sm);
-  background: linear-gradient(135deg, rgba(16, 185, 129, 0.08) 0%, rgba(59, 91, 252, 0.04) 100%);
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.08) 0%, rgba(220, 38, 38, 0.04) 100%);
   border: 1px solid rgba(16, 185, 129, 0.2);
 }
 
@@ -2916,7 +2916,7 @@
 
 .mobile-tools-search-input:focus {
   border-color: var(--m-brand);
-  box-shadow: 0 0 0 3px rgba(59, 91, 252, 0.12);
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.12);
 }
 
 .mobile-tools-search-clear {

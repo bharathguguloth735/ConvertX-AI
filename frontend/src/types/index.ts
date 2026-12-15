@@ -1,4 +1,5 @@
-// DocuFlow AI — TypeScript Type Definitions
+// ConvertXAI — TypeScript Type Definitions
+export * from '@convertxai/shared-types';
 
 export interface User {
   id: string;
@@ -10,9 +11,24 @@ export interface User {
   plan: 'free' | 'student' | 'pro' | 'business' | 'enterprise';
   is_active: boolean;
   is_email_verified: boolean;
-  storage_used_bytes: number;
-  ai_requests_used: number;
-  conversions_used: number;
+  storage_used_bytes?: number;
+  ai_requests_used?: number;
+  ai_credits_limit?: number;
+  ai_credits_remaining?: number;
+  conversions_used?: number;
+  session_unlimited?: boolean;
+  session_timeout_seconds?: number | null;
+  session_timeout_label?: string;
+  session_expires_at?: string | null;
+  dpdp_consent_given?: boolean;
+  dpdp_consent_version?: string | null;
+  analytics_consent?: boolean;
+  marketing_consent?: boolean;
+  ai_processing_consent?: boolean;
+  age_confirmed_18_plus?: boolean;
+  is_minor_account?: boolean;
+  guardian_consent_verified?: boolean;
+  created_at?: string;
 }
 
 export interface AuthState {
@@ -20,6 +36,7 @@ export interface AuthState {
   accessToken: string | null;
   refreshToken: string | null;
   isAuthenticated: boolean;
+  sessionExpiresAt?: string | null;
 }
 
 export interface FileRecord {
@@ -59,6 +76,7 @@ export interface ToolCard {
   route: string;
   isPremium?: boolean;
   isNew?: boolean;
+  translatedCategory?: string;
 }
 
 export type ToolCategory = 'pdf' | 'document' | 'image' | 'audio' | 'video' | 'ai' | 'text' | 'social';
@@ -221,10 +239,119 @@ export interface AskDocumentResponse {
 }
 
 // Analytics (Admin)
+export interface UserDailyTrend {
+  date: string;
+  label: string;
+  new_users: number;
+  active_users: number;
+  cumulative_users: number;
+  revenue: number;
+  orders: number;
+  student_verifications: number;
+}
+
+export interface UserMonthlyTrend {
+  month: string;
+  label: string;
+  new_users: number;
+  cumulative_users: number;
+  revenue: number;
+  orders: number;
+}
+
+export interface SubscriptionPlanBreakdown {
+  plan: string;
+  name: string;
+  count: number;
+  share_pct: number;
+  price: number;
+  mrr: number;
+}
+
+export interface StudentAnalytics {
+  total: number;
+  active_verified: number;
+  pending_review: number;
+  rejected: number;
+  verification_rate_pct: number;
+  active_student_plans: number;
+  savings_provided_inr: number;
+  top_colleges: { college: string; count: number }[];
+  daily_trend: { date: string; label: string; verifications: number }[];
+}
+
+export interface RevenueAnalytics {
+  total_revenue: number;
+  gross_revenue: number;
+  refunded_amount: number;
+  mrr: number;
+  arr: number;
+  revenue_today: number;
+  revenue_this_month: number;
+  successful_orders: number;
+  refunded_orders: number;
+  growth_rate_pct: number;
+  arpu: number;
+  currency: string;
+  daily_trend: { date: string; label: string; revenue: number; orders: number }[];
+  monthly_trend: UserMonthlyTrend[];
+}
+
+export interface SubscriptionsAnalytics {
+  total: number;
+  total_paid: number;
+  free_count: number;
+  conversion_rate_pct: number;
+  churn_rate_pct: number;
+  by_plan: SubscriptionPlanBreakdown[];
+}
+
+export interface RealtimeEventItem {
+  id: string;
+  type: 'payment' | 'student' | 'signup' | 'conversion' | 'system';
+  title: string;
+  description: string;
+  status?: string;
+  timestamp: string;
+}
+
+export interface RealtimeTelemetry {
+  live_visitors: number;
+  active_conversions: number;
+  system_load_pct: number;
+  last_updated: string;
+  recent_events: RealtimeEventItem[];
+}
+
 export interface AnalyticsData {
-  users: { total: number; active: number };
+  users: {
+    total: number;
+    active: number;
+    disabled?: number;
+    new_today?: number;
+    new_this_week?: number;
+    new_this_month?: number;
+    dau?: number;
+    mau?: number;
+    stickiness_ratio?: number;
+    growth_rate_pct?: number;
+    retention_rate_pct?: number;
+    daily_trend?: UserDailyTrend[];
+    monthly_trend?: UserMonthlyTrend[];
+    plan_distribution?: Record<string, number>;
+  };
   files: { total: number; total_storage_bytes: number };
-  jobs: { total: number; completed: number; failed: number };
+  jobs: {
+    total: number;
+    completed: number;
+    failed: number;
+    in_progress?: number;
+    success_rate_pct?: number;
+  };
+  students?: StudentAnalytics;
+  revenue?: RevenueAnalytics;
+  subscriptions?: SubscriptionsAnalytics;
+  realtime?: RealtimeTelemetry;
   top_tools: { tool: string; count: number }[];
   files_by_category: { category: string; count: number }[];
 }

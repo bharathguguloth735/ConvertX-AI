@@ -1,24 +1,26 @@
 """
-DocuFlow AI — Invoice AI API
+ConvertXAI — Invoice AI API
 Extracts structured invoice data using Neural Vision + AI.
 """
-import uuid
-from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
-from fastapi.responses import StreamingResponse
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+
 import io
+import uuid
+from typing import List, Optional
+
+from fastapi import APIRouter, Depends, File, HTTPException, Request, Response, UploadFile
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
-from app.models import User, File as FileModel, InvoiceResult, FileStatus, ToolCategory
-from app.security.dependencies import get_current_user, get_current_user_or_guest
-from app.services.pdf.pdf_service import PDFService
+from app.models import File as FileModel
+from app.models import FileStatus, InvoiceResult, ToolCategory, User
+from app.security.dependencies import get_current_user_or_guest
+from app.security.file_validation import detect_mime_type, sanitize_filename
 from app.services.ai.ai_provider import ai_provider
-from app.services.storage.storage_service import storage, generate_storage_path
-from pydantic import BaseModel, Field
-from typing import List, Optional
-from app.security.file_validation import sanitize_filename, detect_mime_type
+from app.services.ai_credits import authorize_ai_process, record_ai_process_usage
+from app.services.storage.storage_service import generate_storage_path, storage
 
 router = APIRouter(tags=["Invoice AI"])
 
@@ -74,23 +76,22 @@ INVOICE_SCHEMA = {
             "unit_price": "number",
             "discount": "number",
             "tax": "number",
-            "amount": "number"
+            "amount": "number",
         }
-    ]
+    ],
 }
-
 
 
 @router.post("/analyze")
 async def analyze_invoice(
+    request: Request,
+    response: Response,
     file: UploadFile = File(...),
     current_user: User = Depends(get_current_user_or_guest),
     db: AsyncSession = Depends(get_db),
 ):
     """Upload an invoice image/PDF and extract structured data using AI."""
-    # Enforce AI requests per month: Free plan has 20, Student 50, Pro 500, Business/Enterprise Unlimited
-    from app.security.plan_limits import check_ai_quota
-    check_ai_quota(current_user)
+    _, guest_state = authorize_ai_process(current_user, "extract_invoice", request=request)
 
     file_bytes = await file.read()
     if not file_bytes:
@@ -123,6 +124,7 @@ async def analyze_invoice(
     if "pdf" in detected_mime:
         try:
             import fitz
+
             doc = fitz.open(stream=file_bytes, filetype="pdf")
             text = "\n".join([page.get_text() for page in doc])
             doc.close()
@@ -132,6 +134,7 @@ async def analyze_invoice(
         text = file_bytes.decode("utf-8", errors="replace")
 
     import json
+
     # AI extraction
     extracted = await ai_provider.extract(text, "invoice", INVOICE_SCHEMA)
     try:
@@ -139,7 +142,8 @@ async def analyze_invoice(
         extracted = validated_invoice.model_dump()
     except Exception as val_e:
         import logging
-        logging.getLogger("docuflow.invoice").warning(f"Pydantic invoice validation fallback: {val_e}")
+
+        logging.getLogger("convertxai.invoice").warning(f"Pydantic invoice validation fallback: {val_e}")
 
     # Validation flags
     validation_flags = _validate_invoice(extracted)
@@ -152,27 +156,41 @@ async def analyze_invoice(
         vendor_name=extracted.get("vendor_name"),
         invoice_date=str(extracted.get("invoice_date", "")),
         total_amount=str(extracted.get("total_amount", "")),
-        raw_json=json.dumps({
-            "extracted": extracted,
-            "validation": validation_flags,
-            "currency": extracted.get("currency", "INR"),
-            "subtotal": _safe_float(extracted.get("subtotal")),
-            "tax_amount": _safe_float(extracted.get("tax_amount")),
-            "discount_amount": _safe_float(extracted.get("discount_amount")),
-            "customer_name": extracted.get("customer_name"),
-            "customer_address": extracted.get("customer_address"),
-            "vendor_address": extracted.get("vendor_address"),
-            "due_date": str(extracted.get("due_date", "")),
-            "line_items": extracted.get("line_items", []),
-        }),
+        raw_json=json.dumps(
+            {
+                "extracted": extracted,
+                "validation": validation_flags,
+                "currency": extracted.get("currency", "INR"),
+                "subtotal": _safe_float(extracted.get("subtotal")),
+                "tax_amount": _safe_float(extracted.get("tax_amount")),
+                "discount_amount": _safe_float(extracted.get("discount_amount")),
+                "customer_name": extracted.get("customer_name"),
+                "customer_address": extracted.get("customer_address"),
+                "vendor_address": extracted.get("vendor_address"),
+                "due_date": str(extracted.get("due_date", "")),
+                "line_items": extracted.get("line_items", []),
+            }
+        ),
     )
     db.add(invoice)
-    current_user.ai_requests_used = (current_user.ai_requests_used or 0) + 1
     await db.flush()
+
+    credits_summary = await record_ai_process_usage(
+        db,
+        current_user,
+        "extract_invoice",
+        request=request,
+        response=response,
+        guest_state=guest_state,
+        document_id=db_file.id,
+        prompt_preview=f"Invoice extraction: {safe_name}",
+        response_preview=str(extracted.get("invoice_number") or safe_name),
+    )
 
     # Save to MongoDB Atlas (Option A: Hybrid Architecture)
     try:
         from app.services.mongo_service import InvoiceRepository
+
         await InvoiceRepository.save_invoice(
             file_id=db_file.id,
             user_id=current_user.id,
@@ -180,7 +198,7 @@ async def analyze_invoice(
             validation=validation_flags,
             sql_invoice_id=invoice.id,
         )
-    except Exception as e:
+    except Exception:
         pass
 
     return {
@@ -188,18 +206,20 @@ async def analyze_invoice(
         "file_id": db_file.id,
         "extracted": extracted,
         "validation": validation_flags,
+        "credits": credits_summary,
     }
-
 
 
 @router.post("/extract-invoice")
 async def extract_invoice_alias(
+    request: Request,
+    response: Response,
     file: UploadFile = File(...),
     current_user: User = Depends(get_current_user_or_guest),
     db: AsyncSession = Depends(get_db),
 ):
     """Alias for /analyze to support frontend uploadWithProgress('/ai/extract-invoice')."""
-    return await analyze_invoice(file=file, current_user=current_user, db=db)
+    return await analyze_invoice(request=request, response=response, file=file, current_user=current_user, db=db)
 
 
 @router.post("/save")
@@ -210,6 +230,7 @@ async def save_invoice(
 ):
     """Save an invoice extraction to user dashboard."""
     import json
+
     invoice_id = data.get("invoice_id")
     if invoice_id:
         result = await db.execute(
@@ -266,6 +287,7 @@ async def export_invoice(
 ):
     """Export invoice data as CSV, Excel, or JSON."""
     import json
+
     result = await db.execute(
         select(InvoiceResult).where(
             InvoiceResult.id == invoice_id,
@@ -285,14 +307,17 @@ async def export_invoice(
             extra = {}
 
     if format == "json":
-        data = json.dumps({
-            "invoice_number": inv.invoice_number or extra.get("invoice_number"),
-            "vendor_name": inv.vendor_name or extra.get("vendor_name"),
-            "total_amount": inv.total_amount or extra.get("total_amount"),
-            "currency": extra.get("currency", "INR"),
-            "invoice_date": inv.invoice_date or extra.get("invoice_date"),
-            "details": extra,
-        }, indent=2).encode()
+        data = json.dumps(
+            {
+                "invoice_number": inv.invoice_number or extra.get("invoice_number"),
+                "vendor_name": inv.vendor_name or extra.get("vendor_name"),
+                "total_amount": inv.total_amount or extra.get("total_amount"),
+                "currency": extra.get("currency", "INR"),
+                "invoice_date": inv.invoice_date or extra.get("invoice_date"),
+                "details": extra,
+            },
+            indent=2,
+        ).encode()
         return StreamingResponse(
             io.BytesIO(data),
             media_type="application/json",
@@ -300,6 +325,7 @@ async def export_invoice(
         )
     elif format in ("csv", "excel"):
         import pandas as pd
+
         df_data = {
             "Invoice Number": [inv.invoice_number or extra.get("invoice_number")],
             "Vendor": [inv.vendor_name or extra.get("vendor_name")],
@@ -344,10 +370,12 @@ def _validate_invoice(data: dict) -> dict:
     subtotal = _safe_float(data.get("subtotal"))
     tax_val = _safe_float(data.get("tax_amount", 0)) or 0.0
     if subtotal is not None and total is not None and abs((subtotal + tax_val) - total) > 0.01:
-        flags.append({
-            "type": "calculation_mismatch",
-            "message": "Potential issue detected: Subtotal + Tax does not equal Total",
-        })
+        flags.append(
+            {
+                "type": "calculation_mismatch",
+                "message": "Potential issue detected: Subtotal + Tax does not equal Total",
+            }
+        )
 
     return {"flags": flags, "flag_count": len(flags)}
 

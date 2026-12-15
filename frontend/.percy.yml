@@ -1,0 +1,19 @@
+version: 2
+snapshot:
+  widths:
+    - 375
+    - 768
+    - 1280
+  min-height: 1024
+  percy-css: |
+    * {
+      animation-duration: 0s !important;
+      transition-duration: 0s !important;
+    }
+discovery:
+  allowed-hostnames:
+    - localhost
+    - 127.0.0.1
+    - fonts.googleapis.com
+    - fonts.gstatic.com
+  network-idle-timeout: 250

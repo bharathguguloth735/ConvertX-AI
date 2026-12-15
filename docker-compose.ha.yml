@@ -1,0 +1,75 @@
+version: '3.8'
+
+# ConvertXAI — High Availability (HA) Redis Sentinel 3-Node Cluster
+# Eliminates single points of failure (SPOF) with automatic failover.
+
+services:
+  redis-master:
+    image: redis:7-alpine
+    container_name: convertxai_redis_master
+    restart: always
+    command: redis-server --appendonly yes
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_master_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+
+  redis-replica:
+    image: redis:7-alpine
+    container_name: convertxai_redis_replica
+    restart: always
+    command: redis-server --replicaof redis-master 6379
+    depends_on:
+      - redis-master
+    ports:
+      - "6380:6379"
+
+  sentinel-1:
+    image: redis:7-alpine
+    container_name: convertxai_sentinel_1
+    restart: always
+    command: >
+      sh -c "echo 'sentinel monitor mymaster redis-master 6379 2' > /etc/sentinel.conf &&
+             echo 'sentinel down-after-milliseconds mymaster 3000' >> /etc/sentinel.conf &&
+             echo 'sentinel failover-timeout mymaster 6000' >> /etc/sentinel.conf &&
+             redis-sentinel /etc/sentinel.conf"
+    depends_on:
+      - redis-master
+    ports:
+      - "26379:26379"
+
+  sentinel-2:
+    image: redis:7-alpine
+    container_name: convertxai_sentinel_2
+    restart: always
+    command: >
+      sh -c "echo 'sentinel monitor mymaster redis-master 6379 2' > /etc/sentinel.conf &&
+             echo 'sentinel down-after-milliseconds mymaster 3000' >> /etc/sentinel.conf &&
+             echo 'sentinel failover-timeout mymaster 6000' >> /etc/sentinel.conf &&
+             redis-sentinel /etc/sentinel.conf"
+    depends_on:
+      - redis-master
+    ports:
+      - "26380:26379"
+
+  sentinel-3:
+    image: redis:7-alpine
+    container_name: convertxai_sentinel_3
+    restart: always
+    command: >
+      sh -c "echo 'sentinel monitor mymaster redis-master 6379 2' > /etc/sentinel.conf &&
+             echo 'sentinel down-after-milliseconds mymaster 3000' >> /etc/sentinel.conf &&
+             echo 'sentinel failover-timeout mymaster 6000' >> /etc/sentinel.conf &&
+             redis-sentinel /etc/sentinel.conf"
+    depends_on:
+      - redis-master
+    ports:
+      - "26381:26379"
+
+volumes:
+  redis_master_data:

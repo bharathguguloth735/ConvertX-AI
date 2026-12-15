@@ -1,19 +1,23 @@
 """
-DocuFlow AI — Image & Audio & Video API Routers (combined for brevity)
+ConvertXAI — Image & Audio & Video API Routers (combined for brevity)
 """
+
 import uuid
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
+from typing import List, Optional
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
-from typing import Optional, List
 
 from app.database import get_db
-from app.models import User, File as FileModel, FileStatus, ToolCategory
+from app.models import File as FileModel
+from app.models import FileStatus, User
 from app.security.dependencies import get_current_user, get_current_user_or_guest
-from app.services.image.image_service import ImageService
+from app.security.file_validation import detect_mime_type, sanitize_filename
 from app.services.audio.audio_service import AudioService
+from app.services.dependencies import get_image_service, get_storage_service
+from app.services.image.image_service import ImageService
+from app.services.storage.storage_service import StorageProvider, generate_storage_path, storage
 from app.services.video.video_service import VideoService
-from app.services.storage.storage_service import storage, generate_storage_path
-from app.security.file_validation import sanitize_filename, detect_mime_type
 
 # ─── Image Router ─────────────────────────────────────────────────────────────
 image_router = APIRouter(prefix="/api/image", tags=["Image Tools"])
@@ -27,42 +31,106 @@ async def _upload_and_get(file: UploadFile, user_id: str, db: AsyncSession, tool
     mime = detect_mime_type(data, safe_name)
     path = generate_storage_path(user_id, safe_name)
     await storage.upload(data, path, mime)
+    from app.services.tool_file_mongo import ToolFileRepository
+
+    await ToolFileRepository.save_tool_file(
+        storage_path=path,
+        file_bytes=data,
+        user_id=user_id,
+        original_filename=safe_name,
+        mime_type=mime,
+        category=tool_cat,
+        is_output=False,
+        source="media_upload",
+    )
     return data, safe_name, mime, path
 
 
-async def _save_output(db: AsyncSession, user_id: str, data: bytes, name: str,
-                       mime: str, tool: str, category: str) -> FileModel:
+async def _save_tool_input(
+    user_id: str,
+    data: bytes,
+    filename: str,
+    category: str,
+    tool_type: str,
+    mime: Optional[str] = None,
+) -> Optional[str]:
+    """Persist tool input media bytes directly to MongoDB without touching local quota rows."""
+    if not data:
+        return None
+    from app.services.tool_file_mongo import ToolFileRepository
+
+    safe_name = sanitize_filename(filename or "input.bin")
+    resolved_mime = mime or detect_mime_type(data, safe_name)
+    path = generate_storage_path(user_id, safe_name, "uploads")
+    await ToolFileRepository.save_tool_file(
+        storage_path=path,
+        file_bytes=data,
+        user_id=user_id,
+        original_filename=safe_name,
+        mime_type=resolved_mime,
+        tool_type=tool_type,
+        category=category,
+        is_output=False,
+        source="media_input",
+    )
+    return path
+
+
+async def _save_output(
+    db: AsyncSession, user_id: str, data: bytes, name: str, mime: str, tool: str, category: str
+) -> FileModel:
     path = generate_storage_path(user_id, name, "outputs")
     await storage.upload(data, path, mime)
     ext = name.rsplit(".", 1)[-1] if "." in name else ""
     f = FileModel(
-        id=str(uuid.uuid4()), user_id=user_id, original_filename=name,
-        stored_filename=name, storage_path=path, mime_type=mime,
-        file_size=len(data), file_extension=f".{ext}",
-        status=FileStatus.COMPLETED, tool_type=tool,
-        category=category, is_output=True,
+        id=str(uuid.uuid4()),
+        user_id=user_id,
+        original_filename=name,
+        stored_filename=name,
+        storage_path=path,
+        mime_type=mime,
+        file_size=len(data),
+        file_extension=f".{ext}",
+        status=FileStatus.COMPLETED,
+        tool_type=tool,
+        category=category,
+        is_output=True,
     )
     db.add(f)
     await db.flush()
+    from app.services.tool_file_mongo import sync_orm_file_now
+
+    await sync_orm_file_now(f, file_bytes=data)
     return f
 
 
 @image_router.post("/crop")
 async def crop_image(
     file: UploadFile = File(...),
-    x: int = Form(0), y: int = Form(0),
-    width: int = Form(500), height: int = Form(500),
+    x: int = Form(0),
+    y: int = Form(0),
+    width: int = Form(500),
+    height: int = Form(500),
     current_user: User = Depends(get_current_user_or_guest),
     db: AsyncSession = Depends(get_db),
+    image_service: ImageService = Depends(get_image_service),
+    storage_service: StorageProvider = Depends(get_storage_service),
 ):
     data, safe_name, _, _ = await _upload_and_get(file, current_user.id, db, "image")
     try:
-        ext = safe_name.rsplit('.', 1)[-1].lower() if '.' in safe_name else 'jpg'
-        out = ImageService.crop(data, x, y, width, height)
+        ext = safe_name.rsplit(".", 1)[-1].lower() if "." in safe_name else "jpg"
+        out = image_service.crop(data, x, y, width, height)
         name = f"{safe_name.rsplit('.', 1)[0]}_cropped.{ext}"
         mime = "image/png" if ext == "png" else ("image/webp" if ext == "webp" else "image/jpeg")
         f = await _save_output(db, current_user.id, out, name, mime, "crop", "image")
-        return {"status": "completed", "output_file_id": f.id, "filename": name, "download_url": storage.get_url(f.id, name)}
+        return {
+            "status": "completed",
+            "output_file_id": f.id,
+            "filename": name,
+            "download_url": storage_service.get_url(f.id, name),
+        }
+    except ValueError as e:
+        raise HTTPException(400, str(e))
     except Exception as e:
         raise HTTPException(500, f"Crop failed: {str(e)[:200]}")
 
@@ -70,19 +138,29 @@ async def crop_image(
 @image_router.post("/resize")
 async def resize_image(
     file: UploadFile = File(...),
-    width: int = Form(800), height: int = Form(600),
+    width: int = Form(800),
+    height: int = Form(600),
     keep_aspect: bool = Form(True),
     current_user: User = Depends(get_current_user_or_guest),
     db: AsyncSession = Depends(get_db),
+    image_service: ImageService = Depends(get_image_service),
+    storage_service: StorageProvider = Depends(get_storage_service),
 ):
     data, safe_name, _, _ = await _upload_and_get(file, current_user.id, db, "image")
     try:
-        ext = safe_name.rsplit('.', 1)[-1].lower() if '.' in safe_name else 'jpg'
-        out = ImageService.resize(data, width, height, keep_aspect)
+        ext = safe_name.rsplit(".", 1)[-1].lower() if "." in safe_name else "jpg"
+        out = image_service.resize(data, width, height, keep_aspect)
         name = f"{safe_name.rsplit('.', 1)[0]}_resized.{ext}"
         mime = "image/png" if ext == "png" else ("image/webp" if ext == "webp" else "image/jpeg")
         f = await _save_output(db, current_user.id, out, name, mime, "resize", "image")
-        return {"status": "completed", "output_file_id": f.id, "filename": name, "download_url": storage.get_url(f.id, name)}
+        return {
+            "status": "completed",
+            "output_file_id": f.id,
+            "filename": name,
+            "download_url": storage_service.get_url(f.id, name),
+        }
+    except ValueError as e:
+        raise HTTPException(400, str(e))
     except Exception as e:
         raise HTTPException(500, f"Resize failed: {str(e)[:200]}")
 
@@ -108,6 +186,18 @@ async def exam_resize_image(
     current_user: User = Depends(get_current_user_or_guest),
     db: AsyncSession = Depends(get_db),
 ):
+    """
+    Exam Photo & Signature Resize Studio.
+    Resizes to exact portal dimensions, optimizes to target KB bracket,
+    enhances signatures, and stamps name/date banners on photos.
+    """
+    if target_min_kb is not None and target_max_kb is not None and target_min_kb > target_max_kb:
+        raise HTTPException(400, "Minimum target KB cannot exceed Maximum target KB.")
+    if width < 1 or width > 10000 or height < 1 or height > 10000:
+        raise HTTPException(400, "Target dimensions must be between 1 and 10000 pixels.")
+    if dpi < 72 or dpi > 1200:
+        raise HTTPException(400, "DPI must be between 72 and 1200.")
+
     data, safe_name, _, _ = await _upload_and_get(file, current_user.id, db, "image")
     try:
         crop_box = None
@@ -119,7 +209,7 @@ async def exam_resize_image(
             and crop_w > 0
             and crop_h > 0
         ):
-            crop_box = (int(crop_x), int(crop_y), int(crop_w), int(crop_h))
+            crop_box = (crop_x, crop_y, crop_w, crop_h)
 
         out_bytes, meta = ImageService.exam_resize(
             data,
@@ -137,13 +227,14 @@ async def exam_resize_image(
             output_format=output_format,
         )
 
-        stem = safe_name.rsplit(".", 1)[0]
+        stem = safe_name.rsplit(".", 1)[0] if "." in safe_name else safe_name
         ext = "jpg" if meta["format"] == "JPEG" else meta["format"].lower()
         mode_prefix = "exam_signature" if mode == "signature" else "exam_photo"
         name = f"{mode_prefix}_{stem}_{meta['width']}x{meta['height']}.{ext}"
         mime = f"image/{ext}" if ext in ("png", "webp") else "image/jpeg"
 
         f = await _save_output(db, current_user.id, out_bytes, name, mime, "exam-resize", "image")
+        await db.commit()
 
         return {
             "status": "completed",
@@ -154,12 +245,22 @@ async def exam_resize_image(
             "height": meta["height"],
             "dpi": meta["dpi"],
             "size_kb": meta["file_size_kb"],
+            "file_size_kb": meta["file_size_kb"],
             "quality": meta["quality"],
             "format": meta["format"],
             "mode": meta["mode"],
         }
+    except HTTPException:
+        raise
+    except ValueError as e:
+        raise HTTPException(400, str(e))
     except Exception as e:
-        raise HTTPException(500, f"Exam resize failed: {str(e)[:200]}")
+        err_msg = str(e)
+        if "cannot identify image file" in err_msg.lower() or "unidentifiedimageerror" in type(e).__name__.lower():
+            raise HTTPException(
+                400, "Unsupported or corrupted image file. Please upload a valid JPG, PNG, WebP, or BMP image."
+            )
+        raise HTTPException(500, f"Exam resize failed: {err_msg[:200]}")
 
 
 @image_router.post("/compress")
@@ -239,7 +340,12 @@ async def rotate_image(
         ext = safe_name.rsplit(".", 1)[-1] if "." in safe_name else "jpg"
         name = f"{safe_name.rsplit('.', 1)[0]}_rotated.{ext}"
         f = await _save_output(db, current_user.id, out, name, orig_mime, "rotate", "image")
-        return {"status": "completed", "output_file_id": f.id, "filename": name, "download_url": storage.get_url(f.id, name)}
+        return {
+            "status": "completed",
+            "output_file_id": f.id,
+            "filename": name,
+            "download_url": storage.get_url(f.id, name),
+        }
     except Exception as e:
         raise HTTPException(500, f"Rotation failed: {str(e)[:200]}")
 
@@ -270,11 +376,17 @@ async def cut_audio(
     data = await file.read()
     safe_name = sanitize_filename(file.filename or "audio.mp3")
     ext = safe_name.rsplit(".", 1)[-1].lower() if "." in safe_name else "mp3"
+    await _save_tool_input(current_user.id, data, safe_name, "audio", "cut")
     try:
         out = AudioService.cut_audio(data, start_seconds, end_seconds, ext, output_format)
         name = f"{safe_name.rsplit('.', 1)[0]}_cut.{output_format}"
         f = await _save_output(db, current_user.id, out, name, f"audio/{output_format}", "cut", "audio")
-        return {"output_file_id": f.id, "filename": name, "download_url": storage.get_url(f.id, name), "duration": end_seconds - start_seconds}
+        return {
+            "output_file_id": f.id,
+            "filename": name,
+            "download_url": storage.get_url(f.id, name),
+            "duration": end_seconds - start_seconds,
+        }
     except Exception as e:
         raise HTTPException(500, f"Audio cut failed: {str(e)[:200]}")
 
@@ -289,6 +401,7 @@ async def convert_audio(
     data = await file.read()
     safe_name = sanitize_filename(file.filename or "audio.mp3")
     ext = safe_name.rsplit(".", 1)[-1].lower() if "." in safe_name else "mp3"
+    await _save_tool_input(current_user.id, data, safe_name, "audio", "convert")
     try:
         out = AudioService.convert_format(data, ext, output_format)
         name = f"{safe_name.rsplit('.', 1)[0]}.{output_format}"
@@ -308,6 +421,7 @@ async def compress_audio(
     data = await file.read()
     safe_name = sanitize_filename(file.filename or "audio.mp3")
     ext = safe_name.rsplit(".", 1)[-1].lower() if "." in safe_name else "mp3"
+    await _save_tool_input(current_user.id, data, safe_name, "audio", "compress")
     try:
         out = AudioService.compress_audio(data, ext, bitrate)
         name = f"{safe_name.rsplit('.', 1)[0]}_compressed.mp3"
@@ -350,6 +464,7 @@ async def merge_audio(
             continue
         safe = sanitize_filename(f.filename or "audio.mp3")
         ext = safe.rsplit(".", 1)[-1].lower() if "." in safe else "mp3"
+        await _save_tool_input(current_user.id, b, safe, "audio", "merge")
         bytes_list.append(b)
         formats.append(ext)
 
@@ -387,6 +502,7 @@ async def cut_video(
     data = await file.read()
     safe_name = sanitize_filename(file.filename or "video.mp4")
     ext = safe_name.rsplit(".", 1)[-1].lower() if "." in safe_name else "mp4"
+    await _save_tool_input(current_user.id, data, safe_name, "video", "cut")
     try:
         out = VideoService.cut_video(data, start_seconds, end_seconds, ext)
         name = f"{safe_name.rsplit('.', 1)[0]}_cut.{ext}"
@@ -406,6 +522,7 @@ async def extract_audio_from_video(
     data = await file.read()
     safe_name = sanitize_filename(file.filename or "video.mp4")
     ext = safe_name.rsplit(".", 1)[-1].lower() if "." in safe_name else "mp4"
+    await _save_tool_input(current_user.id, data, safe_name, "video", "extract_audio")
     try:
         out = VideoService.extract_audio(data, ext, audio_format)
         name = f"{safe_name.rsplit('.', 1)[0]}.{audio_format}"
@@ -426,6 +543,7 @@ async def compress_video(
     data = await file.read()
     safe_name = sanitize_filename(file.filename or "video.mp4")
     ext = safe_name.rsplit(".", 1)[-1].lower() if "." in safe_name else "mp4"
+    await _save_tool_input(current_user.id, data, safe_name, "video", "compress")
     try:
         out = VideoService.compress_video(data, crf, ext, resolution)
         name = f"{safe_name.rsplit('.', 1)[0]}_compressed.mp4"
@@ -465,6 +583,7 @@ async def merge_video(
         b = await f.read()
         if not b:
             continue
+        await _save_tool_input(current_user.id, b, f.filename or "video.mp4", "video", "merge")
         bytes_list.append(b)
 
     if len(bytes_list) < 2:
@@ -500,6 +619,7 @@ async def convert_video(
 
     safe_name = sanitize_filename(file.filename or "video.mp4")
     ext = safe_name.rsplit(".", 1)[-1].lower() if "." in safe_name else "mp4"
+    await _save_tool_input(current_user.id, data, safe_name, "video", "convert")
     out_fmt = output_format.lower().strip().lstrip(".")
     try:
         out = VideoService.convert_video(data, ext, out_fmt)
@@ -515,82 +635,3 @@ async def convert_video(
         }
     except Exception as e:
         raise HTTPException(500, f"Video conversion failed: {str(e)[:250]}")
-
-
-# ─── Exam Photo & Signature Resize Endpoint ───────────────────────────────────
-
-@image_router.post("/exam-resize")
-async def exam_resize(
-    file: UploadFile = File(...),
-    mode: str = Form("photo"),
-    width: int = Form(350),
-    height: int = Form(450),
-    crop_x: Optional[int] = Form(None),
-    crop_y: Optional[int] = Form(None),
-    crop_w: Optional[int] = Form(None),
-    crop_h: Optional[int] = Form(None),
-    target_min_kb: Optional[int] = Form(None),
-    target_max_kb: Optional[int] = Form(None),
-    enhance_signature: bool = Form(False),
-    add_name_date: bool = Form(False),
-    candidate_name: Optional[str] = Form(None),
-    photo_date: Optional[str] = Form(None),
-    dpi: int = Form(300),
-    output_format: str = Form("jpeg"),
-    current_user: User = Depends(get_current_user_or_guest),
-    db: AsyncSession = Depends(get_db),
-):
-    """
-    Exam Photo & Signature Resize Studio.
-    Resizes to exact portal dimensions, optimizes to target KB bracket,
-    enhances signatures, and stamps name/date banners on photos.
-    """
-    data, safe_name, mime, _path = await _upload_and_get(file, current_user.id, db, "image")
-
-    # Assemble crop_box tuple only when all four coords are provided
-    crop_box = None
-    if crop_x is not None and crop_y is not None and crop_w is not None and crop_h is not None:
-        crop_box = (crop_x, crop_y, crop_w, crop_h)
-
-    try:
-        out_bytes, meta = ImageService.exam_resize(
-            image_bytes=data,
-            mode=mode,
-            width=width,
-            height=height,
-            crop_box=crop_box,
-            target_min_kb=target_min_kb,
-            target_max_kb=target_max_kb,
-            enhance_signature=enhance_signature,
-            add_name_date=add_name_date,
-            candidate_name=candidate_name,
-            photo_date=photo_date,
-            dpi=dpi,
-            output_format=output_format,
-        )
-    except Exception as e:
-        raise HTTPException(500, f"Exam resize failed: {str(e)[:300]}")
-
-    fmt_ext = meta["format"].lower()
-    if fmt_ext == "jpeg":
-        fmt_ext = "jpg"
-    stem = safe_name.rsplit(".", 1)[0] if "." in safe_name else safe_name
-    out_name = f"{stem}_exam_{mode}_{width}x{height}.{fmt_ext}"
-    out_mime = f"image/{'jpeg' if fmt_ext == 'jpg' else fmt_ext}"
-
-    f_rec = await _save_output(db, current_user.id, out_bytes, out_name, out_mime, "exam-resize", "image")
-    await db.commit()
-
-    return {
-        "status": "completed",
-        "output_file_id": f_rec.id,
-        "filename": out_name,
-        "download_url": storage.get_url(f_rec.id, out_name),
-        "width": meta["width"],
-        "height": meta["height"],
-        "file_size_kb": meta["file_size_kb"],
-        "size_kb": meta["file_size_kb"],  # frontend alias
-        "dpi": meta["dpi"],
-        "format": meta["format"],
-        "mode": meta["mode"],
-    }

@@ -29,7 +29,7 @@ function resolveBackToToolsUrl(
 
   // 2. Saved last tools view from sessionStorage
   try {
-    const saved = sessionStorageMap['docuflow_last_tools_view'];
+    const saved = sessionStorageMap['convertxai_last_tools_view'];
     if (saved) {
       const parsed = JSON.parse(saved);
       if (parsed.category && (parsed.category === inferred || inferred === 'all')) {
@@ -40,7 +40,7 @@ function resolveBackToToolsUrl(
         return `/tools${qs ? `?${qs}` : ''}`;
       }
     }
-    const savedCat = sessionStorageMap['docuflow_last_tools_category'];
+    const savedCat = sessionStorageMap['convertxai_last_tools_category'];
     if (savedCat && (savedCat === inferred || inferred === 'all') && savedCat !== 'all') {
       return `/tools?category=${encodeURIComponent(savedCat)}`;
     }
@@ -61,7 +61,7 @@ describe('Back to Tools Navigation & State Restoration', () => {
     expect(inferToolCategory('/tools/image/compress')).toBe('image');
     expect(inferToolCategory('/tools/audio/merger')).toBe('audio');
     expect(inferToolCategory('/tools/video/merger')).toBe('video');
-    expect(inferToolCategory('/tools/ai/summarizer')).toBe('ai');
+    expect(inferToolCategory('/tools/ai/analyzer')).toBe('ai');
     expect(inferToolCategory('/tools/social/download')).toBe('social');
     expect(inferToolCategory('/tools/unknown')).toBe('all');
   });
@@ -74,7 +74,7 @@ describe('Back to Tools Navigation & State Restoration', () => {
   it('prioritizes explicit location.state.from over everything else', () => {
     const state = { from: '/tools?category=pdf&q=compress' };
     const session = {
-      docuflow_last_tools_view: JSON.stringify({ category: 'image', query: 'crop', scrollY: 300 }),
+      convertxai_last_tools_view: JSON.stringify({ category: 'image', query: 'crop', scrollY: 300 }),
     };
 
     const target = resolveBackToToolsUrl(state, session, '/tools/pdf/compress');
@@ -83,7 +83,7 @@ describe('Back to Tools Navigation & State Restoration', () => {
 
   it('restores last view from sessionStorage when state is lost (e.g. after refresh)', () => {
     const session = {
-      docuflow_last_tools_view: JSON.stringify({ category: 'pdf', query: 'split', scrollY: 420 }),
+      convertxai_last_tools_view: JSON.stringify({ category: 'pdf', query: 'split', scrollY: 420 }),
     };
 
     const target = resolveBackToToolsUrl(null, session, '/tools/pdf/split');
@@ -93,7 +93,7 @@ describe('Back to Tools Navigation & State Restoration', () => {
   it('falls back to inferred category if session view is for a different category', () => {
     // User was looking at audio tools earlier, but is now directly on a pdf tool
     const session = {
-      docuflow_last_tools_view: JSON.stringify({ category: 'audio', query: 'mp3', scrollY: 100 }),
+      convertxai_last_tools_view: JSON.stringify({ category: 'audio', query: 'mp3', scrollY: 100 }),
     };
 
     const target = resolveBackToToolsUrl(null, session, '/tools/pdf/compress');

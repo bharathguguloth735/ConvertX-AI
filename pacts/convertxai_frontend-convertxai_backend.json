@@ -1,0 +1,118 @@
+{
+  "consumer": {
+    "name": "ConvertXAI-Frontend"
+  },
+  "provider": {
+    "name": "ConvertXAI-Backend"
+  },
+  "interactions": [
+    {
+      "description": "a request for health liveness check",
+      "providerState": "API service is running",
+      "request": {
+        "method": "GET",
+        "path": "/health",
+        "headers": {
+          "Accept": "application/json"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "status": "ok",
+          "app": "ConvertX AI",
+          "version": "1.0.0"
+        }
+      }
+    },
+    {
+      "description": "a request for health readiness diagnostics",
+      "providerState": "Database and subsystems are initialized",
+      "request": {
+        "method": "GET",
+        "path": "/health/ready",
+        "headers": {
+          "Accept": "application/json"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "status": "ok",
+          "services": {
+            "database": {
+              "status": "ok"
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "a request to get current authenticated user profile",
+      "providerState": "A user with a valid access token exists",
+      "request": {
+        "method": "GET",
+        "path": "/api/auth/me",
+        "headers": {
+          "Authorization": "Bearer valid-contract-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "email": "test@example.com",
+          "username": "testuser"
+        }
+      }
+    },
+    {
+      "description": "a request to submit a CSP violation report",
+      "providerState": "Security reporting endpoint is active",
+      "request": {
+        "method": "POST",
+        "path": "/api/security/csp-report",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "csp-report": {
+            "document-uri": "https://example.com/test",
+            "violated-directive": "script-src 'self'",
+            "blocked-uri": "http://evil.com/malicious.js"
+          }
+        }
+      },
+      "response": {
+        "status": 204
+      }
+    },
+    {
+      "description": "a request for prometheus telemetry metrics",
+      "providerState": "Metrics collector is enabled",
+      "request": {
+        "method": "GET",
+        "path": "/metrics"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/plain; version=0.0.4; charset=utf-8"
+        }
+      }
+    }
+  ],
+  "metadata": {
+    "pactSpecification": {
+      "version": "2.0.0"
+    }
+  }
+}

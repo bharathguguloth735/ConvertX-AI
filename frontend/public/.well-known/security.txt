@@ -1,0 +1,16 @@
+# ConvertX AI — Security Vulnerability Disclosure Policy
+# https://securitytxt.org/ | RFC 9116
+
+Contact: mailto:bharathguguloth735@gmail.com
+Contact: https://github.com/bharathguguloth735/ConvertX-AI/security/advisories/new
+Expires: 2027-12-31T23:59:59.000Z
+Preferred-Languages: en
+Canonical: https://convertxai.com/.well-known/security.txt
+Policy: https://github.com/bharathguguloth735/ConvertX-AI/blob/main/SECURITY.md
+
+# If you discover a security vulnerability, please report it responsibly.
+# We will acknowledge receipt within 48 hours and provide a detailed
+# response within 7 business days. We ask that you:
+#   - Do not publicly disclose the vulnerability until we have addressed it.
+#   - Do not access or modify user data beyond what is necessary to demonstrate the issue.
+#   - Act in good faith to avoid privacy violations, data destruction, and service disruption.

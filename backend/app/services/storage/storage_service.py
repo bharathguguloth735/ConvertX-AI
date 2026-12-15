@@ -1,19 +1,22 @@
 """
-DocuFlow AI — Storage Service Abstraction
+ConvertXAI — Storage Service Abstraction
 Supports: LocalStorageService (dev) | S3StorageService (prod)
 """
-import os
-import uuid
-import hmac
+
 import hashlib
-import time
-import shutil
+import hmac
 import logging
-import aiofiles
+import os
+import shutil
+import time
+import uuid
 from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import Optional
+
+import aiofiles
 from fastapi import HTTPException
+
 try:
     import boto3
     from botocore.exceptions import ClientError
@@ -23,13 +26,13 @@ except ImportError:
 
 from app.config import settings
 
-logger = logging.getLogger("docuflow.storage")
+logger = logging.getLogger("convertxai.storage")
 
 
 def generate_signed_download_token(file_path: str, expires_in: int = 3600) -> str:
     """Generate a tamper-proof HMAC-SHA256 signature for temporary file access."""
     expiry = int(time.time()) + expires_in
-    message = f"{file_path}:{expiry}".encode("utf-8")
+    message = f"{file_path}:{expiry}".encode()
     sig = hmac.new(settings.app_secret_key.encode("utf-8"), message, hashlib.sha256).hexdigest()
     return f"{expiry}:{sig}"
 
@@ -44,7 +47,7 @@ def verify_signed_download_token(file_path: str, token: str) -> bool:
         expiry = int(expiry_str)
         if time.time() > expiry:
             return False
-        message = f"{file_path}:{expiry}".encode("utf-8")
+        message = f"{file_path}:{expiry}".encode()
         expected_sig = hmac.new(settings.app_secret_key.encode("utf-8"), message, hashlib.sha256).hexdigest()
         return hmac.compare_digest(received_sig, expected_sig)
     except Exception:
@@ -193,6 +196,7 @@ class LocalStorageService(StorageProvider):
 
     def get_url(self, path: str, filename: Optional[str] = None) -> str:
         from urllib.parse import quote
+
         token = generate_signed_download_token(path)
         target_name = filename
         if not target_name:
@@ -200,7 +204,7 @@ class LocalStorageService(StorageProvider):
             if "." in base_name:
                 target_name = base_name
         if target_name:
-            safe_name = quote(target_name, safe='')
+            safe_name = quote(target_name, safe="")
             return f"/api/files/download/{path}/{safe_name}?token={token}"
         return f"/api/files/download/{path}?token={token}"
 
@@ -276,6 +280,7 @@ class S3StorageService(StorageProvider):
     async def delete_prefix(self, prefix: str) -> int:
         """Delete all objects in S3 matching the prefix (GDPR erasure)."""
         import asyncio
+
         if not boto3 or not self.client or not self.bucket:
             return 0
 
@@ -290,10 +295,7 @@ class S3StorageService(StorageProvider):
                 if not objects:
                     continue
                 delete_keys = [{"Key": obj["Key"]} for obj in objects]
-                self.client.delete_objects(
-                    Bucket=self.bucket,
-                    Delete={"Objects": delete_keys, "Quiet": True}
-                )
+                self.client.delete_objects(Bucket=self.bucket, Delete={"Objects": delete_keys, "Quiet": True})
                 deleted_count += len(delete_keys)
             return deleted_count
 
@@ -317,9 +319,14 @@ class S3StorageService(StorageProvider):
         if filename:
             import re
             from urllib.parse import quote
-            safe_ascii_name = re.sub(r'[\r\n",;/\\]', '_', filename).encode('ascii', 'ignore').decode('ascii').strip() or "download"
-            encoded_name = quote(filename, safe='')
-            params["ResponseContentDisposition"] = f'attachment; filename="{safe_ascii_name}"; filename*=UTF-8\'\'{encoded_name}'
+
+            safe_ascii_name = (
+                re.sub(r'[\r\n",;/\\]', "_", filename).encode("ascii", "ignore").decode("ascii").strip() or "download"
+            )
+            encoded_name = quote(filename, safe="")
+            params["ResponseContentDisposition"] = (
+                f"attachment; filename=\"{safe_ascii_name}\"; filename*=UTF-8''{encoded_name}"
+            )
         return self.client.generate_presigned_url(
             "get_object",
             Params=params,
@@ -350,18 +357,134 @@ class S3StorageService(StorageProvider):
             if not boto3 or not self.client or not self.bucket:
                 return False
             import asyncio
+
             await asyncio.to_thread(self.client.head_bucket, Bucket=self.bucket)
             return True
         except Exception:
             return False
 
 
+class MongoBackedStorageService(StorageProvider):
+    """
+    Hybrid StorageProvider decorator: mirrors every upload/delete synchronously or asynchronously
+    into MongoDB (`tool_files` + GridFS `tool_files_fs`) and falls back to MongoDB GridFS if a
+    file is missing from primary local/S3 storage.
+    """
+
+    def __init__(self, inner: StorageProvider):
+        self._inner = inner
+
+    def __getattr__(self, name: str):
+        return getattr(self._inner, name)
+
+    async def upload(self, file_bytes: bytes, path: str, content_type: str = "application/octet-stream") -> str:
+        stored_path = await self._inner.upload(file_bytes, path, content_type)
+        if getattr(settings, "mongodb_url", ""):
+            try:
+                from app.services.tool_file_mongo import ToolFileRepository
+
+                await ToolFileRepository.save_tool_file(
+                    storage_path=stored_path,
+                    file_bytes=file_bytes,
+                    mime_type=content_type,
+                    source="storage",
+                )
+            except Exception as exc:
+                logger.warning(f"MongoBackedStorageService async upload mirror failed for '{path}': {exc}")
+        return stored_path
+
+    def upload_sync(self, file_bytes: bytes, path: str, content_type: str = "application/octet-stream") -> str:
+        stored_path = self._inner.upload_sync(file_bytes, path, content_type)
+        if getattr(settings, "mongodb_url", ""):
+            try:
+                from app.services.tool_file_mongo import ToolFileRepository
+
+                ToolFileRepository.save_tool_file_sync(
+                    storage_path=stored_path,
+                    file_bytes=file_bytes,
+                    mime_type=content_type,
+                    source="storage_sync",
+                )
+            except Exception as exc:
+                logger.warning(f"MongoBackedStorageService sync upload mirror failed for '{path}': {exc}")
+        return stored_path
+
+    async def download(self, path: str) -> bytes:
+        try:
+            return await self._inner.download(path)
+        except FileNotFoundError:
+            if getattr(settings, "mongodb_url", ""):
+                from app.services.tool_file_mongo import ToolFileRepository
+
+                mongo_bytes = await ToolFileRepository.get_file_bytes_by_path(path)
+                if mongo_bytes is not None:
+                    return mongo_bytes
+            raise
+
+    def download_sync(self, path: str) -> bytes:
+        try:
+            return self._inner.download_sync(path)
+        except FileNotFoundError:
+            if getattr(settings, "mongodb_url", ""):
+                from app.services.tool_file_mongo import ToolFileRepository
+
+                mongo_bytes = ToolFileRepository.get_file_bytes_by_path_sync(path)
+                if mongo_bytes is not None:
+                    return mongo_bytes
+            raise
+
+    async def delete(self, path: str) -> bool:
+        inner_deleted = await self._inner.delete(path)
+        mongo_deleted = False
+        if getattr(settings, "mongodb_url", ""):
+            try:
+                from app.services.tool_file_mongo import ToolFileRepository
+
+                mongo_deleted = await ToolFileRepository.delete_by_path(path)
+            except Exception as exc:
+                logger.warning(f"MongoBackedStorageService delete mirror failed for '{path}': {exc}")
+        return bool(inner_deleted or mongo_deleted)
+
+    async def delete_prefix(self, prefix: str) -> int:
+        inner_count = await self._inner.delete_prefix(prefix)
+        mongo_count = 0
+        if getattr(settings, "mongodb_url", ""):
+            try:
+                from app.services.tool_file_mongo import ToolFileRepository
+
+                mongo_count = await ToolFileRepository.delete_by_prefix(prefix)
+            except Exception as exc:
+                logger.warning(f"MongoBackedStorageService delete_prefix mirror failed for '{prefix}': {exc}")
+        return max(inner_count, mongo_count)
+
+    async def exists(self, path: str) -> bool:
+        if await self._inner.exists(path):
+            return True
+        if getattr(settings, "mongodb_url", ""):
+            from app.services.tool_file_mongo import ToolFileRepository
+
+            return await ToolFileRepository.exists_by_path(path)
+        return False
+
+    def get_url(self, path: str, filename: Optional[str] = None) -> str:
+        return self._inner.get_url(path, filename=filename)
+
+    def generate_presigned_upload_url(
+        self, path: str, content_type: str = "application/octet-stream", expires_in: int = 3600
+    ) -> dict:
+        return self._inner.generate_presigned_upload_url(path, content_type=content_type, expires_in=expires_in)
+
+    async def health_check(self) -> bool:
+        return await self._inner.health_check()
+
+
 def get_storage_service() -> StorageProvider:
-    """Factory: returns configured storage provider."""
+    """Factory: returns configured storage provider backed by MongoDB GridFS mirroring."""
     provider = settings.storage_provider.lower()
-    if provider == "s3":
-        return S3StorageService()
-    return LocalStorageService(settings.storage_local_path)
+    inner: StorageProvider = (
+        S3StorageService() if provider == "s3" else LocalStorageService(settings.storage_local_path)
+    )
+    return MongoBackedStorageService(inner)
 
 
 # Singleton storage instance

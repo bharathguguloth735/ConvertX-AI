@@ -8,78 +8,136 @@ export interface ConvertOption {
 }
 
 export const CONVERT_TO_PDF: ConvertOption[] = [
-  { title: 'POWERPOINT to PDF', to: '/tools/pdf/convert?op=powerpoint_to_pdf', iconType: 'ppt', direction: 'to_pdf' },
+  { title: 'PowerPoint to PDF', to: '/tools/pdf/convert?op=powerpoint_to_pdf', iconType: 'ppt', direction: 'to_pdf' },
   { title: 'JPG to PDF', to: '/tools/pdf/convert?op=jpg_to_pdf', iconType: 'jpg_to_pdf', direction: 'to_pdf' },
-  { title: 'WORD to PDF', to: '/tools/pdf/convert?op=word_to_pdf', iconType: 'word', direction: 'to_pdf' },
-  { title: 'EXCEL to PDF', to: '/tools/pdf/convert?op=excel_to_pdf', iconType: 'excel', direction: 'to_pdf' },
+  { title: 'Word to PDF', to: '/tools/pdf/convert?op=word_to_pdf', iconType: 'word', direction: 'to_pdf' },
+  { title: 'Excel to PDF', to: '/tools/pdf/convert?op=excel_to_pdf', iconType: 'excel', direction: 'to_pdf' },
   { title: 'HTML to PDF', to: '/tools/pdf/convert?op=html_to_pdf', iconType: 'html', direction: 'to_pdf' },
 ];
 
 export const CONVERT_FROM_PDF: ConvertOption[] = [
-  { title: 'PDF to POWERPOINT', to: '/tools/pdf/convert?op=pdf_to_powerpoint', iconType: 'ppt', direction: 'from_pdf' },
+  { title: 'PDF to PowerPoint', to: '/tools/pdf/convert?op=pdf_to_powerpoint', iconType: 'ppt', direction: 'from_pdf' },
   { title: 'PDF to JPG', to: '/tools/pdf/convert?op=pdf_to_jpg', iconType: 'pdf_to_jpg', direction: 'from_pdf' },
-  { title: 'PDF to WORD', to: '/tools/pdf/convert?op=pdf_to_word', iconType: 'word', direction: 'from_pdf' },
-  { title: 'PDF to EXCEL', to: '/tools/pdf/convert?op=pdf_to_excel', iconType: 'excel', direction: 'from_pdf' },
+  { title: 'PDF to Word', to: '/tools/pdf/convert?op=pdf_to_word', iconType: 'word', direction: 'from_pdf' },
+  { title: 'PDF to Excel', to: '/tools/pdf/convert?op=pdf_to_excel', iconType: 'excel', direction: 'from_pdf' },
   { title: 'PDF to PDF/A', to: '/tools/pdf/convert?op=pdf_to_pdfa', iconType: 'pdfa', direction: 'from_pdf' },
 ];
 
-export const ORGANIZE_PDF_TOOLS = [
-  { title: 'Merge PDF', to: '/tools/pdf/merge', iconKey: 'merge' },
-  { title: 'Split PDF', to: '/tools/pdf/split', iconKey: 'split' },
-  { title: 'Add pages', to: '/tools/pdf/add-pages', iconKey: 'add_page' },
-  { title: 'Remove pages', to: '/tools/pdf/remove-pages', iconKey: 'remove' },
-  { title: 'Extract pages', to: '/tools/pdf/extract-pages', iconKey: 'extract' },
-  { title: 'Organize PDF', to: '/tools/pdf/organize', iconKey: 'organize' },
-  { title: 'Scan to PDF', to: '/tools/pdf/scan', iconKey: 'scan' },
+export interface StudioToolItem {
+  title: string;
+  desc?: string;
+  to: string;
+  iconKey?: string;
+  iconType?: 'jpg_to_pdf' | 'pdf_to_jpg' | 'word' | 'ppt' | 'excel' | 'html' | 'pdfa';
+  direction?: 'to_pdf' | 'from_pdf';
+  isNew?: boolean;
+  highlightGreen?: boolean;
+}
+
+// ─── ConvertXAI Studio 4-Column Architecture ───
+
+// 1. Page Operations & Assembly
+export const PAGE_OPS_TOOLS: StudioToolItem[] = [
+  { title: 'Merge PDF', desc: 'Combine multiple PDFs into one', to: '/tools/pdf/merge', iconKey: 'merge' },
+  { title: 'Split PDF', desc: 'Separate pages or extract ranges', to: '/tools/pdf/split', iconKey: 'split' },
+  { title: 'Organize Pages', desc: 'Sort, reorder and rotate thumbnails', to: '/tools/pdf/organize', iconKey: 'organize' },
+  { title: 'Extract Pages', desc: 'Export selected pages as new PDF', to: '/tools/pdf/extract-pages', iconKey: 'extract' },
+  { title: 'Remove Pages', desc: 'Delete unwanted pages instantly', to: '/tools/pdf/remove-pages', iconKey: 'remove' },
+  { title: 'Add Pages', desc: 'Insert extra sheets or files', to: '/tools/pdf/add-pages', iconKey: 'add_page' },
+  { title: 'Scan to PDF', desc: 'Digitize documents with camera', to: '/tools/pdf/scan', iconKey: 'scan' },
 ];
 
+// 2. Format Converters (Dedicated symmetrical columns)
+export const CONVERT_TO_PDF_STUDIO: StudioToolItem[] = [
+  { title: 'Word to PDF', desc: 'DOCX / DOC to standard PDF', to: '/tools/pdf/convert?op=word_to_pdf', iconType: 'word', direction: 'to_pdf' },
+  { title: 'Excel to PDF', desc: 'Spreadsheets to clean PDF', to: '/tools/pdf/convert?op=excel_to_pdf', iconType: 'excel', direction: 'to_pdf' },
+  { title: 'PowerPoint to PDF', desc: 'PPTX slides to PDF presentation', to: '/tools/pdf/convert?op=powerpoint_to_pdf', iconType: 'ppt', direction: 'to_pdf' },
+  { title: 'JPG to PDF', desc: 'Photos & images to PDF', to: '/tools/pdf/convert?op=jpg_to_pdf', iconType: 'jpg_to_pdf', direction: 'to_pdf' },
+  { title: 'HTML to PDF', desc: 'Webpages & code to PDF', to: '/tools/pdf/convert?op=html_to_pdf', iconType: 'html', direction: 'to_pdf' },
+];
+
+export const CONVERT_FROM_PDF_STUDIO: StudioToolItem[] = [
+  { title: 'PDF to Word', desc: 'Extract editable DOCX file', to: '/tools/pdf/convert?op=pdf_to_word', iconType: 'word', direction: 'from_pdf' },
+  { title: 'PDF to Excel', desc: 'Tables to XLSX spreadsheets', to: '/tools/pdf/convert?op=pdf_to_excel', iconType: 'excel', direction: 'from_pdf' },
+  { title: 'PDF to PowerPoint', desc: 'PDF pages to editable slides', to: '/tools/pdf/convert?op=pdf_to_powerpoint', iconType: 'ppt', direction: 'from_pdf' },
+  { title: 'PDF to JPG', desc: 'High-res image extraction', to: '/tools/pdf/convert?op=pdf_to_jpg', iconType: 'pdf_to_jpg', direction: 'from_pdf' },
+  { title: 'PDF to PDF/A', desc: 'ISO-standard long-term archive', to: '/tools/pdf/convert?op=pdf_to_pdfa', iconType: 'pdfa', direction: 'from_pdf' },
+];
+
+export const CONVERSION_STUDIO_TOOLS: StudioToolItem[] = [
+  ...CONVERT_TO_PDF_STUDIO,
+  ...CONVERT_FROM_PDF_STUDIO,
+];
+
+// 3. Edit, Enhance & Security
+export const EDIT_SECURITY_TOOLS: StudioToolItem[] = [
+  { title: 'Visual PDF Editor', desc: 'Add text, shapes & signatures', to: '/tools/pdf/edit', iconKey: 'edit' },
+  { title: 'Compress PDF', desc: 'Lossless file size reduction', to: '/tools/pdf/compress', iconKey: 'compress' },
+  { title: 'Rotate PDF', desc: 'Fix page orientation permanently', to: '/tools/pdf/rotate', iconKey: 'rotate' },
+  { title: 'Crop PDF', desc: 'Trim margins & visible area', to: '/tools/pdf/crop', iconKey: 'crop' },
+  { title: 'Add Watermark', desc: 'Stamp text or brand logo', to: '/tools/pdf/watermark', iconKey: 'watermark' },
+  { title: 'Add Page Numbers', desc: 'Custom numbering & positions', to: '/tools/pdf/add-page-numbers', iconKey: 'numbers' },
+  { title: 'Protect PDF', desc: '256-bit AES encryption', to: '/tools/pdf/protect', iconKey: 'protect' },
+  { title: 'Unlock PDF', desc: 'Remove password restrictions', to: '/tools/pdf/unlock', iconKey: 'unlock' },
+  { title: 'Compare PDF', desc: 'Side-by-side visual difference', to: '/tools/pdf/compare', iconKey: 'compare' },
+];
+
+// 4. AI File Intelligence (Flagship Suite)
+export const AI_STUDIO_TOOLS: StudioToolItem[] = [
+  { title: 'Ask Your Document', desc: 'Chat & query document with AI', to: '/tools/ai/ask-document', iconKey: 'ask_ai' },
+  { title: 'Neural Translator', desc: 'Preserves layout in 50+ languages', to: '/tools/ai/translate', iconKey: 'translate' },
+  { title: 'PDF to Markdown', desc: 'Structured clean text for LLMs', to: '/tools/pdf/convert?op=to_md', iconKey: 'markdown' },
+  { title: 'AI Document Analyzer', desc: 'Deep content & metadata analysis', to: '/tools/ai/analyzer', iconKey: 'analyzer' },
+];
+
+// Backward compatibility aliases
+export const ORGANIZE_PDF_TOOLS = PAGE_OPS_TOOLS;
 export const OPTIMIZE_PDF_TOOLS = [
-  { title: 'Compress PDF', to: '/tools/pdf/compress', highlightRed: true, iconKey: 'compress' },
+  { title: 'Compress PDF', to: '/tools/pdf/compress', highlightRed: false, iconKey: 'compress' },
   { title: 'Repair PDF', to: '/tools/pdf/repair', iconKey: 'repair' },
 ];
-
 export const EDIT_PDF_TOOLS = [
   { title: 'Rotate PDF', to: '/tools/pdf/rotate', iconKey: 'rotate' },
-  { title: 'Add pages', to: '/tools/pdf/add-pages', iconKey: 'add_page' },
   { title: 'Add page numbers', to: '/tools/pdf/add-page-numbers', iconKey: 'numbers' },
   { title: 'Add watermark', to: '/tools/pdf/watermark', iconKey: 'watermark' },
   { title: 'Crop PDF', to: '/tools/pdf/crop', iconKey: 'crop' },
   { title: 'Edit PDF', to: '/tools/pdf/edit', iconKey: 'edit' },
 ];
-
 export const SECURITY_PDF_TOOLS = [
   { title: 'Unlock PDF', to: '/tools/pdf/unlock', iconKey: 'unlock' },
   { title: 'Protect PDF', to: '/tools/pdf/protect', iconKey: 'protect' },
   { title: 'Compare PDF', to: '/tools/pdf/compare', iconKey: 'compare' },
 ];
+export const INTELLIGENCE_PDF_TOOLS = AI_STUDIO_TOOLS;
 
-export const INTELLIGENCE_PDF_TOOLS = [
-  { title: 'AI Summarizer', to: '/tools/ai/summarize', iconKey: 'summarize' },
-  { title: 'Translate PDF', to: '/tools/ai/translate', iconKey: 'translate' },
-  { title: 'PDF to Markdown', to: '/tools/pdf/convert?op=to_md', iconKey: 'markdown' },
+// ─── ConvertX Image Studio 3-Column Architecture ───
+
+export const IMAGE_CONVERT_STUDIO: StudioToolItem[] = [
+  { title: 'Universal Image Converter', desc: 'Convert between PNG, JPG, WebP, GIF, BMP', to: '/tools/image/convert', iconKey: 'img_convert' },
+  { title: 'Convert to JPG', desc: 'High-compatibility photos with quality slider', to: '/tools/image/convert?to=jpg', iconKey: 'to_jpg' },
+  { title: 'Convert to PNG', desc: 'Lossless crisp transparency preservation', to: '/tools/image/convert?to=png', iconKey: 'to_png' },
+  { title: 'Convert to WebP', desc: 'Modern high-compression web format', to: '/tools/image/convert?to=webp', iconKey: 'to_webp' },
+  { title: 'Images to PDF', desc: 'Merge multi-image collections into PDF', to: '/tools/pdf/images-to-pdf', iconKey: 'img_to_pdf' },
 ];
 
-export const IMAGE_CONVERT_TOOLS = [
-  { title: 'Image Converter', desc: 'Convert between PNG, JPG, WEBP, GIF, BMP', to: '/tools/image/convert', iconKey: 'img_convert' },
-  { title: 'Convert to JPG', desc: 'Convert PNG, WebP or HEIC to JPG format', to: '/tools/image/convert?to=jpg', iconKey: 'to_jpg' },
-  { title: 'Convert to PNG', desc: 'Convert to transparent lossless PNG', to: '/tools/image/convert?to=png', iconKey: 'to_png' },
-  { title: 'Convert to WEBP', desc: 'Modern high-compression WebP format', to: '/tools/image/convert?to=webp', iconKey: 'to_webp' },
-  { title: 'Images to PDF', desc: 'Combine multiple pictures into a PDF', to: '/tools/pdf/images-to-pdf', iconKey: 'img_to_pdf' },
-];
-
-export const IMAGE_MODIFY_TOOLS = [
+export const IMAGE_MODIFY_STUDIO: StudioToolItem[] = [
   { title: 'Exam Photo & Signature', desc: 'SSC, UPSC, IBPS exact size & KB limits', to: '/tools/image/exam-resizer', isNew: true, iconKey: 'img_crop' },
-  { title: 'Resize Image', desc: 'Scale dimensions by pixels or ratio', to: '/tools/image/resize', iconKey: 'img_resize' },
-  { title: 'Crop Image', desc: 'Trim and frame with custom aspect ratio', to: '/tools/image/crop', iconKey: 'img_crop' },
-  { title: 'Rotate Image', desc: 'Rotate portrait and landscape angles', to: '/tools/image/rotate', iconKey: 'img_rotate' },
+  { title: 'Resize Dimensions', desc: 'Scale by exact pixels or percentage ratio', to: '/tools/image/resize', iconKey: 'img_resize' },
+  { title: 'Smart Crop & Frame', desc: 'Trim and frame with custom aspect ratio', to: '/tools/image/crop', iconKey: 'img_crop' },
+  { title: 'Rotate & Flip Image', desc: 'Correct orientation and portrait/landscape', to: '/tools/image/rotate', iconKey: 'img_rotate' },
 ];
 
-export const IMAGE_OPTIMIZE_TOOLS = [
-  { title: 'Compress Image', desc: 'Shrink file size without visible loss', to: '/tools/image/compress', highlightGreen: true, iconKey: 'img_compress' },
-  { title: 'Batch Converter', desc: 'Convert up to 50 files in parallel', to: '/tools/batch-converter', iconKey: 'img_batch' },
+export const IMAGE_OPTIMIZE_STUDIO: StudioToolItem[] = [
+  { title: 'Compress Image', desc: 'Shrink file size up to 85% losslessly', to: '/tools/image/compress', isNew: true, iconKey: 'img_compress' },
+  { title: 'Batch Parallel Converter', desc: 'Convert up to 50 files simultaneously', to: '/tools/batch-converter', iconKey: 'img_batch' },
 ];
 
-export const ImageSquareIcon: React.FC<{ iconKey: string }> = ({ iconKey }) => {
+// Aliases for backward compatibility
+export const IMAGE_CONVERT_TOOLS = IMAGE_CONVERT_STUDIO;
+export const IMAGE_MODIFY_TOOLS = IMAGE_MODIFY_STUDIO;
+export const IMAGE_OPTIMIZE_TOOLS = IMAGE_OPTIMIZE_STUDIO;
+
+export const ImageSquareIcon: React.FC<{ iconKey?: string }> = ({ iconKey = 'img_convert' }) => {
   const configs: Record<string, { bg: string; icon: React.ReactNode }> = {
     img_convert: {
       bg: 'bg-gradient-to-br from-amber-500 via-orange-500 to-rose-500',
@@ -201,9 +259,8 @@ export interface IconConfig {
 
 export const ConvertBadgeIcon: React.FC<{
   type: 'jpg_to_pdf' | 'pdf_to_jpg' | 'word' | 'ppt' | 'excel' | 'html' | 'pdfa';
-  direction: 'to_pdf' | 'from_pdf';
-}> = ({ type, direction }) => {
-  const isToPdf = direction === 'to_pdf';
+  direction?: 'to_pdf' | 'from_pdf';
+}> = ({ type }) => {
 
   const configs: Record<'jpg_to_pdf' | 'pdf_to_jpg' | 'word' | 'ppt' | 'excel' | 'html' | 'pdfa', IconConfig> = {
     jpg_to_pdf: {
@@ -289,34 +346,10 @@ export const ConvertBadgeIcon: React.FC<{
   const cfg = configs[type] || configs.jpg_to_pdf;
 
   return (
-    <div className="relative w-8 h-8 flex-shrink-0 select-none">
-      <div
-        className={`w-8 h-8 rounded-xl ${cfg.bg} flex items-center justify-center shadow-md ring-1 ring-black/10 transition-transform group-hover:scale-105`}
-      >
-        {cfg.icon}
-      </div>
-
-      {isToPdf ? (
-        <div
-          className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-slate-900 border-2 border-white flex items-center justify-center shadow-xs"
-          title="Convert to PDF"
-        >
-          <svg className="w-2.5 h-2.5 text-sky-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
-            <polyline points="7 10 12 15 17 10" />
-            <line x1="12" y1="3" x2="12" y2="15" />
-          </svg>
-        </div>
-      ) : (
-        <div
-          className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-slate-900 border-2 border-white flex items-center justify-center shadow-xs"
-          title="Export from PDF"
-        >
-          <svg className="w-2.5 h-2.5 text-rose-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
-            <polyline points="15 3 21 3 21 9" />
-            <line x1="10" y1="14" x2="21" y2="3" />
-          </svg>
-        </div>
-      )}
+    <div
+      className={`w-8 h-8 rounded-xl ${cfg.bg} text-white flex items-center justify-center shadow-md ring-1 ring-black/10 flex-shrink-0 select-none transition-transform group-hover:scale-105`}
+    >
+      {cfg.icon}
     </div>
   );
 };
@@ -565,6 +598,25 @@ export const CategorySquareIcon: React.FC<{
           <rect x="3" y="5" width="18" height="14" rx="2" />
           <polyline points="7 15 7 9 10 12 13 9 13 15" strokeWidth="1.8" />
           <polyline points="18 12 16 15 14 12" strokeWidth="1.8" />
+        </svg>
+      ),
+    },
+    ask_ai: {
+      bg: 'bg-gradient-to-br from-amber-500 via-brand-600 to-rose-600',
+      icon: (
+        <svg className="w-4 h-4 text-white drop-shadow-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z" />
+        </svg>
+      ),
+    },
+    analyzer: {
+      bg: 'bg-gradient-to-br from-blue-600 via-indigo-600 to-purple-700',
+      icon: (
+        <svg className="w-4 h-4 text-white drop-shadow-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="11" cy="11" r="8" />
+          <path d="m21 21-4.3-4.3" />
+          <path d="M11 8v6" />
+          <path d="M8 11h6" />
         </svg>
       ),
     },

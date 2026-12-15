@@ -1,30 +1,35 @@
 """
-DocuFlow AI — Public Developer REST API & Webhooks
+ConvertXAI — Public Developer REST API & Webhooks
 Enables external developers and B2B SaaS integrations to use ConvertX conversion pipelines.
 """
-import hmac
+
 import hashlib
-import secrets
-import time
-import uuid
 import logging
+import secrets
+import uuid
 from datetime import datetime, timezone
-from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, Header, UploadFile, File, Form, status
+from typing import Optional
+
+from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, UploadFile, status
 from pydantic import BaseModel, EmailStr
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
-from app.models import User, ApiKey, WebhookEndpoint, File as FileModel, FileStatus, ToolCategory
-from app.security.dependencies import get_current_user
-from app.services.storage.storage_service import storage, generate_storage_path
-from app.security.file_validation import sanitize_filename, detect_mime_type
-from app.services.pdf.pdf_service import PDFService
-from app.services.email.email_service import email_service
 from app.database_mongo import get_mongo_db
+from app.models import ApiKey, FileStatus, ToolCategory, User, WebhookEndpoint
+from app.models import File as FileModel
+from app.security.dependencies import get_current_user
+from app.security.file_validation import detect_mime_type, sanitize_filename
+from app.services.email.email_service import (
+    SAFE_EMAIL_FAILURE_MESSAGE,
+    email_service,
+    sanitize_public_email_error,
+)
+from app.services.pdf.pdf_service import PDFService
+from app.services.storage.storage_service import generate_storage_path, storage
 
-logger = logging.getLogger("docuflow.developer")
+logger = logging.getLogger("convertxai.developer")
 router = APIRouter(tags=["Developer API"])
 
 
@@ -45,15 +50,13 @@ async def get_api_key_user(
     if not raw_key or not raw_key.startswith("df_live_"):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Valid DocuFlow API Key required (format: df_live_...)",
+            detail="Valid ConvertXAI API Key required (format: df_live_...)",
             headers={"WWW-Authenticate": "ApiKey"},
         )
 
     key_hash = hashlib.sha256(raw_key.encode("utf-8")).hexdigest()
 
-    result = await db.execute(
-        select(ApiKey).where(ApiKey.key_hash == key_hash, ApiKey.is_active == True)
-    )
+    result = await db.execute(select(ApiKey).where(ApiKey.key_hash == key_hash, ApiKey.is_active == True))
     api_key_record = result.scalar_one_or_none()
     if not api_key_record:
         raise HTTPException(
@@ -74,12 +77,14 @@ async def get_api_key_user(
         )
 
     from app.security.plan_limits import check_rest_api_access
+
     check_rest_api_access(user)
 
     return user
 
 
 # ─── Developer Portal: Key Management ─────────────────────────────────────────
+
 
 class CreateApiKeyRequest(BaseModel):
     name: str = "Production App"
@@ -108,7 +113,7 @@ async def register_developer_waitlist(
     Dispatches a confirmation email to the developer and an alert to the platform administrator.
     """
     email_clean = data.email.lower().strip()
-    
+
     # 1. Record registration in MongoDB / local persistence
     record = {
         "email": email_clean,
@@ -117,32 +122,59 @@ async def register_developer_waitlist(
         "created_at": datetime.now(timezone.utc).isoformat(),
         "status": "pending_early_access",
     }
-    
+
     try:
         mongo_db = get_mongo_db()
         if mongo_db is not None:
-            await mongo_db["developer_waitlist"].update_one(
-                {"email": email_clean},
-                {"$set": record},
-                upsert=True
-            )
+            await mongo_db["developer_waitlist"].update_one({"email": email_clean}, {"$set": record}, upsert=True)
     except Exception as e:
         logger.warning(f"Could not persist developer waitlist entry to MongoDB: {e}")
 
     # 2. Dispatch real-time confirmation email to the developer
-    dev_email_res = await email_service.send_developer_early_access_email(email_clean)
-    
-    # 3. Dispatch notification email to the administrator / platform owner
-    admin_email_res = await email_service.send_admin_developer_waitlist_alert(email_clean)
+    try:
+        dev_email_res = await email_service.send_developer_early_access_email(
+            email_clean,
+            developer_name=record["name"],
+            use_case=data.use_case,
+        )
+    except Exception as exc:
+        logger.warning(f"Developer waitlist confirmation email failed for {email_clean}: {exc}")
+        dev_email_res = {"success": False, "error": SAFE_EMAIL_FAILURE_MESSAGE}
 
-    logger.info(f"Developer waitlist registration for {email_clean}: dev_email={dev_email_res.get('success')}, admin_alert={admin_email_res.get('success')}")
+    dev_sent = bool(dev_email_res.get("success", False))
+
+    # 3. Dispatch notification email to the administrator / platform owner
+    try:
+        admin_email_res = await email_service.send_admin_developer_waitlist_alert(
+            email_clean,
+            developer_name=record["name"],
+            use_case=data.use_case,
+            dev_email_sent=dev_sent,
+            submitted_at=record["created_at"],
+        )
+    except Exception as exc:
+        logger.warning(f"Developer waitlist admin alert failed for {email_clean}: {exc}")
+        admin_email_res = {"success": False, "error": SAFE_EMAIL_FAILURE_MESSAGE}
+
+    dev_err = (
+        None if dev_sent else sanitize_public_email_error(dev_email_res.get("error") or SAFE_EMAIL_FAILURE_MESSAGE)
+    )
+
+    logger.info(
+        f"Developer waitlist registration for {email_clean}: dev_email={dev_sent}, admin_alert={admin_email_res.get('success')}"
+    )
 
     return {
         "success": True,
         "email": email_clean,
-        "message": "You are on the priority developer early access list! A confirmation email has been sent.",
-        "developer_email_sent": dev_email_res.get("success", False),
-        "admin_notified": admin_email_res.get("success", False),
+        "message": (
+            "Email sent successfully! You are on the priority developer early access list."
+            if dev_sent
+            else "You are on the priority developer early access list, but email sending failed. We regret the inconvenience."
+        ),
+        "developer_email_sent": dev_sent,
+        "developer_email_error": dev_err,
+        "admin_notified": bool(admin_email_res.get("success", False)),
     }
 
 
@@ -153,9 +185,7 @@ async def list_api_keys(
 ):
     """List all API keys belonging to the current user."""
     result = await db.execute(
-        select(ApiKey)
-        .where(ApiKey.user_id == current_user.id)
-        .order_by(ApiKey.created_at.desc())
+        select(ApiKey).where(ApiKey.user_id == current_user.id).order_by(ApiKey.created_at.desc())
     )
     keys = result.scalars().all()
     return [
@@ -180,6 +210,7 @@ async def create_api_key(
 ):
     # Enforce REST API access: Only Pro, Business, Enterprise have API access
     from app.security.plan_limits import check_rest_api_access
+
     check_rest_api_access(current_user)
 
     token = secrets.token_hex(24)
@@ -220,9 +251,7 @@ async def revoke_api_key(
     db: AsyncSession = Depends(get_db),
 ):
     """Revoke and permanently deactivate an API key."""
-    result = await db.execute(
-        select(ApiKey).where(ApiKey.id == key_id, ApiKey.user_id == current_user.id)
-    )
+    result = await db.execute(select(ApiKey).where(ApiKey.id == key_id, ApiKey.user_id == current_user.id))
     key = result.scalar_one_or_none()
     if not key:
         raise HTTPException(404, "API Key not found")
@@ -234,15 +263,14 @@ async def revoke_api_key(
 
 # ─── Webhook Endpoints ────────────────────────────────────────────────────────
 
+
 @router.get("/api/developer/webhooks")
 async def list_webhooks(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """List configured webhooks."""
-    result = await db.execute(
-        select(WebhookEndpoint).where(WebhookEndpoint.user_id == current_user.id)
-    )
+    result = await db.execute(select(WebhookEndpoint).where(WebhookEndpoint.user_id == current_user.id))
     hooks = result.scalars().all()
     return [
         {
@@ -263,11 +291,18 @@ async def create_webhook(
     db: AsyncSession = Depends(get_db),
 ):
     """Register a new webhook endpoint."""
+    from app.security.url_safety import validate_external_url
+
+    try:
+        safe_url = validate_external_url(data.url, allow_http=True, resolve_dns=True)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid webhook URL: {exc}")
+
     secret = secrets.token_hex(32)
     hook = WebhookEndpoint(
         id=str(uuid.uuid4()),
         user_id=current_user.id,
-        url=data.url.strip(),
+        url=safe_url,
         secret=secret,
         events=data.events or "job.completed,job.failed",
         is_active=True,
@@ -280,7 +315,7 @@ async def create_webhook(
         "url": hook.url,
         "events": hook.events,
         "secret": secret,
-        "message": "Webhook created. Verify incoming notifications using X-DocuFlow-Signature header.",
+        "message": "Webhook created. Verify incoming notifications using X-ConvertXAI-Signature header.",
     }
 
 
@@ -292,9 +327,7 @@ async def delete_webhook(
 ):
     """Delete a webhook endpoint."""
     result = await db.execute(
-        select(WebhookEndpoint).where(
-            WebhookEndpoint.id == webhook_id, WebhookEndpoint.user_id == current_user.id
-        )
+        select(WebhookEndpoint).where(WebhookEndpoint.id == webhook_id, WebhookEndpoint.user_id == current_user.id)
     )
     hook = result.scalar_one_or_none()
     if not hook:
@@ -313,19 +346,16 @@ async def ping_webhook(
 ):
     """Trigger a test ping event to verify the webhook integration."""
     result = await db.execute(
-        select(WebhookEndpoint).where(
-            WebhookEndpoint.id == webhook_id, WebhookEndpoint.user_id == current_user.id
-        )
+        select(WebhookEndpoint).where(WebhookEndpoint.id == webhook_id, WebhookEndpoint.user_id == current_user.id)
     )
     hook = result.scalar_one_or_none()
     if not hook:
         raise HTTPException(404, "Webhook not found")
-        
-    from app.worker.tasks import dispatch_webhook_task
+
+    from app.workers.webhook_tasks import dispatch_webhook_task
+
     dispatch_webhook_task.delay(
-        current_user.id, 
-        "ping", 
-        {"message": "DocuFlow AI webhook ping successful", "webhook_id": hook.id}
+        current_user.id, "ping", {"message": "ConvertXAI webhook ping successful", "webhook_id": hook.id}
     )
     return {"message": "Ping event dispatched asynchronously. Check your server logs."}
 
@@ -350,7 +380,7 @@ async def public_v1_convert(
         raise HTTPException(400, "Uploaded file is empty")
 
     safe_name = sanitize_filename(file.filename or "input.pdf")
-    detected_mime = detect_mime_type(file_bytes, safe_name)
+    detect_mime_type(file_bytes, safe_name)
     base = safe_name.rsplit(".", 1)[0]
 
     output_bytes = None

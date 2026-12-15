@@ -2,8 +2,11 @@
 ConvertX AI — OpenAPI Contract & API Schema Snapshot Test
 Guarantees route integrity, documentation completeness, and detects breaking API drift.
 """
+
 import pytest
 from app.main import app
+
+
 def test_openapi_schema_generation():
     """Verify OpenAPI 3.x schema generates cleanly and includes metadata."""
     schema = app.openapi()
@@ -62,8 +65,9 @@ def test_no_duplicate_operation_ids():
 async def test_file_serving_etag_and_caching():
     """Verify ETag and Cache-Control header support with HTTP 304 on unmodified content."""
     import os
-    from httpx import AsyncClient, ASGITransport
+
     from app.config import settings
+    from httpx import ASGITransport, AsyncClient
 
     test_file_dir = os.path.join(settings.storage_local_path, "public")
     os.makedirs(test_file_dir, exist_ok=True)

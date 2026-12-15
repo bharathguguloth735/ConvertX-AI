@@ -1,0 +1,19 @@
+{
+  "$schema": "https://www.chromatic.com/config-schema.json",
+  "projectId": "Project:6740a1b2c3d4e5f67890abcd",
+  "buildScriptName": "build-storybook",
+  "autoAcceptChanges": "main",
+  "exitZeroOnChanges": true,
+  "exitOnceUploaded": true,
+  "onlyChanged": true,
+  "externals": [
+    "public/**"
+  ],
+  "viewports": [
+    375,
+    768,
+    1280
+  ],
+  "storybookConfigDir": ".storybook",
+  "zip": true
+}

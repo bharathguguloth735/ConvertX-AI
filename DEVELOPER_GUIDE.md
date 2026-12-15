@@ -1,4 +1,4 @@
-# 💻 ConvertX AI (DocuFlow AI) — Developer & Contributor Guide
+# 💻 ConvertX AI (ConvertXAI) — Developer & Contributor Guide
 
 **Document Version**: `1.0.0`  
 **Audience**: Core Developers, Contributors, and System Architects
@@ -18,7 +18,7 @@
 ## 1. Repository Mental Model & Directory Map
 
 ```
-ConvertX AI/docuflow-ai/
+ConvertX AI/convertxai/
 ├── ARCHITECTURE.md            # High-level system architecture specification
 ├── API_SPECIFICATION.md       # Comprehensive REST API reference
 ├── DEPLOYMENT_RUNBOOK.md      # Production operations & deployment runbook
@@ -73,6 +73,17 @@ source venv/bin/activate
 
 pip install -r requirements.txt
 cp .env.example .env
+
+# Dependency Management with pip-tools:
+# 1. Direct dependencies are tracked in pyproject.toml and backend/requirements.in
+# 2. Dev/test dependencies are tracked in backend/requirements-dev.in
+# 3. Compile pinned lockfiles:
+python ../scripts/compile_requirements.py
+# Or using pip-compile directly:
+pip-compile requirements.in -o requirements.txt
+pip-compile requirements-dev.in -o requirements-dev.txt
+# 4. Sync installed environment:
+pip-sync requirements.txt requirements-dev.txt
 
 # Run FastAPI development server:
 uvicorn app.main:app --reload --port 8000

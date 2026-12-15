@@ -1,0 +1,38 @@
+# =============================================================================
+# ConvertXAI — API Gateway Compose Overlay (Traefik v3)
+# Replaces standalone Nginx edge proxy with a lightweight centralized API Gateway
+# handling ForwardAuth JWT verification, rate limiting, retries, and routing.
+#
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.gateway.yml up -d
+# =============================================================================
+
+services:
+  # Disable legacy nginx edge proxy when Traefik API Gateway owns ports 80/443
+  nginx:
+    profiles:
+      - legacy-nginx
+
+  gateway:
+    image: traefik:v3.2
+    container_name: convertxai_gateway
+    restart: always
+    ports:
+      - "80:80"
+      - "443:443"
+      - "127.0.0.1:8080:8080"   # Traefik dashboard (loopback only)
+      - "127.0.0.1:8082:8082"   # Gateway Prometheus metrics (loopback only)
+    volumes:
+      - ./docker/gateway/traefik.yml:/etc/traefik/traefik.yml:ro
+      - ./docker/gateway/dynamic.yml:/etc/traefik/dynamic.yml:ro
+    depends_on:
+      api:
+        condition: service_healthy
+      frontend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "traefik", "healthcheck", "--ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s

@@ -13,7 +13,7 @@ const NotFoundPage: React.FC = () => {
   return (
     <div className="min-h-[85vh] pt-28 sm:pt-32 pb-20 flex flex-col items-center justify-center relative z-10 px-4 sm:px-6">
       <div className="w-full max-w-xl bg-white border border-slate-200/90 rounded-3xl p-8 sm:p-10 text-center shadow-xl shadow-slate-200/60 my-auto space-y-6">
-        
+
         {/* Circular Icon Container */}
         <div className="w-20 h-20 bg-indigo-50 border border-indigo-100 rounded-3xl flex items-center justify-center mx-auto text-indigo-600 shadow-xs">
           <FileQuestion className="w-10 h-10" />
@@ -21,15 +21,15 @@ const NotFoundPage: React.FC = () => {
 
         <div>
           {/* 404 Heading */}
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider text-indigo-700 bg-indigo-50 border border-indigo-200 mb-3">
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider text-indigo-700 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 mb-3">
             <span>Error 404</span>
           </div>
 
-          <h1 className="text-3xl sm:text-4xl font-black text-slate-900 mb-2 tracking-tight">
+          <h1 className="text-3xl sm:text-4xl font-black text-slate-900 dark:text-white mb-2 tracking-tight">
             Page or Tool Not Found
           </h1>
 
-          <p className="text-slate-600 text-sm leading-relaxed max-w-md mx-auto font-medium">
+          <p className="text-slate-600 dark:text-slate-400 text-sm leading-relaxed max-w-md mx-auto font-medium">
             The page or tool route you requested doesn't exist, was moved, or has an outdated link. Choose a popular tool below or return to the main catalog.
           </p>
         </div>
@@ -81,5 +81,4 @@ const NotFoundPage: React.FC = () => {
     </div>
   );
 };
-
 export default NotFoundPage;

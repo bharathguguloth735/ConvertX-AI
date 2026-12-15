@@ -1,24 +1,27 @@
 """
-DocuFlow AI — Tool Rating API
+ConvertXAI — Tool Rating API
 Allows authenticated users and guests to rate tools after conversions.
 """
-import uuid
+
 import logging
+import uuid
 from typing import Optional
-from fastapi import APIRouter, Depends, Query, HTTPException
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, desc
 
 from app.database import get_db
 from app.models import ToolRating, User
-from app.schemas.rating import SubmitRatingRequest, RatingResponse, RatingSummaryItem, AdminRatingItem
+from app.schemas.rating import RatingResponse, SubmitRatingRequest
 from app.security.dependencies import get_optional_user, require_admin
 
-logger = logging.getLogger("docuflow.rating")
+logger = logging.getLogger("convertxai.rating")
 router = APIRouter(prefix="/api/ratings", tags=["Ratings"])
 
 
 # ── Submit a Rating ────────────────────────────────────────────────────────────
+
 
 @router.post("", response_model=RatingResponse, status_code=201)
 async def submit_rating(
@@ -95,6 +98,7 @@ async def submit_rating(
 
 # ── Public Summary ─────────────────────────────────────────────────────────────
 
+
 @router.get("/summary")
 async def get_rating_summary(
     tool_type: Optional[str] = Query(None, description="Filter by specific tool"),
@@ -127,12 +131,14 @@ async def get_rating_summary(
         breakdown = {str(s): c for s, c in breakdown_result.all()}
         full_breakdown = {str(i): breakdown.get(str(i), 0) for i in range(1, 6)}
 
-        summary.append({
-            "tool_type": row.tool_type,
-            "avg_stars": round(float(row.avg_stars), 2),
-            "total_ratings": row.total_ratings,
-            "star_breakdown": full_breakdown,
-        })
+        summary.append(
+            {
+                "tool_type": row.tool_type,
+                "avg_stars": round(float(row.avg_stars), 2),
+                "total_ratings": row.total_ratings,
+                "star_breakdown": full_breakdown,
+            }
+        )
 
     # Sort by total_ratings descending
     summary.sort(key=lambda x: x["total_ratings"], reverse=True)
@@ -140,6 +146,7 @@ async def get_rating_summary(
 
 
 # ── Admin — Full List ──────────────────────────────────────────────────────────
+
 
 @router.get("/admin")
 async def admin_list_ratings(
@@ -174,22 +181,25 @@ async def admin_list_ratings(
         if r.user_id:
             user = await db.scalar(select(User).where(User.id == r.user_id))
             username = user.username if user else None
-        items.append({
-            "id": r.id,
-            "user_id": r.user_id,
-            "username": username,
-            "tool_type": r.tool_type,
-            "category": r.category,
-            "stars": r.stars,
-            "comment": r.comment,
-            "session_id": r.session_id,
-            "created_at": r.created_at.isoformat() if r.created_at else None,
-        })
+        items.append(
+            {
+                "id": r.id,
+                "user_id": r.user_id,
+                "username": username,
+                "tool_type": r.tool_type,
+                "category": r.category,
+                "stars": r.stars,
+                "comment": r.comment,
+                "session_id": r.session_id,
+                "created_at": r.created_at.isoformat() if r.created_at else None,
+            }
+        )
 
     return {"total": total, "page": page, "per_page": per_page, "items": items}
 
 
 # ── Admin — Delete Rating ──────────────────────────────────────────────────────
+
 
 @router.delete("/{rating_id}", status_code=204)
 async def delete_rating(

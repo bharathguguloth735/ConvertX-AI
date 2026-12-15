@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ConvertXAI API Reference (v1.0.0)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" />
+  <style>
+    body { margin: 0; padding: 0; font-family: Inter, system-ui, sans-serif; }
+    .offline-banner { display: none; padding: 24px; max-width: 720px; margin: 40px auto; border: 1px solid #cbd5e1; border-radius: 8px; }
+  </style>
+</head>
+<body>
+  <redoc spec-url="./openapi.json" theme='{"colors":{"primary":{"main":"#7c3aed"}}}'></redoc>
+  <div id="offline-fallback" class="offline-banner">
+    <h2>ConvertXAI API Reference (v1.0.0)</h2>
+    <p>Redoc interactive viewer requires serving over HTTP(S) alongside <code>./openapi.json</code>.</p>
+    <p>See the auto-generated offline SDK reference in <a href="./SDK_REFERENCE.md">SDK_REFERENCE.md</a>.</p>
+  </div>
+  <script src="https://cdn.redoc.ly/redoc/latest/bundles/redoc.standalone.js" onerror="document.getElementById('offline-fallback').style.display='block'"></script>
+</body>
+</html>

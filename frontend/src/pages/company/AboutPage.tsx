@@ -1,24 +1,23 @@
-// DocuFlow AI — AboutPage
+// ConvertXAI — AboutPage
 import React from 'react';
 import { Link } from 'react-router-dom';
 import {
-  Sparkles, Zap, Lock, Cpu, Layers, ShieldCheck, Key, BookOpen, FileText
+  Zap, Lock, Cpu, Layers, ShieldCheck, Key, BookOpen, FileText
 } from 'lucide-react';
 
 // ─── ABOUT PAGE ───────────────────────────────────────────────────────────────
 
 export const AboutPage: React.FC = () => {
   return (
-    <div className="min-h-screen pt-28 pb-20 px-4 sm:px-6 relative z-10">
-      <div className="max-w-5xl mx-auto space-y-16">
+    <div className="pt-20 pb-16 md:pb-8 px-4 sm:px-6 relative z-10">
+      <div className="max-w-5xl mx-auto space-y-10">
         {/* Hero */}
         <div className="text-center">
           <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 mb-4 shadow-xs">
-            <Sparkles className="w-3.5 h-3.5 text-blue-600" />
             <span>The All-In-One Document Platform</span>
           </div>
           <h1 className="text-4xl sm:text-6xl font-black text-slate-900 tracking-tight mb-4 leading-tight">
-            About <span className="gradient-text">DocuFlow AI</span>
+            About <span className="gradient-text">ConvertXAI</span>
           </h1>
           <p className="text-slate-600 text-base sm:text-lg max-w-2xl mx-auto leading-relaxed font-medium">
             We are building the modern standard for document transformation, media processing, and document understanding — powered by state-of-the-art AI.
@@ -33,7 +32,7 @@ export const AboutPage: React.FC = () => {
             Every day, millions of professionals and developers struggle with fragmented document utilities — converters that bombard users with ads, desktop software that takes hours to install, and disconnected AI tools.
           </p>
           <p className="text-slate-600 text-sm sm:text-base leading-relaxed">
-            DocuFlow AI brings PDF manipulation, audio/video encoding, document intelligence, and generative AI under one unified, lightning-fast workspace. We treat documents not just as static files, but as rich data waiting to be queried, summarized, translated, and automated.
+            ConvertXAI brings PDF manipulation, audio/video encoding, document intelligence, and generative AI under one unified, lightning-fast workspace. We treat documents not just as static files, but as rich data waiting to be queried, summarized, translated, and automated.
           </p>
         </div>
 
@@ -113,7 +112,7 @@ export const AboutPage: React.FC = () => {
                 <Key className="w-5 h-5 text-emerald-600" /> User Rights
               </h3>
               <p className="text-slate-600 text-sm leading-relaxed">
-                You retain full ownership of all documents you process through DocuFlow AI. You have the right to request immediate deletion of your account and associated data at any time.
+                You retain full ownership of all documents you process through ConvertXAI. You have the right to request immediate deletion of your account and associated data at any time.
               </p>
             </div>
             <div className="bg-slate-50 p-6 rounded-xl border border-slate-100">
@@ -121,29 +120,29 @@ export const AboutPage: React.FC = () => {
                 <BookOpen className="w-5 h-5 text-purple-600" /> Copyright
               </h3>
               <p className="text-slate-600 text-sm leading-relaxed">
-                &copy; {new Date().getFullYear()} DocuFlow AI. All rights reserved. The platform, its original content, features, and functionality are owned by DocuFlow AI and are protected by international copyright laws.
+                &copy; {new Date().getFullYear()} ConvertXAI. All rights reserved. The platform, its original content, features, and functionality are owned by ConvertXAI and are protected by international copyright laws.
               </p>
             </div>
           </div>
 
           {/* Document Download Section */}
-          <div className="mt-10 pt-8 border-t border-slate-200">
-            <div className="bg-gradient-to-r from-blue-50 to-indigo-50/50 rounded-xl p-6 sm:p-8 border border-blue-100 flex flex-col md:flex-row items-center gap-6">
+          <div className="mt-10 pt-8 border-t border-slate-200 dark:border-slate-800">
+            <div className="bg-gradient-to-r from-blue-50 to-indigo-50/50 dark:from-slate-900 dark:to-slate-800/80 rounded-xl p-6 sm:p-8 border border-blue-100 dark:border-slate-700 flex flex-col md:flex-row items-center gap-6">
               <div className="w-16 h-16 bg-blue-600 rounded-2xl flex items-center justify-center flex-shrink-0 shadow-md shadow-blue-500/20">
                 <FileText className="w-8 h-8 text-white" />
               </div>
               <div className="flex-1 text-center md:text-left">
-                <h3 className="text-xl font-bold text-slate-900 mb-2">Company Profile, Policies and Regulations</h3>
-                <p className="text-slate-600 text-sm mb-4 leading-relaxed max-w-3xl">
+                <h3 className="text-xl font-bold text-slate-900 dark:text-white mb-2">Company Profile, Policies and Regulations</h3>
+                <p className="text-slate-600 dark:text-slate-300 text-sm mb-4 leading-relaxed max-w-3xl">
                   Our complete official document (Version 2.0) covers everything you need to know about our operational limits, data protection framework, AI usage rules, intellectual property rights, and user responsibilities.
                 </p>
-                <div className="flex flex-wrap items-center justify-center md:justify-start gap-4 text-xs font-semibold text-slate-700 mb-6">
-                  <span className="flex items-center gap-1.5"><ShieldCheck className="w-4 h-4 text-emerald-500"/> Zero-Retention Privacy</span>
-                  <span className="flex items-center gap-1.5"><Key className="w-4 h-4 text-blue-500"/> User Ownership</span>
-                  <span className="flex items-center gap-1.5"><Cpu className="w-4 h-4 text-purple-500"/> Transparent AI</span>
+                <div className="flex flex-wrap items-center justify-center md:justify-start gap-4 text-xs font-semibold text-slate-700 dark:text-slate-300 mb-6">
+                  <span className="flex items-center gap-1.5"><ShieldCheck className="w-4 h-4 text-emerald-500" /> Zero-Retention Privacy</span>
+                  <span className="flex items-center gap-1.5"><Key className="w-4 h-4 text-blue-500" /> User Ownership</span>
+                  <span className="flex items-center gap-1.5"><Cpu className="w-4 h-4 text-purple-500" /> Transparent AI</span>
                 </div>
                 <a
-                  href="/DocuFlow_AI_Company_Profile_Policies.pdf"
+                  href="/convertxai_AI_Company_Profile_Policies.pdf"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="btn-primary inline-flex items-center gap-2 text-sm px-6 py-2.5 shadow-md shadow-blue-500/20 hover:scale-105 transition-transform"
@@ -156,12 +155,18 @@ export const AboutPage: React.FC = () => {
         </div>
 
         {/* Bottom CTA */}
-        <div className="text-center pt-4">
+        <div className="flex flex-wrap items-center justify-center gap-4 pt-4">
           <Link
             to="/tools"
             className="btn-primary inline-flex items-center gap-2 text-base px-8 py-3.5 shadow-glow"
           >
-            <Sparkles className="w-5 h-5" /> Explore All Tools
+            Explore All Tools
+          </Link>
+          <Link
+            to="/careers"
+            className="btn-secondary inline-flex items-center gap-2 text-base px-7 py-3.5"
+          >
+            Explore Careers
           </Link>
         </div>
       </div>

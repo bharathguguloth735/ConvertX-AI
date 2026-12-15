@@ -1,8 +1,10 @@
 """
-DocuFlow AI — PDF Processing Unit Tests
+ConvertXAI — PDF Processing Unit Tests
 Tests merge, split, rotate, watermark, page deletion/extraction, and compression.
 """
+
 import io
+
 import fitz
 import pytest
 from app.services.pdf.pdf_service import PDFService
@@ -13,7 +15,7 @@ def _create_sample_pdf(num_pages: int = 2, text_prefix: str = "Page") -> bytes:
     doc = fitz.open()
     for i in range(num_pages):
         page = doc.new_page(width=595, height=842)  # A4 size
-        page.insert_text((50, 100), f"DocuFlow AI Test: {text_prefix} {i + 1}", fontsize=18)
+        page.insert_text((50, 100), f"ConvertXAI Test: {text_prefix} {i + 1}", fontsize=18)
     buf = io.BytesIO()
     doc.save(buf)
     doc.close()
@@ -25,8 +27,8 @@ def test_pdf_creation_and_text_extraction():
     pdf_bytes = _create_sample_pdf(num_pages=2, text_prefix="Hello")
     extracted_text = PDFService.pdf_to_text(pdf_bytes)
 
-    assert "DocuFlow AI Test: Hello 1" in extracted_text
-    assert "DocuFlow AI Test: Hello 2" in extracted_text
+    assert "ConvertXAI Test: Hello 1" in extracted_text
+    assert "ConvertXAI Test: Hello 2" in extracted_text
 
     meta = PDFService.get_pdf_metadata(pdf_bytes)
     assert meta["page_count"] == 2
@@ -72,6 +74,14 @@ def test_pdf_page_extraction_and_deletion():
     assert len(d_deleted) == 4
     d_deleted.close()
 
+    # Zero-page / invalid deletion guards should raise clear ValueError
+    with pytest.raises(ValueError, match="at least 1 page"):
+        PDFService.delete_pages(doc, [0, 1, 2, 3, 4])
+
+    single_doc = _create_sample_pdf(num_pages=1, text_prefix="Single")
+    with pytest.raises(ValueError, match="single-page PDF"):
+        PDFService.delete_pages(single_doc, [0])
+
 
 def test_pdf_watermark():
     """Verify watermarking PDF adds expected text."""
@@ -106,6 +116,7 @@ def test_pdf_compress():
 def test_docx_to_pdf_xml_escaping():
     """Verify DOCX with XML special characters (<, >, &) converts to PDF without ExpatError."""
     from docx import Document
+
     doc = Document()
     doc.add_paragraph("Testing special XML symbols: x < 10 && y > 20 & <script>alert(1)</script>")
     buf = io.BytesIO()
@@ -131,6 +142,7 @@ def test_unlock_unencrypted_pdf():
 def test_docx_conversion_options():
     """Verify all DOCX conversion options (txt, md, html, xml, rtf, odt, jpg, png, tiff, svg)."""
     from docx import Document
+
     doc = Document()
     doc.add_heading("ConvertX Document Suite", level=1)
     doc.add_paragraph("High performance document processing.")
@@ -212,6 +224,7 @@ def test_pdf_crop_uniform_and_edges():
 def test_photo_crop_pdf():
     """Verify uploading a photo/image directly to crop_pdf auto-converts to PDF and crops cleanly."""
     from PIL import Image
+
     img = Image.new("RGB", (400, 600), color="blue")
     img_buf = io.BytesIO()
     img.save(img_buf, format="PNG")
@@ -229,3 +242,44 @@ def test_photo_crop_pdf():
     assert page.rect.width == 250.0
     assert page.rect.height == 400.0
     doc.close()
+
+
+def test_pdf_to_text_and_markdown_multipage():
+    """Verify multi-page text & structured Markdown extraction across pages."""
+    doc = fitz.open()
+    for i in range(3):
+        page = doc.new_page(width=595, height=842)
+        page.insert_text((50, 80), f"Section {i + 1} Overview", fontsize=18)
+        page.insert_text((50, 130), f"- Bullet item on page {i + 1}", fontsize=11)
+        page.insert_text((50, 160), f"Body paragraph content for verification on page {i + 1}.", fontsize=11)
+    buf = io.BytesIO()
+    doc.save(buf)
+    doc.close()
+    pdf_bytes = buf.getvalue()
+
+    txt_out = PDFService.pdf_to_text(pdf_bytes)
+    assert "--- Page 1 ---" in txt_out
+    assert "--- Page 3 ---" in txt_out
+    assert "Body paragraph content for verification on page 2." in txt_out
+
+    md_out = PDFService.pdf_to_markdown(pdf_bytes)
+    assert "## Page 1" in md_out
+    assert "## Page 3" in md_out
+    assert "Section 2 Overview" in md_out
+    assert "- Bullet item on page 3" in md_out
+
+
+def test_render_pdf_pages_pagination():
+    """Verify start_page, max_pages, and include_text_data pagination parameters."""
+    pdf_bytes = _create_sample_pdf(num_pages=5, text_prefix="Paginated")
+
+    first_batch = PDFService.render_pdf_pages_as_images(
+        pdf_bytes, dpi=72, max_pages=2, start_page=1, include_text_data=False
+    )
+    assert [p["page_number"] for p in first_batch] == [1, 2]
+    assert first_batch[0]["text_spans"] == []
+
+    second_batch = PDFService.render_pdf_pages_as_images(
+        pdf_bytes, dpi=72, max_pages=3, start_page=3, include_text_data=False
+    )
+    assert [p["page_number"] for p in second_batch] == [3, 4, 5]

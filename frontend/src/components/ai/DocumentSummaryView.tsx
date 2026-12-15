@@ -1,6 +1,7 @@
 import React from 'react';
 import { motion } from 'framer-motion';
-import { Sparkles, Check, Copy, Bot, User as UserIcon, Bookmark, Loader2, ArrowUp } from 'lucide-react';
+import { Check, Copy, Download, Bot, User as UserIcon, Bookmark, Loader2, ArrowUp } from 'lucide-react';
+import type { ToolSubscriptionGateState } from '@/hooks/useToolSubscriptionGate';
 
 interface Message {
   id: string;
@@ -32,7 +33,9 @@ interface DocumentSummaryViewProps {
   setInputQuestion: (q: string) => void;
   copied: boolean;
   handleCopySummary: () => void;
-  messagesEndRef: React.RefObject<HTMLDivElement>;
+  handleExportSummary?: () => void;
+  gate?: ToolSubscriptionGateState;
+  messagesEndRef: React.RefObject<HTMLDivElement | null>;
 }
 
 export function renderInlineFormatting(text: string, onPageClick?: (page: number) => void): React.ReactNode {
@@ -56,7 +59,7 @@ export function renderInlineFormatting(text: string, onPageClick?: (page: number
     }
 
     // Page Citation Pill
-    const pageMatch = part.match(/[\[\(](?:Page|p\.)\s*(\d+)[\]\)]/i);
+    const pageMatch = part.match(/[[(](?:Page|p\.)\s*(\d+)[\])]/i);
     if (pageMatch) {
       const pageNum = parseInt(pageMatch[1], 10);
       return (
@@ -197,6 +200,7 @@ export const DocumentSummaryView: React.FC<DocumentSummaryViewProps> = ({
   setInputQuestion,
   copied,
   handleCopySummary,
+  handleExportSummary,
   messagesEndRef,
 }) => {
   const suggestedQuestions = [
@@ -212,7 +216,7 @@ export const DocumentSummaryView: React.FC<DocumentSummaryViewProps> = ({
         {/* Top AI Badge & Tool Heading */}
         <div className="text-center pt-2">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-semibold mb-2 border border-blue-200/70">
-            <Sparkles className="w-3.5 h-3.5 text-blue-600" />
+            <Bot className="w-3.5 h-3.5 text-blue-600" />
             <span>AI Document Analysis</span>
           </div>
           <div className="flex justify-center items-center gap-2 mb-2">
@@ -246,15 +250,27 @@ export const DocumentSummaryView: React.FC<DocumentSummaryViewProps> = ({
           ))}
         </div>
 
-        {/* Action Buttons: Copy */}
-        <div className={`flex items-center gap-2 pt-1 border-b pb-4 ${theme === 'dark' ? 'border-white/10' : 'border-slate-100'}`}>
-          <button
-            onClick={handleCopySummary}
-            className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 transition-colors cursor-pointer"
-          >
-            {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5 text-slate-500" />}
-            <span>{copied ? 'Copied' : 'Copy Summary'}</span>
-          </button>
+        {/* Action Buttons: Copy & Export */}
+        <div className={`space-y-3 pt-1 border-b pb-4 ${theme === 'dark' ? 'border-white/10' : 'border-slate-100'}`}>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={handleCopySummary}
+              className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 transition-colors cursor-pointer"
+            >
+              {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5 text-slate-500" />}
+              <span>{copied ? 'Copied' : 'Copy Summary'}</span>
+            </button>
+            {handleExportSummary && (
+              <button
+                type="button"
+                onClick={handleExportSummary}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 transition-colors cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5 text-slate-500" />
+                <span>Export .MD</span>
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Q&A Chat Conversation Stream */}

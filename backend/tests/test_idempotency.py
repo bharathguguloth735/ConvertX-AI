@@ -1,6 +1,7 @@
 """
-Tests for DocuFlow AI Idempotency Key Handling.
+Tests for ConvertXAI Idempotency Key Handling.
 """
+
 import pytest
 from app.security.idempotency import get_idempotent_result, save_idempotent_result
 

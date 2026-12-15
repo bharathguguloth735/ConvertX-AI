@@ -1,0 +1,100 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ .Release.Name }}-slo-alerts
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: {{ .Chart.Name }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    role: alert-rules
+spec:
+  groups:
+    - name: convertxai.slo.rules
+      rules:
+        # ── 1. Availability SLO: 99.9% Success Rate (Non-5xx) ─────────────────
+        - record: convertxai:http_requests:success_ratio_5m
+          expr: >-
+            sum(rate(http_requests_total{status!~"5.."}[5m]))
+            /
+            sum(rate(http_requests_total[5m]))
+
+        - record: convertxai:http_requests:success_ratio_1h
+          expr: >-
+            sum(rate(http_requests_total{status!~"5.."}[1h]))
+            /
+            sum(rate(http_requests_total[1h]))
+
+        - alert: ConvertXAIAvailabilitySLOBreach
+          expr: convertxai:http_requests:success_ratio_5m < 0.999
+          for: 5m
+          labels:
+            severity: critical
+            slo: availability
+            tier: tier1
+          annotations:
+            summary: "ConvertX AI HTTP Availability SLO breached (< 99.9%)"
+            description: "5-minute rolling success ratio is {{ $value | humanizePercentage }}. Error budget is actively burning."
+            runbook_url: "https://docs.convertxai.com/runbooks/availability-slo"
+
+        - alert: ConvertXAIErrorBudgetBurnFast
+          expr: (1 - convertxai:http_requests:success_ratio_5m) > (14.4 * 0.001)
+          for: 2m
+          labels:
+            severity: critical
+            alert_channel: pagerduty
+          annotations:
+            summary: "Fast Error Budget Burn (14.4x normal rate in 1 hour)"
+            description: "2% of the monthly error budget consumed in the last hour."
+
+        - alert: ConvertXAIErrorBudgetBurnSlow
+          expr: (1 - convertxai:http_requests:success_ratio_1h) > (6.0 * 0.001)
+          for: 15m
+          labels:
+            severity: warning
+            alert_channel: slack-alerts
+          annotations:
+            summary: "Slow Error Budget Burn (6x normal rate in 6 hours)"
+            description: "5% of the monthly error budget consumed in the last 6 hours."
+
+        # ── 2. Latency SLO: P95 < 250ms for Synchronous Endpoints ─────────────
+        - record: convertxai:http_request_duration_seconds:p95_5m
+          expr: >-
+            histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{endpoint!~".*convert.*|.*stream.*"}[5m])) by (le))
+
+        - alert: ConvertXAILatencySLOBreach
+          expr: convertxai:http_request_duration_seconds:p95_5m > 0.250
+          for: 5m
+          labels:
+            severity: warning
+            slo: latency
+          annotations:
+            summary: "ConvertX AI P95 API Latency breached 250ms target"
+            description: "P95 request latency is {{ $value | humanizeDuration }} over 5m."
+
+        # ── 3. Worker Conversion Success Rate SLO: 99.5% ──────────────────────
+        - record: convertxai:celery_tasks:success_ratio_15m
+          expr: >-
+            sum(rate(celery_task_success_total[15m]))
+            /
+            (sum(rate(celery_task_success_total[15m])) + sum(rate(celery_task_failure_total[15m])))
+
+        - alert: ConvertXAIConversionTaskFailureRateHigh
+          expr: convertxai:celery_tasks:success_ratio_15m < 0.995
+          for: 10m
+          labels:
+            severity: critical
+            slo: conversion_reliability
+          annotations:
+            summary: "Celery task failure rate exceeds 0.5% (Conversion SLO breached)"
+            description: "Task success ratio is {{ $value | humanizePercentage }} over 15m."
+
+        # ── 4. Worker Queue Processing Lag SLO: < 60 seconds ──────────────────
+        - alert: ConvertXAICeleryQueueLagHigh
+          expr: celery_queue_oldest_task_age_seconds > 60
+          for: 3m
+          labels:
+            severity: warning
+            slo: queue_lag
+          annotations:
+            summary: "Celery task queue latency exceeds 60s target"
+            description: "Oldest pending conversion job has been queued for {{ $value }}s."

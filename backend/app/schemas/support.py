@@ -1,7 +1,9 @@
 """
-DocuFlow AI — Pydantic Schemas for Support Tickets
+ConvertXAI — Pydantic Schemas for Support Tickets
 """
+
 from typing import Optional
+
 from pydantic import BaseModel, EmailStr, Field
 
 

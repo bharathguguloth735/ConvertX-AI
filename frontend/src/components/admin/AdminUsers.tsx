@@ -1,12 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ExternalLink } from 'lucide-react';
+import { ExternalLink, History } from 'lucide-react';
 import toast from 'react-hot-toast';
 import apiClient from '@/api/client';
 import { User } from '@/types';
 import { getDownloadUrlWithToken } from '@/utils/downloadHelper';
 import { formatBytes, Loading, Table } from './AdminCommon';
 
-export function UsersView() {
+export function UsersView({ onInspectHistory }: { onInspectHistory?: (userId: string) => void } = {}) {
   const client = useQueryClient();
   const { data, isLoading } = useQuery<{ items: User[] }>({
     queryKey: ['admin', 'users'],
@@ -33,16 +33,16 @@ export function UsersView() {
     <Table headers={['User', 'Plan', 'Storage', 'Status', 'Actions']}>
       {data?.items.map(u => (
         <tr key={u.id} className="hover:bg-slate-50/70 transition-colors">
-          <td className="px-4 py-3.5">
+          <td className="px-3 lg:px-4 py-3.5">
             <p className="text-slate-900 font-bold text-sm">{u.full_name || u.username}</p>
             <p className="text-xs text-slate-500 font-medium">{u.email}</p>
           </td>
-          <td className="px-4 py-3.5">
+          <td className="px-3 lg:px-4 py-3.5 whitespace-nowrap min-w-[125px]">
             <select
               aria-label="Subscription plan"
               value={u.plan}
               onChange={e => change.mutate({ id: u.id, plan: e.target.value })}
-              className="bg-white border border-slate-200 text-slate-800 rounded-lg text-xs py-1 px-2.5 font-semibold focus:border-brand-500 shadow-2xs"
+              className="bg-white border border-slate-200 text-slate-800 rounded-xl text-xs py-1.5 pl-3 pr-8 font-semibold focus:border-brand-500 shadow-2xs appearance-none cursor-pointer w-full max-w-[125px]"
             >
               <option value="free">Free</option>
               <option value="student">Student</option>
@@ -51,25 +51,38 @@ export function UsersView() {
               <option value="enterprise">Enterprise</option>
             </select>
           </td>
-          <td className="px-4 py-3.5 font-medium text-slate-700 text-xs">
+          <td className="px-3 lg:px-4 py-3.5 font-medium text-slate-700 text-xs whitespace-nowrap">
             {formatBytes(u.storage_used_bytes)}
           </td>
-          <td className="px-4 py-3.5">
+          <td className="px-3 lg:px-4 py-3.5 whitespace-nowrap">
             <span className={`badge ${u.is_active ? 'badge-success' : 'badge-error'}`}>
-              {u.is_active ? 'Active' : 'Disabled'}
+              <span className={`w-1.5 h-1.5 rounded-full ${u.is_active ? 'bg-emerald-500' : 'bg-red-500'}`} />
+              <span>{u.is_active ? 'Active' : 'Disabled'}</span>
             </span>
           </td>
-          <td className="px-4 py-3.5">
-            <button
-              disabled={change.isPending}
-              onClick={() => change.mutate({ id: u.id, active: !u.is_active })}
-              className={`text-xs font-semibold px-3 py-1 rounded-lg border transition-colors ${u.is_active
-                  ? 'text-rose-600 bg-rose-50 border-rose-200 hover:bg-rose-100'
-                  : 'text-emerald-600 bg-emerald-50 border-emerald-200 hover:bg-emerald-100'
-                }`}
-            >
-              {u.is_active ? 'Disable' : 'Enable'}
-            </button>
+          <td className="px-3 lg:px-4 py-3.5 whitespace-nowrap text-right">
+            <div className="inline-flex items-center gap-2 justify-end">
+              {onInspectHistory && (
+                <button
+                  type="button"
+                  onClick={() => onInspectHistory(u.id)}
+                  className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition-colors cursor-pointer"
+                >
+                  <History className="w-3.5 h-3.5" />
+                  <span>History</span>
+                </button>
+              )}
+              <button
+                disabled={change.isPending}
+                onClick={() => change.mutate({ id: u.id, active: !u.is_active })}
+                className={`text-xs font-semibold px-3 py-1 rounded-lg border transition-colors cursor-pointer ${u.is_active
+                    ? 'text-rose-600 bg-rose-50 border-rose-200 hover:bg-rose-100'
+                    : 'text-emerald-600 bg-emerald-50 border-emerald-200 hover:bg-emerald-100'
+                  }`}
+              >
+                {u.is_active ? 'Disable' : 'Enable'}
+              </button>
+            </div>
           </td>
         </tr>
       ))}
@@ -129,15 +142,15 @@ export function StudentsView() {
               <a
                 href={getDownloadUrlWithToken(`${apiClient.defaults.baseURL || ''}/student/id-card/${s.id}`)}
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 text-xs font-bold text-brand-600 hover:text-brand-700 hover:underline"
               >
                 <span>View ID</span>
                 <ExternalLink className="w-3.5 h-3.5" />
               </a>
             </td>
-            <td className="px-4 py-3.5">
-              <div className="flex items-center gap-1.5">
+            <td className="px-4 py-3.5 whitespace-nowrap text-right">
+              <div className="inline-flex items-center gap-1.5 justify-end">
                 {s.status !== 'approved' && (
                   <button
                     disabled={reviewMutation.isPending}

@@ -1,4 +1,4 @@
-// DocuFlow AI — Tool Definitions (all 50+ tools in one catalog)
+// ConvertXAI — Tool Definitions (all 50+ tools in one catalog)
 import { ToolCard } from '@/types';
 
 export const ALL_TOOLS: ToolCard[] = [
@@ -57,6 +57,7 @@ export const ALL_TOOLS: ToolCard[] = [
   { id: 'batch-converter', title: 'Batch File Converter', description: 'Convert up to 50 files simultaneously in parallel and download as a ZIP bundle', icon: '📦', category: 'pdf', acceptedFormats: ['pdf', 'docx', 'jpg', 'jpeg', 'png', 'webp'], route: '/tools/batch-converter', isNew: true },
   { id: 'pdf-to-md', title: 'PDF to Markdown', description: 'Convert PDF to clean Markdown text', icon: '📝', category: 'pdf', acceptedFormats: ['pdf'], route: '/tools/pdf/convert?op=to_md' },
   { id: 'pdf-to-txt', title: 'PDF to TXT', description: 'Extract plain text from PDF files', icon: '📝', category: 'pdf', acceptedFormats: ['pdf'], route: '/tools/pdf/convert?op=to_txt' },
+  { id: 'ocr-pdf', title: 'OCR PDF & Image', description: 'Extract editable text and tables from scanned PDFs and photos using Optical Character Recognition', icon: '🔍', category: 'pdf', acceptedFormats: ['pdf', 'png', 'jpg', 'jpeg', 'webp', 'tiff', 'bmp'], route: '/tools/ocr', isNew: true },
 
   // Image Tools (Organized according to Image Converter menu: Convert Images, Modify & Transform, Optimize & Extract)
   { id: 'image-convert', title: 'Image Converter', description: 'Convert between PNG, JPG, WEBP, GIF, and BMP formats', icon: '🔄', category: 'image', acceptedFormats: ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp'], route: '/tools/image/convert', isNew: true },
@@ -90,8 +91,7 @@ export const ALL_TOOLS: ToolCard[] = [
   { id: 'transcribe', title: 'Audio Transcription', description: 'Convert speech to text using Whisper AI', icon: '🎙️', category: 'ai', acceptedFormats: ['mp3', 'wav', 'mp4', 'mov'], route: '/tools/transcribe', isPremium: true },
 
   // AI Tools
-  { id: 'ai-analyzer', title: 'AI Document Analyser', description: 'Split-view document reader, automatic summarizer and Q&A assistant', icon: '✨', category: 'ai', acceptedFormats: ['pdf', 'png', 'jpg', 'jpeg', 'webp', 'docx', 'txt'], route: '/tools/ai/analyzer', isNew: true },
-  { id: 'ai-summarize', title: 'AI Summarizer', description: 'Generate intelligent summaries of any document', icon: '🤖', category: 'ai', acceptedFormats: ['pdf', 'docx', 'txt', 'png', 'jpg'], route: '/tools/ai/summarize' },
+  { id: 'ai-analyzer', title: 'AI Document Analyser', description: 'Split-view document reader, automatic summarizer and Q&A assistant', icon: '🧠', category: 'ai', acceptedFormats: ['pdf', 'png', 'jpg', 'jpeg', 'webp', 'docx', 'txt'], route: '/tools/ai/analyzer', isNew: true },
   { id: 'ask-document', title: 'Ask Your Document', description: 'Chat with your documents using AI (RAG)', icon: '💬', category: 'ai', acceptedFormats: ['pdf', 'docx', 'txt'], route: '/tools/ai/ask-document', isPremium: true, isNew: true },
   { id: 'invoice-ai', title: 'Invoice AI', description: 'Extract structured data from invoices automatically', icon: '🧾', category: 'ai', acceptedFormats: ['pdf', 'jpg', 'jpeg', 'png'], route: '/tools/ai/invoice', isPremium: true, isNew: true },
   { id: 'resume-ai', title: 'Resume AI', description: 'Analyze resumes and match with job descriptions', icon: '📋', category: 'ai', acceptedFormats: ['pdf', 'docx'], route: '/tools/ai/resume', isPremium: true, isNew: true },
@@ -112,6 +112,31 @@ export const TOOL_CATEGORIES = [
   { id: 'social', label: 'Social Media', icon: '📱' },
   { id: 'ai', label: 'AI Tools', icon: '🤖' },
 ];
+
+/**
+ * Translates a tool card's title and description using the active i18n instance.
+ * Falls back to default English title and description if key is not found.
+ */
+export const getTranslatedTool = (tool: ToolCard, t: (key: string) => string): ToolCard => {
+  const titleKey = `toolsCatalog.${tool.id}.title`;
+  const descKey = `toolsCatalog.${tool.id}.desc`;
+  const catKey = `categories.${tool.category}`;
+  const translatedTitle = t(titleKey);
+  const translatedDesc = t(descKey);
+  const translatedCat = t(catKey);
+  return {
+    ...tool,
+    title: translatedTitle && translatedTitle !== titleKey ? translatedTitle : tool.title,
+    description: translatedDesc && translatedDesc !== descKey ? translatedDesc : tool.description,
+    translatedCategory: translatedCat && translatedCat !== catKey ? translatedCat : undefined,
+  };
+};
+
+export const getTranslatedCategoryLabel = (catId: string, defaultLabel: string, t: (key: string) => string): string => {
+  const key = `categories.${catId}`;
+  const translated = t(key);
+  return translated && translated !== key ? translated : defaultLabel;
+};
 
 export const searchTools = (query: string): ToolCard[] => {
   if (!query.trim()) return ALL_TOOLS;
@@ -257,11 +282,13 @@ export const SUBSCRIPTION_PLANS = [
       { label: '10 conversions / month', included: true },
       { label: '500MB cloud storage', included: true },
       { label: '10MB max file size', included: true },
-      { label: '20 AI requests / month', included: true },
+      { label: '20 Free AI Starter Credits / month', included: true },
       { label: 'Batch Zip processing', included: false },
       { label: 'REST API access', included: false },
     ],
     limits: { conversions_per_month: 10, storage_gb: 0.5, ai_requests_per_month: 20, max_file_size_mb: 10, batch_processing: false, api_access: false },
+    sessionExpiryLabel: '2 Hours',
+    sessionExpirySeconds: 7200,
   },
   {
     id: 'student',
@@ -274,11 +301,13 @@ export const SUBSCRIPTION_PLANS = [
       { label: '100 conversions / month', included: true },
       { label: '5GB cloud storage', included: true },
       { label: '50MB max file size', included: true },
-      { label: '50 AI requests / month', included: true },
+      { label: '100 AI Credits / month', included: true },
       { label: 'Batch Zip processing', included: true },
       { label: 'REST API access', included: false },
     ],
-    limits: { conversions_per_month: 100, storage_gb: 5, ai_requests_per_month: 50, max_file_size_mb: 50, batch_processing: true, api_access: false },
+    limits: { conversions_per_month: 100, storage_gb: 5, ai_requests_per_month: 100, max_file_size_mb: 50, batch_processing: true, api_access: false },
+    sessionExpiryLabel: '24 Hours',
+    sessionExpirySeconds: 86400,
   },
   {
     id: 'pro',
@@ -290,11 +319,13 @@ export const SUBSCRIPTION_PLANS = [
       { label: '1,000 conversions / month', included: true },
       { label: '25GB cloud storage', included: true },
       { label: '200MB max file size', included: true },
-      { label: '500 AI requests / month', included: true },
+      { label: '500 AI Credits / month', included: true },
       { label: 'Batch Zip processing', included: true },
       { label: 'REST API access', included: true },
     ],
     limits: { conversions_per_month: 1000, storage_gb: 25, ai_requests_per_month: 500, max_file_size_mb: 200, batch_processing: true, api_access: true },
+    sessionExpiryLabel: '7 Days',
+    sessionExpirySeconds: 604800,
   },
   {
     id: 'business',
@@ -306,11 +337,13 @@ export const SUBSCRIPTION_PLANS = [
       { label: 'Unlimited monthly conversions', included: true },
       { label: '100GB cloud storage', included: true },
       { label: '500MB max file size', included: true },
-      { label: 'Unlimited AI requests', included: true },
+      { label: 'Unlimited AI Credits', included: true },
       { label: 'Batch Zip processing', included: true },
       { label: 'REST API access', included: true },
     ],
     limits: { conversions_per_month: -1, storage_gb: 100, ai_requests_per_month: -1, max_file_size_mb: 500, batch_processing: true, api_access: true },
+    sessionExpiryLabel: '14 Days',
+    sessionExpirySeconds: 1209600,
   },
   {
     id: 'enterprise',
@@ -322,11 +355,13 @@ export const SUBSCRIPTION_PLANS = [
       { label: 'Unlimited conversions (SLA)', included: true },
       { label: '200GB secure cloud storage', included: true },
       { label: '1 GB+ max file size', included: true },
-      { label: 'Unlimited VIP AI requests', included: true },
+      { label: 'Unlimited VIP AI Credits', included: true },
       { label: 'Batch Zip processing', included: true },
       { label: 'Dedicated REST API & Webhooks', included: true },
     ],
     limits: { conversions_per_month: -1, storage_gb: 200, ai_requests_per_month: -1, max_file_size_mb: 1024, batch_processing: true, api_access: true },
+    sessionExpiryLabel: '30 Days',
+    sessionExpirySeconds: 2592000,
   },
 ];
 
@@ -361,5 +396,90 @@ export function getPlanTierIndex(planId?: string | null): number {
   const clean = (planId || 'free').toLowerCase() as PlanLadderId;
   const idx = PLAN_LADDER_ORDER.indexOf(clean);
   return idx === -1 ? 0 : idx;
+}
+
+export interface StudentEligibilityPresentation {
+  isVerified: boolean;
+  isPendingReview: boolean;
+  isRejected: boolean;
+  badgeLabel: string;
+  subtitle: string;
+  cardCtaLabel: string;
+  bannerCtaLabel: string;
+}
+
+export function getStudentPlanEligibility(studentStatus?: any): StudentEligibilityPresentation {
+  const status = (studentStatus?.status || '').toLowerCase();
+  const isVerified = Boolean(
+    studentStatus?.is_eligible_for_student_pricing ??
+      studentStatus?.is_eligible_for_9_rupees ??
+      studentStatus?.verified
+  );
+  const isPendingReview = !isVerified && status === 'pending_review';
+  const isRejected = !isVerified && status === 'rejected';
+
+  if (isVerified) {
+    return {
+      isVerified: true,
+      isPendingReview: false,
+      isRejected: false,
+      badgeLabel: 'ID VERIFIED (₹99)',
+      subtitle: '✓ Student ID verified rate',
+      cardCtaLabel: 'Claim for ₹99',
+      bannerCtaLabel: 'Claim ₹99 Student Plan',
+    };
+  }
+  if (isPendingReview) {
+    return {
+      isVerified: false,
+      isPendingReview: true,
+      isRejected: false,
+      badgeLabel: 'ID UNDER REVIEW',
+      subtitle: '⏳ ID submitted • Under review (or re-upload clearer ID)',
+      cardCtaLabel: 'Review / Re-verify ID',
+      bannerCtaLabel: 'Check / Re-verify ID',
+    };
+  }
+  if (isRejected) {
+    return {
+      isVerified: false,
+      isPendingReview: false,
+      isRejected: true,
+      badgeLabel: 'RE-VERIFY ID (₹99)',
+      subtitle: 'Previous ID needs clearer photo to unlock ₹99/mo',
+      cardCtaLabel: 'Re-verify ID for ₹99',
+      bannerCtaLabel: 'Re-verify ID for ₹99',
+    };
+  }
+  return {
+    isVerified: false,
+    isPendingReview: false,
+    isRejected: false,
+    badgeLabel: 'STUDENT OFFER (₹99)',
+    subtitle: 'Special rate with valid Student ID card',
+    cardCtaLabel: 'Verify ID for ₹99',
+    bannerCtaLabel: 'Verify ID for ₹99 Plan',
+  };
+}
+
+export function getSessionPolicyDisplay(role?: string | null, planId?: string | null): {
+  unlimited: boolean;
+  label: string;
+  seconds: number | null;
+} {
+  if ((role || '').toLowerCase() === 'admin') {
+    return {
+      unlimited: true,
+      label: 'Unlimited (Never Expires)',
+      seconds: null,
+    };
+  }
+  const clean = (planId || 'free').toLowerCase();
+  const matched = SUBSCRIPTION_PLANS.find((p) => p.id === clean) || SUBSCRIPTION_PLANS[0];
+  return {
+    unlimited: false,
+    label: matched.sessionExpiryLabel,
+    seconds: matched.sessionExpirySeconds,
+  };
 }
 

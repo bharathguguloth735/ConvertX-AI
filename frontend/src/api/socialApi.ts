@@ -1,4 +1,4 @@
-// DocuFlow AI — Social Media API Service Client
+// ConvertXAI — Social Media API Service Client
 import apiClient from './client';
 import {
   SocialMediaMetadata,

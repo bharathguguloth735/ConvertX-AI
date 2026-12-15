@@ -1,0 +1,180 @@
+# Default values for convertxAI Helm chart.
+# This is a YAML-formatted file.
+
+global:
+  environment: production
+  domain: convertxai.com
+
+replicaCount:
+  api: 3
+  worker: 4
+  frontend: 2
+
+image:
+  api:
+    repository: ghcr.io/convertxai/api
+    pullPolicy: IfNotPresent
+    tag: "latest"
+  frontend:
+    repository: ghcr.io/convertxai/frontend
+    pullPolicy: IfNotPresent
+    tag: "latest"
+  worker:
+    repository: ghcr.io/convertxai/worker
+    pullPolicy: IfNotPresent
+    tag: "latest"
+
+service:
+  type: ClusterIP
+  port: 80
+  apiPort: 8000
+  frontendPort: 5175
+
+ingress:
+  enabled: true
+  className: "nginx"
+  annotations:
+    kubernetes.io/ingress.class: nginx
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    nginx.ingress.kubernetes.io/proxy-body-size: "500m"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "600"
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+  hosts:
+    - host: convertxai.com
+      paths:
+        - path: /api
+          pathType: Prefix
+          service: api
+        - path: /health
+          pathType: Prefix
+          service: api
+        - path: /
+          pathType: Prefix
+          service: frontend
+  tls:
+    - secretName: convertxai-tls
+      hosts:
+        - convertxai.com
+
+resources:
+  api:
+    limits:
+      cpu: 2000m
+      memory: 2048Mi
+    requests:
+      cpu: 500m
+      memory: 512Mi
+  worker:
+    limits:
+      cpu: 4000m
+      memory: 4096Mi
+    requests:
+      cpu: 1000m
+      memory: 1024Mi
+  frontend:
+    limits:
+      cpu: 500m
+      memory: 512Mi
+    requests:
+      cpu: 100m
+      memory: 128Mi
+
+autoscaling:
+  enabled: true
+  api:
+    minReplicas: 3
+    maxReplicas: 15
+    targetCPUUtilizationPercentage: 75
+    targetMemoryUtilizationPercentage: 80
+  worker:
+    minReplicas: 4
+    maxReplicas: 25
+    targetCPUUtilizationPercentage: 80
+    targetMemoryUtilizationPercentage: 85
+
+env:
+  APP_ENV: production
+  DEBUG: "false"
+  CORS_ORIGINS: "https://convertxai.com"
+  STORAGE_BACKEND: "s3"
+  S3_BUCKET_NAME: "convertxai-production-storage"
+  AI_PROVIDER: "openai"
+
+# Secrets Management — Credentials injected exclusively via SealedSecrets, ExternalSecrets, or CI secretRef
+secrets:
+  secretName: convertxai-secrets
+  
+  # Mode 1: SealedSecrets (Bitnami) — Encrypted in-git secrets
+  sealedSecrets:
+    enabled: false
+    annotations:
+      sealedsecrets.bitnami.com/namespace-wide: "true"
+    encryptedData: {}
+
+  # Mode 2: ExternalSecrets Operator (AWS Secrets Manager, GCP Secret Manager, Vault)
+  externalSecrets:
+    enabled: true
+    refreshInterval: "1h"
+    secretStoreRef:
+      name: convertxai-secretstore
+      kind: SecretStore
+    remoteKey: "production/convertxai"
+    keys:
+      - secretKey: APP_SECRET_KEY
+        property: APP_SECRET_KEY
+      - secretKey: JWT_SECRET
+        property: JWT_SECRET
+      - secretKey: DATABASE_URL
+        property: DATABASE_URL
+      - secretKey: REDIS_URL
+        property: REDIS_URL
+      - secretKey: CELERY_BROKER_URL
+        property: CELERY_BROKER_URL
+      - secretKey: CELERY_RESULT_BACKEND
+        property: CELERY_RESULT_BACKEND
+
+  # Mode 3: Standard Kubernetes Secret (disabled in production; populated only via secure CI/CD)
+  standardSecret:
+    enabled: false
+    data: {}
+
+securityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  fsGroup: 10001
+  readOnlyRootFilesystem: false
+  allowPrivilegeEscalation: false
+
+deploymentStrategy:
+  type: "Canary" # Options: RollingUpdate, Canary, BlueGreen
+  canary:
+    enabled: true
+    weight: 15 # 15% traffic routed to canary pods
+    header: "X-Canary"
+    headerValue: "always"
+    replicaCount: 2
+    image:
+      repository: ghcr.io/convertxai/api
+      tag: "canary"
+      pullPolicy: Always
+  blueGreen:
+    enabled: false
+    activeColor: "blue" # Current live color: 'blue' or 'green'
+    blue:
+      imageTag: "v1.0.0"
+      replicaCount: 3
+    green:
+      imageTag: "v1.1.0"
+      replicaCount: 3
+
+gateway:
+  enabled: false
+  provider: traefik
+  host: convertxai.com
+  rateLimit:
+    average: 100
+    burst: 200
+  forwardAuth:
+    enabled: true
+    trustForwardHeader: true

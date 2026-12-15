@@ -1,4 +1,4 @@
-// DocuFlow AI — Rating API Client
+// ConvertXAI — Rating API Client
 import apiClient from './client';
 
 export interface SubmitRatingPayload {

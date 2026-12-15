@@ -1,5 +1,5 @@
 """
-DocuFlow AI — Plan Limits & Quota Enforcement Engine
+ConvertXAI — Plan Limits & Quota Enforcement Engine
 Strictly implements the plan rules defined in the Detailed Plan Comparison:
 
 Feature                Free      Student     Pro        Business     Enterprise
@@ -7,17 +7,18 @@ Feature                Free      Student     Pro        Business     Enterprise
 Monthly Conversions    10        100         1,000      Unlimited    Unlimited (SLA)
 Cloud Storage          500 MB    5 GB        25 GB      100 GB       200 GB
 Max File Size          10 MB     50 MB       200 MB     500 MB       1 GB+
-AI Requests / month    20        50          500        Unlimited    Unlimited VIP
+AI Credits / month     20        100         500        Unlimited    Unlimited VIP
 Batch Zip Processing   — (No)    ✓ (Yes)     ✓ (Yes)    ✓ (Yes)      ✓ (Yes)
 REST API Access        — (No)    — (No)      ✓ (Yes)    ✓ (Yes)      ✓ (Dedicated)
 """
 
-from typing import Dict, Any, Optional
-from fastapi import HTTPException, status
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import update as sql_update
+from typing import Any, Dict, Optional
 
-from app.models import User, SubscriptionPlan
+from fastapi import HTTPException, status
+from sqlalchemy import update as sql_update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models import SubscriptionPlan, User
 
 MB = 1024 * 1024
 GB = 1024 * MB
@@ -28,61 +29,61 @@ PLAN_RULES: Dict[str, Dict[str, Any]] = {
         "plan_id": "free",
         "name": "Free",
         "monthly_conversions": 10,
-        "storage_bytes": 500 * MB,                 # 500 MB
+        "storage_bytes": 500 * MB,  # 500 MB
         "storage_display": "500 MB",
-        "max_file_size_bytes": 10 * MB,            # 10 MB
+        "max_file_size_bytes": 10 * MB,  # 10 MB
         "max_file_size_display": "10 MB",
-        "ai_requests_per_month": 20,                # 20 requests / month
-        "batch_zip_processing": False,             # —
-        "rest_api_access": False,                  # —
+        "ai_requests_per_month": 20,  # 20 free AI credits
+        "batch_zip_processing": False,  # —
+        "rest_api_access": False,  # —
     },
     SubscriptionPlan.STUDENT.value: {
         "plan_id": "student",
         "name": "Student",
         "monthly_conversions": 100,
-        "storage_bytes": 5 * GB,                   # 5 GB
+        "storage_bytes": 5 * GB,  # 5 GB
         "storage_display": "5 GB",
-        "max_file_size_bytes": 50 * MB,            # 50 MB
+        "max_file_size_bytes": 50 * MB,  # 50 MB
         "max_file_size_display": "50 MB",
-        "ai_requests_per_month": 50,               # 50 requests
-        "batch_zip_processing": True,              # ✓
-        "rest_api_access": False,                  # —
+        "ai_requests_per_month": 100,  # 100 AI credits / month
+        "batch_zip_processing": True,  # ✓
+        "rest_api_access": False,  # —
     },
     SubscriptionPlan.PRO.value: {
         "plan_id": "pro",
         "name": "Pro",
         "monthly_conversions": 1000,
-        "storage_bytes": 25 * GB,                  # 25 GB
+        "storage_bytes": 25 * GB,  # 25 GB
         "storage_display": "25 GB",
-        "max_file_size_bytes": 200 * MB,           # 200 MB
+        "max_file_size_bytes": 200 * MB,  # 200 MB
         "max_file_size_display": "200 MB",
-        "ai_requests_per_month": 500,              # 500 requests
-        "batch_zip_processing": True,              # ✓
-        "rest_api_access": True,                   # ✓
+        "ai_requests_per_month": 500,  # 500 requests
+        "batch_zip_processing": True,  # ✓
+        "rest_api_access": True,  # ✓
     },
     SubscriptionPlan.BUSINESS.value: {
         "plan_id": "business",
         "name": "Business",
-        "monthly_conversions": -1,                 # Unlimited
-        "storage_bytes": 100 * GB,                 # 100 GB
+        "monthly_conversions": -1,  # Unlimited
+        "storage_bytes": 100 * GB,  # 100 GB
         "storage_display": "100 GB",
-        "max_file_size_bytes": 500 * MB,           # 500 MB
+        "max_file_size_bytes": 500 * MB,  # 500 MB
         "max_file_size_display": "500 MB",
-        "ai_requests_per_month": -1,               # Unlimited
-        "batch_zip_processing": True,              # ✓
-        "rest_api_access": True,                   # ✓
+        "ai_requests_per_month": -1,  # Unlimited
+        "batch_zip_processing": True,  # ✓
+        "rest_api_access": True,  # ✓
     },
     SubscriptionPlan.ENTERPRISE.value: {
         "plan_id": "enterprise",
         "name": "Enterprise",
-        "monthly_conversions": -1,                 # Unlimited (SLA)
-        "storage_bytes": 200 * GB,                 # 200 GB
+        "monthly_conversions": -1,  # Unlimited (SLA)
+        "storage_bytes": 200 * GB,  # 200 GB
         "storage_display": "200 GB",
-        "max_file_size_bytes": 1024 * MB,          # 1 GB+
+        "max_file_size_bytes": 1024 * MB,  # 1 GB+
         "max_file_size_display": "1 GB+",
-        "ai_requests_per_month": -1,               # Unlimited VIP
-        "batch_zip_processing": True,              # ✓
-        "rest_api_access": True,                   # ✓ Dedicated
+        "ai_requests_per_month": -1,  # Unlimited VIP
+        "batch_zip_processing": True,  # ✓
+        "rest_api_access": True,  # ✓ Dedicated
     },
 }
 PLAN_LIMITS = PLAN_RULES
@@ -202,8 +203,8 @@ def check_conversion_quota(user: Optional[User]) -> None:
         )
 
 
-def check_ai_quota(user: Optional[User]) -> None:
-    """Enforce monthly AI requests allowance with progressive tier recommendations."""
+def check_ai_quota(user: Optional[User], required_credits: int = 1) -> None:
+    """Enforce monthly AI credit allowance with progressive tier recommendations."""
     if user and getattr(user, "role", None) == "admin":
         return
 
@@ -215,22 +216,23 @@ def check_ai_quota(user: Optional[User]) -> None:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=(
-                "AI document features (Summarizer, Q&A, Classifier, Invoice AI, Translator) "
-                "require an active subscription. Upgrade to Student (50/month) or Pro (500/month) to unlock AI."
+                "AI document features (Analyzer, Q&A, Classifier, Invoice AI, Translator) "
+                "require AI credits. Upgrade to Student (100 credits/month) or Pro (500 credits/month) to unlock AI."
             ),
         )
 
     if ai_limit == -1:
         return  # Unlimited
 
-    used = getattr(user, "ai_requests_used", 0) if user else 0
-    if used >= ai_limit:
+    used = getattr(user, "ai_requests_used", 0) or 0 if user else 0
+    remaining = max(0, ai_limit - used)
+    if remaining < required_credits:
         next_tier = get_next_plan_tier(plan_key) or "Business"
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=(
-                f"Monthly AI request quota reached ({used}/{ai_limit} requests on {rules['name']} plan). "
-                f"Upgrade to {next_tier} for higher AI capacity."
+                f"Insufficient AI credits ({remaining} remaining of {ai_limit} credits on {rules['name']} plan, "
+                f"requires {required_credits}). Upgrade to {next_tier} for higher AI credit capacity."
             ),
         )
 
@@ -277,11 +279,127 @@ async def increment_conversions_used(db: AsyncSession, user_id: Optional[str]) -
     if not user_id or user_id.startswith("guest_"):
         return
     try:
-        await db.execute(
-            sql_update(User).where(User.id == user_id).values(
-                conversions_used=User.conversions_used + 1
-            )
-        )
+        await db.execute(sql_update(User).where(User.id == user_id).values(conversions_used=User.conversions_used + 1))
         await db.flush()
     except Exception:
         pass
+
+
+def _find_tool_entry(tool_id: str, category: Optional[str] = None) -> Optional[Dict[str, Any]]:
+    """Lookup tool metadata in dynamic registry supporting canonical IDs and legacy aliases."""
+    from app.services.tool_registry import tool_registry
+
+    return tool_registry.get_tool(tool_id, category=category)
+
+
+def check_tool_operational(user: Optional[User], tool_id: str, category: Optional[str] = None) -> None:
+    """Enforce admin-configured disabled/maintenance state without blocking on min_plan upfront."""
+    if user and getattr(user, "role", None) == "admin":
+        return
+
+    tool = _find_tool_entry(tool_id, category=category)
+    if not tool:
+        return
+
+    if not tool.get("enabled", True):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"{tool.get('name', tool_id)} is currently disabled by administrator.",
+        )
+
+    if tool.get("maintenance_mode", False):
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"{tool.get('name', tool_id)} is under maintenance: {tool.get('maintenance_reason', 'Please try again later.')}",
+        )
+
+
+def check_tool_access(user: Optional[User], tool_id: str, category: Optional[str] = None) -> None:
+    """
+    Enforce dynamic tool-level plan requirement and operational status.
+    Configured dynamically by administrators via Tool Management.
+    """
+    if user and getattr(user, "role", None) == "admin":
+        return
+
+    check_tool_operational(user, tool_id, category=category)
+
+    tool = _find_tool_entry(tool_id, category=category)
+    if not tool:
+        return
+
+    min_plan = (tool.get("min_plan") or "free").lower()
+    if min_plan == "free":
+        return
+
+    user_plan = (getattr(user, "plan", "free") or "free").lower()
+    PLAN_RANKS = {"free": 0, "student": 1, "pro": 2, "paid": 2, "business": 3, "enterprise": 4}
+    required_rank = PLAN_RANKS.get(min_plan, 0)
+    user_rank = PLAN_RANKS.get(user_plan, 0)
+
+    if user_rank < required_rank:
+        plan_display = "Paid (Pro)" if min_plan in ("pro", "paid") else min_plan.capitalize()
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=(
+                f"Access Restricted: Downloading output from {tool.get('name', tool_id)} requires a {plan_display} subscription or higher. "
+                f"Your current plan is {(user_plan or 'free').capitalize()}. Please upgrade your plan to download."
+            ),
+        )
+
+
+# ── Role & Subscription-Plan Session Expiry Policy ─────────────────────────────
+# Admin accounts hold unlimited non-expiring sessions (revoked only on logout or admin revoke).
+# Standard user accounts receive strict session expiry lifetimes scaled by subscription tier.
+ADMIN_SESSION_POLICY: Dict[str, Any] = {
+    "session_unlimited": True,
+    "access_token_ttl_seconds": None,
+    "session_ttl_seconds": None,
+    "session_label": "Unlimited (Never Expires)",
+}
+
+PLAN_SESSION_POLICIES: Dict[str, Dict[str, Any]] = {
+    SubscriptionPlan.FREE.value: {
+        "session_unlimited": False,
+        "access_token_ttl_seconds": 15 * 60,  # 15 minutes
+        "session_ttl_seconds": 2 * 3600,  # 2 hours
+        "session_label": "2 Hours",
+    },
+    SubscriptionPlan.STUDENT.value: {
+        "session_unlimited": False,
+        "access_token_ttl_seconds": 20 * 60,  # 20 minutes
+        "session_ttl_seconds": 24 * 3600,  # 24 hours
+        "session_label": "24 Hours",
+    },
+    SubscriptionPlan.PRO.value: {
+        "session_unlimited": False,
+        "access_token_ttl_seconds": 30 * 60,  # 30 minutes
+        "session_ttl_seconds": 7 * 86400,  # 7 days
+        "session_label": "7 Days",
+    },
+    SubscriptionPlan.BUSINESS.value: {
+        "session_unlimited": False,
+        "access_token_ttl_seconds": 45 * 60,  # 45 minutes
+        "session_ttl_seconds": 14 * 86400,  # 14 days
+        "session_label": "14 Days",
+    },
+    SubscriptionPlan.ENTERPRISE.value: {
+        "session_unlimited": False,
+        "access_token_ttl_seconds": 60 * 60,  # 60 minutes
+        "session_ttl_seconds": 30 * 86400,  # 30 days
+        "session_label": "30 Days",
+    },
+}
+
+
+def get_session_policy(role: Optional[str], plan: Optional[str]) -> Dict[str, Any]:
+    """
+    Resolve session & token lifetime rules by role and subscription tier.
+    Administrators always receive an unlimited, non-expiring session.
+    """
+    clean_role = (getattr(role, "value", role) or "user").lower()
+    if clean_role == "admin":
+        return dict(ADMIN_SESSION_POLICY)
+    clean_plan = (getattr(plan, "value", plan) or "free").lower()
+    policy = PLAN_SESSION_POLICIES.get(clean_plan, PLAN_SESSION_POLICIES[SubscriptionPlan.FREE.value])
+    return dict(policy)

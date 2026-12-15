@@ -8,8 +8,9 @@ import {
 } from 'lucide-react';
 import { uploadWithProgress, getUserFriendlyErrorMessage } from '@/api/client';
 import { downloadFile } from '@/utils/downloadHelper';
-import toast from 'react-hot-toast';
 import { Link } from 'react-router-dom';
+import { SubscriptionDownloadGate } from '@/components/SubscriptionDownloadGate';
+import { useToolSubscriptionGate } from '@/hooks/useToolSubscriptionGate';
 
 interface ToolOption {
   id: string;
@@ -266,14 +267,15 @@ export const LandingUploader: React.FC = () => {
     // Generic fallback
     return [
       {
-        id: 'ai-summarize',
-        label: 'AI Summarize Document',
+        id: 'ai-analyzer',
+        label: 'AI Document Analyser',
         category: 'other',
-        endpoint: '/ai/summarize',
-        dedicatedRoute: '/tools/ai/summarize',
+        endpoint: '/ai/summarize-file',
+        dedicatedRoute: '/tools/ai/analyzer',
         buildFormData: (file) => {
           const fd = new FormData();
           fd.append('file', file);
+          fd.append('style', 'bullets');
           return fd;
         },
       },
@@ -360,7 +362,6 @@ export const LandingUploader: React.FC = () => {
     } catch (err: unknown) {
       const friendlyMsg = getUserFriendlyErrorMessage(err);
       setError(friendlyMsg);
-      toast.error(friendlyMsg);
     } finally {
       setUploading(false);
     }
@@ -382,6 +383,26 @@ export const LandingUploader: React.FC = () => {
 
   const availableTools = file ? getAvailableTools(file) : [];
   const currentTool = availableTools.find((t) => t.id === selectedToolId);
+  const LANDING_TOOL_MAP: Record<string, string> = {
+    'image-convert-png': 'convert-to-png',
+    'image-convert-jpg': 'convert-to-jpg',
+    'image-convert-webp': 'convert-to-webp',
+    'image-compress': 'image-compress',
+    'image-ai-analyze': 'ai-analyzer',
+    'pdf-ai-analyze': 'ai-analyzer',
+    'pdf-to-docx': 'pdf-to-word',
+    'pdf-to-jpg': 'pdf-to-jpg',
+    'pdf-compress': 'pdf-compress',
+    'pdf-to-txt': 'pdf-to-txt',
+    'docx-to-pdf': 'word-to-pdf',
+    'audio-convert-mp3': 'audio-convert',
+    'audio-convert-wav': 'audio-convert',
+    'video-extract-audio': 'video-to-mp3',
+  };
+  const landingGate = useToolSubscriptionGate(
+    LANDING_TOOL_MAP[selectedToolId] || selectedToolId,
+    currentTool?.label || 'Quick Converter'
+  );
 
   const formatFileSize = (bytes?: number): string => {
     if (!bytes) return '0 KB';
@@ -513,17 +534,19 @@ export const LandingUploader: React.FC = () => {
                   )}
                 </p>
 
-                <div className="flex flex-col sm:flex-row gap-3 justify-center">
-                  <button
-                    onClick={handleDownload}
-                    className="btn-primary flex items-center justify-center gap-2 text-sm py-2.5 px-6 shadow-md shadow-brand-500/20"
-                  >
-                    <Download className="w-4 h-4" />
-                    <span>Download Processed File</span>
-                  </button>
+                <div className={`flex flex-col ${landingGate.isSubscriptionLocked ? 'items-stretch max-w-md mx-auto' : 'sm:flex-row justify-center'} gap-3`}>
+                  <SubscriptionDownloadGate gate={landingGate} actionLabel="downloading this processed file">
+                    <button
+                      onClick={handleDownload}
+                      className="btn-primary flex items-center justify-center gap-2 text-sm py-2.5 px-6 shadow-md shadow-brand-500/20"
+                    >
+                      <Download className="w-4 h-4" />
+                      <span>Download Processed File</span>
+                    </button>
+                  </SubscriptionDownloadGate>
                   <button
                     onClick={handleReset}
-                    className="btn-secondary flex items-center justify-center gap-2 text-sm py-2.5 px-4"
+                    className={`btn-secondary flex items-center justify-center gap-2 text-sm py-2.5 px-4 ${landingGate.isSubscriptionLocked ? 'w-full' : 'self-start sm:self-auto'}`}
                   >
                     <RefreshCw className="w-4 h-4" />
                     <span>Convert Another</span>

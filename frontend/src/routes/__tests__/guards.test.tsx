@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
-import { RequireAuth, RequireAdmin, PageLoader } from '../guards';
+import { RequireAuth, RequireAdmin, PageLoader, PDFConvertWrapper } from '../guards';
 import { useAuthStore } from '@/store/authStore';
 
 describe('Route Guards & Loaders', () => {
@@ -15,9 +15,9 @@ describe('Route Guards & Loaders', () => {
   });
 
   describe('PageLoader', () => {
-    it('renders the spinner container', () => {
-      const { container } = render(<PageLoader />);
-      expect(container.querySelector('.animate-spin')).toBeInTheDocument();
+    it('renders the branded workspace skeleton loader', () => {
+      render(<PageLoader />);
+      expect(screen.getByRole('status', { name: /loading convertx ai workspace/i })).toBeInTheDocument();
     });
   });
 
@@ -177,6 +177,26 @@ describe('Route Guards & Loaders', () => {
       );
 
       expect(screen.getByText('Admin Secret')).toBeInTheDocument();
+    });
+  });
+
+  describe('PDFConvertWrapper', () => {
+    it('passes ?op= query param or defaults to to_docx', () => {
+      const DummyTool: React.FC<{ operation: string }> = ({ operation }) => <div>Op:{operation}</div>;
+
+      render(
+        <MemoryRouter initialEntries={['/tools/pdf/convert?op=word_to_pdf']}>
+          <PDFConvertWrapper toolComponent={DummyTool} />
+        </MemoryRouter>
+      );
+      expect(screen.getByText('Op:word_to_pdf')).toBeInTheDocument();
+
+      render(
+        <MemoryRouter initialEntries={['/tools/pdf/convert']}>
+          <PDFConvertWrapper toolComponent={DummyTool} />
+        </MemoryRouter>
+      );
+      expect(screen.getByText('Op:to_docx')).toBeInTheDocument();
     });
   });
 });

@@ -1,0 +1,641 @@
+{
+  "common": {
+    "appName": "ConvertXAI",
+    "tagline": "Convert • Edit • Cut • Compress • Understand",
+    "freePrivateSecure": "100% Free, Private & Secure",
+    "getStarted": "Get Started Free",
+    "uploadFile": "Upload File",
+    "dragDrop": "Drag and drop your file here, or click to browse",
+    "browseFiles": "Browse Files",
+    "chooseFile": "Choose File",
+    "changeFile": "Change File",
+    "remove": "Remove",
+    "ready": "Ready",
+    "processing": "Processing...",
+    "download": "Download",
+    "downloadZip": "Download ZIP",
+    "cancel": "Cancel",
+    "save": "Save",
+    "delete": "Delete",
+    "backToTools": "Back to Tools",
+    "allTools": "All Tools",
+    "pricing": "Pricing",
+    "docs": "API Docs",
+    "login": "Login",
+    "register": "Sign Up",
+    "logout": "Sign Out",
+    "dashboard": "Dashboard",
+    "settings": "Settings",
+    "search": "Search 50+ tools...",
+    "language": "Language",
+    "theme": "Theme",
+    "convertNow": "Convert Now",
+    "compressNow": "Compress Now",
+    "mergeNow": "Merge Now",
+    "splitNow": "Split Now",
+    "encrypted": "256-Bit SSL Encrypted & Private",
+    "dropzoneHint": "or click anywhere on this canvas to browse files from your computer or device",
+    "dropzoneActive": "Release to Load Document!",
+    "open": "Open",
+    "new": "New",
+    "home": "Home",
+    "guestMode": "Guest Mode:",
+    "guestModeDesc": "Files are processed privately.",
+    "toSaveHistory": "to save to dashboard history.",
+    "shortcuts": "Shortcuts:",
+    "run": "Run",
+    "reset": "Reset",
+    "processingComplete": "Processing Complete!",
+    "downloadOutput": "Download Output File",
+    "copyLink": "Copy Link",
+    "linkCopied": "Link Copied!",
+    "askAiAboutFile": "Ask AI About File",
+    "convertAnother": "Convert Another",
+    "speed": "Speed",
+    "size": "Size",
+    "quality": "Quality",
+    "autoDeletes": "Auto-deletes in 2 hours",
+    "zeroRetention": "Zero-Retention SSL",
+    "ingesting": "Ingesting File...",
+    "transforming": "Transforming...",
+    "optimizing": "Optimizing...",
+    "finalizing": "Finalizing...",
+    "copyText": "Copy Text",
+    "copied": "Copied!",
+    "phase1": "Phase 1/3: Ingestion",
+    "phase2": "Phase 2/3: Engine Processing",
+    "phase3": "Phase 3/3: Finalizing",
+    "customOutputFilename": "Custom Output Filename",
+    "maintenance": "Maintenance",
+    "customOutputName": "Custom Output Name",
+    "autoSanitized": "Auto-sanitized",
+    "convertToPdf": "Convert to PDF",
+    "downloadPdf": "Download PDF",
+    "convertMore": "Convert More",
+    "clearAll": "Clear All"
+  },
+  "nav": {
+    "home": "Home",
+    "convertToPdf": "Convert to PDF",
+    "convertFromPdf": "Convert from PDF",
+    "pdfStudio": "PDF Studio",
+    "imageTools": "Image Tools",
+    "dashboard": "Dashboard",
+    "signIn": "Sign In",
+    "getStarted": "Get Started Free"
+  },
+  "landing": {
+    "heroTitlePrefix": "The All-in-One AI Workspace",
+    "heroTitleTo": "to",
+    "heroTitleGradient": "Convert, Edit & Perfect",
+    "heroTitleSuffix": "Any File",
+    "heroSubtitle": "Seamlessly merge, compress, sign & AI-analyze PDFs, images, audio & video — fast, free & private.",
+    "fastToolsTitle": "Fast Tools At Your Fingertips",
+    "fastToolsSubtitle": "Launch your most-used PDF, AI, image, and media workflows in one click — no setup required.",
+    "docEssentials": "Document Essentials",
+    "quickPdfAi": "Quick PDF & AI",
+    "scanDoc": "Scan Doc",
+    "camera": "Camera",
+    "merge": "Merge",
+    "combine": "Combine",
+    "compress": "Compress",
+    "saveSpace": "Save space",
+    "askAiDoc": "Ask AI Doc",
+    "chatWithFiles": "Chat with files",
+    "creativeStudio": "Creative & Media Studio",
+    "smartUtilities": "Smart Utilities",
+    "formatExam": "Format Exam",
+    "passportGov": "Passport & Govt",
+    "imgToPdf": "Img to PDF",
+    "multiPhotos": "Multi photos",
+    "audioVideo": "Audio & Video",
+    "cutConvert": "Cut & Convert",
+    "socialSaver": "Social Saver",
+    "videoReels": "Videos & Reels",
+    "searchPlaceholder": "Search 50+ tools...",
+    "allToolsTitle": "All Tools & Utilities",
+    "allToolsSubtitle": "Convert, compress, edit, and analyze documents, media, and images in seconds.",
+    "browseByCategory": "Browse by Category & Instant Search",
+    "searchToolsPlaceholder": "Search tools (e.g. Merge, Convert, Compress, Edit, Resize)...",
+    "showing": "Showing",
+    "toolsCount": "tools",
+    "toolCountSingular": "tool",
+    "inCategory": "in",
+    "forQuery": "for",
+    "resetFilters": "Reset filters",
+    "noMatching": "No matching tools found",
+    "searchInAll": "Search in All Categories",
+    "clearAllFilters": "Clear All Filters",
+    "showAllTools": "Show All 50+ Tools",
+    "viewAllTools": "View All 50+ Tools in Directory",
+    "aiIntelligence": "Intelligence",
+    "aiSubtitle": "Extract insights and answers directly from your files.",
+    "tryTool": "Try Tool",
+    "askYourDoc": "Ask Your Document",
+    "askYourDocDesc": "Chat with any document using AI and page citations.",
+    "invoiceExtractor": "Invoice AI Extractor",
+    "invoiceExtractorDesc": "Extract structured vendor, line items, and totals automatically.",
+    "aiDocAnalyser": "AI Document Analyser",
+    "aiDocAnalyserDesc": "Interactive split-view document reader, Q&A assistant and summarizer.",
+    "howItWorks": "How It Works",
+    "howItWorksSubtitle": "Three simple steps to transform your files with our AI tools.",
+    "step1Title": "1. Upload Your File",
+    "step1Desc": "Simply drag and drop your document, image, or media file into our secure, intuitive upload zone.",
+    "step2Title": "2. Process & Convert",
+    "step2Desc": "Select from over 50+ AI-powered tools to instantly convert, compress, edit, or analyze your file.",
+    "step3Title": "3. Download Instantly",
+    "step3Desc": "Grab your perfectly processed file in seconds. All original formatting and quality are perfectly preserved.",
+    "faqTitle": "Frequently Asked Questions",
+    "faqSubtitle": "Everything you need to know about our tools and services.",
+    "toolsBadge": "50+ High-Performance Tools",
+    "private100": "100% Private",
+    "instantSpeed": "Instant Speed",
+    "noWatermark": "No Watermark",
+    "zeroDataRetention": "Zero Data Retention",
+    "matching": "matching",
+    "aiPrefix": "AI",
+    "howItPrefix": "How It",
+    "howItWorksSuffix": "Works",
+    "faqPrefix": "Frequently Asked",
+    "faqSuffix": "Questions",
+    "noToolsInCat": "No tools in \"{{category}}\" matched \"{{query}}\".",
+    "noToolsQuery": "No tools matched your search query \"{{query}}\"."
+  },
+  "categories": {
+    "all": "All Tools",
+    "pdf": "PDF",
+    "document": "Document",
+    "image": "Images",
+    "images": "Images",
+    "audio": "Audio",
+    "video": "Video",
+    "social": "Social Media",
+    "ai": "AI Tools"
+  },
+  "toolsCatalog": {
+    "pdf-merge": {
+      "title": "Merge PDF",
+      "desc": "Combine multiple PDFs into one unified document with PDF merger"
+    },
+    "pdf-split": {
+      "title": "Split PDF",
+      "desc": "Split a PDF into separate pages, ranges, or chunks"
+    },
+    "pdf-remove": {
+      "title": "Remove pages",
+      "desc": "Delete unwanted pages from a PDF document"
+    },
+    "pdf-extract": {
+      "title": "Extract pages",
+      "desc": "Extract specific pages into a new PDF document"
+    },
+    "pdf-organize": {
+      "title": "Organize PDF",
+      "desc": "Sort, reorder, and organize pages in your PDF"
+    },
+    "pdf-scan": {
+      "title": "Scan to PDF",
+      "desc": "Capture and convert physical documents into searchable PDF"
+    },
+    "ocr-pdf": {
+      "title": "OCR PDF & Image",
+      "desc": "Extract editable text and tables from scanned PDFs and photos using Optical Character Recognition"
+    },
+    "pdf-compress": {
+      "title": "Compress PDF",
+      "desc": "Reduce PDF file size without losing visual quality"
+    },
+    "pdf-repair": {
+      "title": "Repair PDF",
+      "desc": "Recover and repair corrupted, unreadable, or damaged PDFs"
+    },
+    "jpg-to-pdf": {
+      "title": "JPG to PDF",
+      "desc": "Convert JPG, PNG, and images to PDF format"
+    },
+    "word-to-pdf": {
+      "title": "WORD to PDF",
+      "desc": "Convert Word documents (DOCX, DOC) to standard PDF"
+    },
+    "word-to-txt": {
+      "title": "WORD to TXT",
+      "desc": "Extract plain text from Word documents (DOCX, DOC)"
+    },
+    "word-to-md": {
+      "title": "WORD to Markdown",
+      "desc": "Convert Word documents to clean formatted Markdown (.md)"
+    },
+    "word-to-html": {
+      "title": "WORD to HTML",
+      "desc": "Convert Word documents to clean web-ready HTML5 (.html)"
+    },
+    "word-to-jpg": {
+      "title": "WORD to JPG",
+      "desc": "Convert Word document pages into high-resolution JPG images"
+    },
+    "word-to-png": {
+      "title": "WORD to PNG",
+      "desc": "Convert Word document pages into lossless transparent PNG images"
+    },
+    "word-to-tiff": {
+      "title": "WORD to TIFF",
+      "desc": "Convert Word documents into print-ready TIFF images"
+    },
+    "word-to-svg": {
+      "title": "WORD to SVG",
+      "desc": "Convert Word documents into scalable vector graphics (SVG)"
+    },
+    "word-to-rtf": {
+      "title": "WORD to RTF",
+      "desc": "Convert Word documents to Rich Text Format (.rtf)"
+    },
+    "word-to-odt": {
+      "title": "WORD to ODT",
+      "desc": "Convert Word documents to OpenDocument Text (.odt)"
+    },
+    "word-to-xml": {
+      "title": "WORD to XML",
+      "desc": "Extract clean structured XML markup from Word documents"
+    },
+    "powerpoint-to-pdf": {
+      "title": "POWERPOINT to PDF",
+      "desc": "Convert PowerPoint presentations (PPTX, PPT) to PDF"
+    },
+    "excel-to-pdf": {
+      "title": "EXCEL to PDF",
+      "desc": "Convert Excel spreadsheets (XLSX, XLS) to PDF"
+    },
+    "html-to-pdf": {
+      "title": "HTML to PDF",
+      "desc": "Convert HTML web pages and documents to PDF"
+    },
+    "pdf-to-jpg": {
+      "title": "PDF to JPG",
+      "desc": "Convert PDF pages to high-quality JPG images"
+    },
+    "pdf-to-word": {
+      "title": "PDF to WORD",
+      "desc": "Convert PDF files to editable Word (DOCX) documents"
+    },
+    "pdf-to-powerpoint": {
+      "title": "PDF to POWERPOINT",
+      "desc": "Convert PDF files into editable PowerPoint (PPTX) slides"
+    },
+    "pdf-to-excel": {
+      "title": "PDF to EXCEL",
+      "desc": "Extract tables from PDF into Excel (XLSX) spreadsheets"
+    },
+    "pdf-to-pdfa": {
+      "title": "PDF to PDF/A",
+      "desc": "Convert PDF to ISO standardized archival PDF/A format"
+    },
+    "pdf-rotate": {
+      "title": "Rotate PDF",
+      "desc": "Rotate pages in your PDF document"
+    },
+    "pdf-add-pages": {
+      "title": "Add pages to PDF",
+      "desc": "Insert blank pages, other PDFs, or images into an existing PDF or image document"
+    },
+    "pdf-add-page-numbers": {
+      "title": "Add page numbers",
+      "desc": "Add page numbers to your PDF documents or images with custom styling"
+    },
+    "pdf-watermark": {
+      "title": "Add watermark",
+      "desc": "Add text or image watermarks to PDF pages"
+    },
+    "pdf-crop": {
+      "title": "Crop PDF",
+      "desc": "Crop PDF page margins and trim borders"
+    },
+    "pdf-edit": {
+      "title": "Edit PDF",
+      "desc": "Add annotations, signatures, and edit PDF files"
+    },
+    "pdf-unlock": {
+      "title": "Unlock PDF",
+      "desc": "Remove password encryption and restrictions from a PDF"
+    },
+    "pdf-protect": {
+      "title": "Protect PDF",
+      "desc": "Add a password and strong encryption to protect your PDF"
+    },
+    "pdf-compare": {
+      "title": "Compare PDF",
+      "desc": "Compare two PDF documents side-by-side to highlight differences"
+    },
+    "batch-converter": {
+      "title": "Batch File Converter",
+      "desc": "Convert up to 50 files simultaneously in parallel and download as a ZIP bundle"
+    },
+    "pdf-to-md": {
+      "title": "PDF to Markdown",
+      "desc": "Convert PDF to clean Markdown text"
+    },
+    "pdf-to-txt": {
+      "title": "PDF to TXT",
+      "desc": "Extract plain text from PDF files"
+    },
+    "image-convert": {
+      "title": "Image Converter",
+      "desc": "Convert between PNG, JPG, WEBP, GIF, and BMP formats"
+    },
+    "convert-to-jpg": {
+      "title": "Convert to JPG",
+      "desc": "Convert PNG, WebP or HEIC to JPG format"
+    },
+    "convert-to-png": {
+      "title": "Convert to PNG",
+      "desc": "Convert to transparent lossless PNG format"
+    },
+    "convert-to-webp": {
+      "title": "Convert to WEBP",
+      "desc": "Modern high-compression WebP format for fast web delivery"
+    },
+    "convert-images-to-pdf": {
+      "title": "Images to PDF",
+      "desc": "Combine multiple pictures into a single PDF document"
+    },
+    "image-resize": {
+      "title": "Resize Image",
+      "desc": "Scale dimensions by pixels or ratio"
+    },
+    "image-crop": {
+      "title": "Crop Image",
+      "desc": "Trim and frame with custom aspect ratios"
+    },
+    "image-rotate": {
+      "title": "Rotate Image",
+      "desc": "Rotate portrait and landscape angles"
+    },
+    "image-compress": {
+      "title": "Compress Image",
+      "desc": "Shrink file size without visible loss"
+    },
+    "batch-image-converter": {
+      "title": "Batch Converter",
+      "desc": "Convert up to 50 files in parallel"
+    },
+    "exam-photo-signature": {
+      "title": "Exam Photo & Signature",
+      "desc": "Resize & format passport photos and signatures to exact dimensions & KB brackets for UPSC, SSC, IBPS, GATE, RRB, and Passports"
+    },
+    "audio-merge": {
+      "title": "Audio Merger",
+      "desc": "Combine multiple audio tracks into a single unified file"
+    },
+    "mp3-cutter": {
+      "title": "MP3 Cutter",
+      "desc": "Cut and trim audio files with precision"
+    },
+    "audio-convert": {
+      "title": "Audio Converter",
+      "desc": "Convert audio between MP3, WAV, AAC formats"
+    },
+    "audio-compress": {
+      "title": "Audio Compressor",
+      "desc": "Reduce audio file size"
+    },
+    "extract-audio": {
+      "title": "Extract Audio",
+      "desc": "Extract audio track from any video file"
+    },
+    "video-merge": {
+      "title": "Video Merger",
+      "desc": "Combine multiple video clips into one cohesive video"
+    },
+    "video-convert": {
+      "title": "Video Converter",
+      "desc": "Convert video between MP4, WebM, AVI, MOV, and MKV"
+    },
+    "video-cutter": {
+      "title": "Video Cutter",
+      "desc": "Cut and trim video clips with ease"
+    },
+    "video-compress": {
+      "title": "Video Compressor",
+      "desc": "Compress videos to smaller file sizes"
+    },
+    "video-to-mp3": {
+      "title": "Video to MP3",
+      "desc": "Extract MP3 audio from video files"
+    },
+    "video-to-gif": {
+      "title": "Video to GIF",
+      "desc": "Convert video clips to animated GIFs"
+    },
+    "transcribe": {
+      "title": "Audio Transcription",
+      "desc": "Convert speech to text using Whisper AI"
+    },
+    "ai-analyzer": {
+      "title": "AI Document Analyser",
+      "desc": "Split-view document reader, automatic summarizer and Q&A assistant"
+    },
+    "ask-document": {
+      "title": "Ask Your Document",
+      "desc": "Chat with your documents using AI (RAG)"
+    },
+    "invoice-ai": {
+      "title": "Invoice AI",
+      "desc": "Extract structured data from invoices automatically"
+    },
+    "resume-ai": {
+      "title": "Resume AI",
+      "desc": "Analyze resumes and match with job descriptions"
+    },
+    "ai-translate": {
+      "title": "AI Translator",
+      "desc": "Translate documents into 10+ languages"
+    },
+    "ai-classify": {
+      "title": "Document Classifier",
+      "desc": "Automatically classify document types with AI"
+    },
+    "social-media-downloader": {
+      "title": "Social Media Downloader",
+      "desc": "Download videos, photos, audio, and reels from Instagram, YouTube, TikTok, Twitter, Facebook, and 100+ more sites."
+    }
+  },
+  "translator": {
+    "title": "AI Document & Text Translator",
+    "subtitle": "Translate documents, PDFs, Word files, and text between English, Hindi, and 15+ world languages with high accuracy.",
+    "sourceLabel": "Source Language",
+    "targetLabel": "Target Language",
+    "autoDetect": "Auto Detect",
+    "enterText": "Type or paste text here to translate...",
+    "translationOutput": "Translation will appear here...",
+    "translateBtn": "Translate",
+    "translating": "Translating...",
+    "swap": "Swap Languages",
+    "copy": "Copy",
+    "copied": "Copied!",
+    "listen": "Listen",
+    "download": "Download TXT",
+    "quickPresets": "Quick Language Presets",
+    "uploadDocHeading": "Or Translate Entire Document File",
+    "uploadDocSub": "Supports PDF, DOCX, and TXT files up to 10MB"
+  },
+  "settings": {
+    "title": "User Preferences",
+    "subtitle": "Customize your ConvertXAI workspace experience",
+    "appearance": "Appearance & Theme",
+    "fontSize": "Font Size",
+    "reducedMotion": "Reduced Motion",
+    "autoDownload": "Auto-download converted files",
+    "localProcessing": "Prefer local browser processing when available"
+  },
+  "toolDetails": {
+    "acceptedFormats": "Accepted Formats",
+    "specifications": "Specifications",
+    "processingEngine": "Processing Engine",
+    "losslessEngine": "Lossless 64-bit Engine",
+    "processingWorkflow": "Processing Workflow",
+    "step1Upload": "Upload Document",
+    "step1UploadDesc": "Drop file or browse on left canvas",
+    "step2Process": "Auto-Process & Customize",
+    "step2ProcessDesc": "Lossless optimization",
+    "step3Download": "Instant Download",
+    "step3DownloadDesc": "Ready immediately with zero wait",
+    "ssl256": "256-bit SSL",
+    "zeroRetention": "Zero-Retention",
+    "max": "Max",
+    "losslessQuality": "Lossless Quality",
+    "ssl256Encrypted": "256-bit SSL Encrypted",
+    "zeroRetentionPolicy": "Zero-Retention Policy",
+    "imageStudioLossless": "Image Studio • Lossless PDF",
+    "dragDropPhotos": "Drag & Drop Photos to Compile into PDF",
+    "releaseImages": "Release Images to Load!",
+    "selectImagesSubtitle": "Select JPG, PNG, or WebP images to compile into a single high-resolution PDF",
+    "chooseImages": "Choose Images",
+    "upTo20Photos": "Up to 20 Photos",
+    "autoOrientationLossless": "Auto-Orientation • Lossless Quality",
+    "photoAlbum": "Photo Album",
+    "imageSingular": "Image",
+    "imagesPlural": "Images",
+    "photosOrderDesc": "Images will be compiled into the PDF in the order shown.",
+    "addPhotos": "Add Photos",
+    "pageOrientation": "Page Orientation",
+    "pageSize": "Page Size",
+    "fitToImage": "Fit to Image",
+    "margin": "Margin",
+    "compressionQuality": "Compression Quality",
+    "compilingPdf": "Compiling PDF Document...",
+    "pdfReady": "PDF Ready!"
+  },
+  "pdfMerger": {
+    "title": "Merge PDF Files",
+    "subtitle": "Combine multiple PDF documents into a single structured, high-quality PDF in seconds",
+    "documentSequence": "Document Sequence",
+    "addMore": "Add More",
+    "clearAll": "Clear All",
+    "openPdf": "Open",
+    "openInNewTab": "Open in New Tab",
+    "previewBeforeMerge": "Open & Preview PDFs Before Merge",
+    "orderNotice": "Files will be merged in the exact order shown below. Open to preview or use arrows to reorder.",
+    "parameters": "Parameters & Options",
+    "preset": "Preset",
+    "optimizationPresets": "Merge Optimization Presets",
+    "standard": "Standard",
+    "lossless": "Lossless",
+    "printReady": "Print Ready",
+    "fullDpi": "Full DPI",
+    "webEmail": "Web & Email",
+    "lightweight": "Lightweight",
+    "customOutputName": "Custom Output Name",
+    "inDeviceMerge": "In-Device Merge",
+    "cloudProcessing": "Cloud Processing",
+    "private100": "⚡ 100% Private",
+    "cloudBadge": "☁️ Cloud",
+    "inDeviceDesc": "Processed instantly in device memory",
+    "cloudDesc": "Processed on server with dashboard history",
+    "cloudMode": "Cloud Mode",
+    "instantMode": "Instant Mode",
+    "selectedFiles": "Selected Files",
+    "fileSingular": "File",
+    "filesPlural": "Files",
+    "combinedSize": "Combined Size",
+    "mergeBtn": "Merge PDFs Now",
+    "mergingBtn": "Merging PDFs...",
+    "limitText": "Max 50MB each • Lossless Quality",
+    "browseComputer": "Browse From Computer",
+    "reorderStep": "Reorder & Arrange",
+    "reorderStepDesc": "Sort sequence or choose merge preset",
+    "minFilesNotice": "⚠️ Please add at least 1 more PDF to merge"
+  },
+  "ocr": {
+    "title": "OCR PDF & Image",
+    "subtitle": "Extract editable text, Markdown, Word DOCX, and searchable PDF from scanned documents and photos",
+    "dropzoneTitle": "Drop your scanned document or image here",
+    "dropzoneDesc": "Supports scanned PDF, PNG, JPG, JPEG, TIFF, WebP, BMP up to 50MB",
+    "browseButton": "Browse Document",
+    "uploadPromptError": "Please upload a document or image to process",
+    "copiedSuccess": "Extracted text copied to clipboard!",
+    "copyFailed": "Could not copy to clipboard",
+    "loadedDocument": "Document Ready for OCR",
+    "readyToExtract": "Ready for Text Extraction",
+    "recognitionLanguage": "Recognition Language",
+    "outputFormat": "Output Format",
+    "adaptiveContrast": "Adaptive contrast boost and noise suppression for scanned pages",
+    "extractButton": "Extract Text with OCR",
+    "processingButton": "Recognizing text and reconstructing layout..."
+  },
+  "footer": {
+    "tagline": "Convert • Edit • Cut • Compress • Understand. The all-in-one AI document platform.",
+    "toolsCol": "Tools",
+    "aiCol": "AI Features",
+    "companyCol": "Company",
+    "legalCol": "Legal",
+    "pdfTools": "PDF Tools",
+    "imageTools": "Image Tools",
+    "audioTools": "Audio Tools",
+    "videoTools": "Video Tools",
+    "askDocument": "Ask Document",
+    "invoiceAi": "Invoice AI",
+    "resumeAi": "Resume AI",
+    "translator": "Translator",
+    "home": "Home",
+    "about": "About",
+    "blog": "Blog",
+    "pricing": "Pricing",
+    "contact": "Contact",
+    "apiDocs": "API Docs",
+    "knowledgeBase": "Help & Knowledge Base",
+    "privacyPolicy": "Privacy Policy",
+    "termsOfService": "Terms of Service",
+    "cancellationPolicy": "Cancellation Policy",
+    "refundPolicy": "Refund Policy",
+    "cookiePolicy": "Cookie Policy",
+    "accessibility": "Accessibility",
+    "copyright": "ConvertXAI. All rights reserved.",
+    "madeWith": "Made with",
+    "inIndia": "in India"
+  },
+  "faqs": [
+    {
+      "q": "What exactly is ConvertXAI's document toolkit?",
+      "a": "It is an all-in-one, intelligent platform allowing you to seamlessly edit, convert, merge, compress, and analyze a wide variety of file types securely right from your browser."
+    },
+    {
+      "q": "Are there any hidden costs or subscription fees?",
+      "a": "No, our core conversion and editing utilities are completely free to use. We do not impose hidden charges or restrictive paywalls for standard document processing."
+    },
+    {
+      "q": "Which file formats are supported by your platform?",
+      "a": "We support an extensive array of file formats including PDF, Word (DOCX), Excel (XLSX), images (JPG, PNG), and media (MP3, MP4) for both input and output conversions."
+    },
+    {
+      "q": "Can I use these tools on my smartphone or tablet?",
+      "a": "Absolutely. Our platform is fully responsive and engineered to work flawlessly across desktops, laptops, tablets, and all modern mobile devices."
+    },
+    {
+      "q": "How do you ensure my original layout and formatting remain intact?",
+      "a": "We utilize advanced, enterprise-grade parsing engines that meticulously preserve your original fonts, margins, tables, and images during the entire conversion process."
+    },
+    {
+      "q": "Is my data secure when uploaded for conversion?",
+      "a": "Security and privacy are our highest priorities. All files are transferred via secure, encrypted connections and are automatically purged from our temporary servers shortly after processing."
+    }
+  ]
+}

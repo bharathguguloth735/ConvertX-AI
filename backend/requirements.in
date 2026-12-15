@@ -1,0 +1,84 @@
+# DocuFlow AI — Core Application Dependencies (Abstract source for pip-compile)
+# Compile with: pip-compile requirements.in -o requirements.txt
+
+# FastAPI & ASGI Server
+fastapi>=0.115.0
+uvicorn[standard]>=0.30.0
+python-multipart>=0.0.12
+
+# Database & ORM
+sqlalchemy>=2.0.30
+alembic>=1.13.0
+asyncpg>=0.29.0
+psycopg2-binary>=2.9.9
+pgvector>=0.3.0
+aiosqlite>=0.20.0
+motor>=3.6.0
+
+# Redis & Async Task Workers
+redis>=5.0.0
+celery>=5.4.0
+kombu>=5.4.0
+
+# Authentication & Security
+python-jose[cryptography]>=3.3.0
+passlib[bcrypt]>=1.7.4
+bcrypt>=4.2.0
+authlib>=1.3.0
+cryptography>=43.0.0
+
+# Validation & Settings
+pydantic>=2.8.0
+pydantic-settings>=2.4.0
+email-validator>=2.2.0
+
+# HTTP Client
+httpx>=0.27.0
+
+# PDF & Document Processing
+PyMuPDF>=1.24.0
+pypdf>=5.0.0
+pdfplumber>=0.11.0
+reportlab>=4.2.0
+python-docx>=1.1.0
+openpyxl>=3.1.5
+pandas>=2.2.0
+python-pptx>=1.0.0
+xlsxwriter>=3.2.0
+
+# Image & Audio Processing
+Pillow>=10.4.0
+opencv-python-headless>=4.10.0
+pydub>=0.25.1
+audioop-lts>=0.2.1; python_version >= "3.13"
+pytesseract>=0.3.10
+
+# AI / Machine Learning
+openai>=1.30.0
+anthropic>=0.30.0
+numpy>=1.26.0
+scikit-learn>=1.5.0
+
+# Logging, APM & Observability
+structlog>=24.4.0
+sentry-sdk[fastapi]>=2.10.0
+opentelemetry-api>=1.26.0
+opentelemetry-sdk>=1.26.0
+opentelemetry-instrumentation-fastapi>=0.47b0
+opentelemetry-exporter-otlp-proto-http>=1.26.0
+
+# Utilities & Storage
+python-magic>=0.4.27
+aiofiles>=24.1.0
+python-dateutil>=2.9.0
+shortuuid>=1.0.11
+boto3>=1.34.0
+pytz>=2024.1
+chardet>=5.2.0
+Markdown>=3.6
+Jinja2>=3.1.4
+yt-dlp>=2024.7.0
+imageio-ffmpeg>=0.5.0
+
+# Payments
+razorpay>=1.4.0

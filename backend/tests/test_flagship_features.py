@@ -1,14 +1,14 @@
 """
-DocuFlow AI — Test Suite for Flagship Features
+ConvertXAI — Test Suite for Flagship Features
 Tests: Digital Signature Studio, Smart PII Masking & Redaction, Batch Converter, and Developer API Keys.
 """
-import pytest
-import io
-import fitz
-import base64
+
 import hashlib
+import io
 import zipfile
 
+import fitz
+import pytest
 from app.services.pdf.pdf_service import PDFService
 from app.services.pdf.pii_redaction_service import PIIRedactionService
 
@@ -29,11 +29,13 @@ def _create_test_pdf(text_lines: list) -> bytes:
 
 def test_pdf_render_pages_and_signature_application():
     """Verify PDF page rendering for canvas and cryptographic signature stamping."""
-    pdf_bytes = _create_test_pdf([
-        "Non-Disclosure Agreement (NDA)",
-        "This agreement is made between Party A and Party B.",
-        "Signatures below:",
-    ])
+    pdf_bytes = _create_test_pdf(
+        [
+            "Non-Disclosure Agreement (NDA)",
+            "This agreement is made between Party A and Party B.",
+            "Signatures below:",
+        ]
+    )
 
     # 1. Test page rendering
     pages = PDFService.render_pdf_pages_as_images(pdf_bytes, dpi=72)
@@ -82,7 +84,7 @@ def test_pdf_render_pages_and_signature_application():
             "width": 16,
             "height": 16,
             "checked": True,
-        }
+        },
     ]
 
     signer_info = {
@@ -98,13 +100,64 @@ def test_pdf_render_pages_and_signature_application():
     doc = fitz.open(stream=signed_pdf, filetype="pdf")
     assert len(doc) == 1
     meta = doc.metadata
-    assert "DocuFlow-Verified" in meta.get("keywords", "")
+    assert "ConvertXAI-Verified" in meta.get("keywords", "")
     assert "Bharath G" in meta.get("subject", "")
-    
+
     # Verify text was written
     page_text = doc[0].get_text()
     assert "Authorized Signer: Bharath G" in page_text
     doc.close()
+
+
+def test_pdf_inline_word_edit_preserves_adjacent_words():
+    """Verify inline word edit only redacts the original word bbox and preserves adjacent words."""
+    pdf_bytes = _create_test_pdf(
+        [
+            "Hospital Capacity Management Study",
+        ]
+    )
+    pages = PDFService.render_pdf_pages_as_images(pdf_bytes, dpi=72)
+    words = pages[0]["text_words"]
+    target_word = next(w for w in words if w["text"] == "Capacity")
+
+    # Simulate frontend padded input box width (+24pt wider than original word)
+    elements = [
+        {
+            "id": target_word["id"],
+            "type": "text_edit",
+            "is_edit": True,
+            "is_word": True,
+            "original_text": target_word["text"],
+            "text": "Demand",
+            "page": 1,
+            "x": target_word["x"],
+            "y": target_word["y"],
+            "width": target_word["width"] + 24,
+            "height": target_word["height"] + 4,
+            "orig_x": target_word["x"],
+            "orig_y": target_word["y"],
+            "orig_width": target_word["width"],
+            "orig_height": target_word["height"],
+            "origin_x": target_word["origin_x"],
+            "origin_y": target_word["origin_y"],
+            "font_size": target_word["font_size"],
+            "font_name": target_word["font_name"],
+            "font_family": target_word["font_family"],
+            "color": target_word["color"],
+            "opaque": True,
+        }
+    ]
+
+    edited_pdf = PDFService.apply_signatures_and_form_fields(pdf_bytes, elements)
+    doc = fitz.open(stream=edited_pdf, filetype="pdf")
+    page_text = doc[0].get_text()
+    doc.close()
+
+    assert "Hospital" in page_text
+    assert "Demand" in page_text
+    assert "Management" in page_text
+    assert "Study" in page_text
+    assert "Capacity" not in page_text
 
 
 def test_pii_scanner_and_permanent_redaction():
@@ -113,13 +166,15 @@ def test_pii_scanner_and_permanent_redaction():
     secret_phone = "9876543210"
     secret_pan = "ABCDE1234F"
 
-    pdf_bytes = _create_test_pdf([
-        "Confidential Personnel Record",
-        f"Contact Email: {secret_email}",
-        f"Mobile Hotline: {secret_phone}",
-        f"Tax Identifier: {secret_pan}",
-        "Public Information: Regular corporate policy.",
-    ])
+    pdf_bytes = _create_test_pdf(
+        [
+            "Confidential Personnel Record",
+            f"Contact Email: {secret_email}",
+            f"Mobile Hotline: {secret_phone}",
+            f"Tax Identifier: {secret_pan}",
+            "Public Information: Regular corporate policy.",
+        ]
+    )
 
     # 1. Scan for PII
     detected_items = PIIRedactionService.scan_pdf_for_pii(pdf_bytes)
@@ -193,6 +248,7 @@ def test_api_key_hashing_and_prefix():
 async def test_concurrent_chunk_embeddings():
     """Verify concurrent chunk embedding builder handles multi-chunk text cleanly."""
     from app.api.ai import _build_document_chunks
+
     sample_text = " ".join([f"Word{i} information about ConvertX AI system." for i in range(300)])
     chunks = await _build_document_chunks("test-doc-id-123", sample_text, chunk_size=50, overlap=5)
     assert len(chunks) > 1
@@ -205,8 +261,9 @@ async def test_concurrent_chunk_embeddings():
 
 def test_batch_image_compression():
     """Verify ImageService.compress is invoked cleanly for batch processing."""
-    from PIL import Image
     from app.services.image.image_service import ImageService
+    from PIL import Image
+
     img = Image.new("RGB", (200, 200), color="blue")
     buf = io.BytesIO()
     img.save(buf, format="JPEG")
@@ -220,6 +277,7 @@ def test_batch_image_compression():
 def test_celery_task_routes_configuration():
     """Verify Celery task routes partition PDF, Media, and AI workloads."""
     from app.workers.celery_app import celery_app
+
     routes = celery_app.conf.task_routes
     assert routes["pdf.*"]["queue"] == "pdf_queue"
     assert routes["batch.*"]["queue"] == "pdf_queue"
@@ -230,6 +288,7 @@ def test_celery_task_routes_configuration():
 def test_local_storage_presigned_upload_url():
     """Verify LocalStorageService generates valid HMAC presigned upload URLs."""
     import urllib.parse
+
     from app.services.storage.storage_service import LocalStorageService, verify_signed_download_token
 
     storage = LocalStorageService()
@@ -271,5 +330,3 @@ async def test_social_media_download_deduplication():
     assert c1 == c2
     assert f1 == f2
     assert m1 == m2
-
-

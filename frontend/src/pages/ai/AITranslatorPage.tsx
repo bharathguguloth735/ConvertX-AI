@@ -1,11 +1,11 @@
-// DocuFlow AI — AITranslatorPage
+// ConvertXAI — AITranslatorPage
 import React, { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useDropzone } from 'react-dropzone';
 import {
   Upload,
   Loader2,
   Download,
-  Sparkles,
   Copy,
   Check,
   Globe,
@@ -13,14 +13,16 @@ import {
   Languages,
   ArrowLeftRight,
   Sliders,
-  Info,
 } from 'lucide-react';
 import apiClient, { uploadWithProgress, getUserFriendlyErrorMessage } from '@/api/client';
-import { useAuthStore } from '@/store/authStore';
 import toast from 'react-hot-toast';
-import { Link } from 'react-router-dom';
 import { BackToToolsButton } from '@/components/BackToToolsButton';
+import { GuestModeBanner } from '@/tools/common/GuestModeBanner';
 import { ToolDropZone } from '@/tools/common/ToolDropZone';
+import { useAICredits } from '@/hooks/useAICredits';
+import { AICreditTrackerBanner } from '@/components/ai/AICreditTracker';
+import { AICreditGateModal } from '@/components/ai/AICreditGateModal';
+import { useToolKeyboardAndPaste } from '@/hooks/useToolKeyboardAndPaste';
 
 // ─── AI Translator ────────────────────────────────────────────────────────────
 
@@ -42,7 +44,7 @@ const SUPPORTED_LANGUAGES = [
   { code: 'Russian', label: 'Russian (Русский)', flag: '🇷🇺' },
 ];
 
-const POPULAR_LANGUAGES = ['Spanish', 'French', 'English', 'German', 'Hindi', 'Italian'];
+const POPULAR_LANGUAGES = ['Hindi', 'English', 'Spanish', 'French', 'German', 'Telugu', 'Tamil'];
 
 const VOICE_LANG_MAP: Record<string, string> = {
   Spanish: 'es-ES',
@@ -64,8 +66,20 @@ const VOICE_LANG_MAP: Record<string, string> = {
 
 const SAMPLE_TEXTS = [
   {
+    label: '🇮🇳 English → Hindi',
+    text: 'Hello, welcome to ConvertXAI! Convert, edit, and compress your files with speed and privacy.',
+    target: 'Hindi',
+    source: 'English',
+  },
+  {
+    label: '🇮🇳 Hindi → English',
+    text: 'नमस्ते, ConvertXAI में आपका स्वागत है! अपनी सभी फाइलों को सुरक्षित और तेजी से बदलें।',
+    target: 'English',
+    source: 'Hindi',
+  },
+  {
     label: '🇪🇸 English → Spanish',
-    text: 'Hello, welcome to DocuFlow AI! We provide intelligent document conversion and multilingual translation.',
+    text: 'Hello, welcome to ConvertXAI! We provide intelligent document conversion and multilingual translation.',
     target: 'Spanish',
     source: 'English',
   },
@@ -75,34 +89,49 @@ const SAMPLE_TEXTS = [
     target: 'French',
     source: 'English',
   },
-  {
-    label: '🇪🇸 Spanish → English',
-    text: 'Hola, ¿cómo estás hoy? Necesito traducir este archivo para nuestra reunión.',
-    target: 'English',
-    source: 'Spanish',
-  },
-  {
-    label: '🇫🇷 French → Spanish',
-    text: 'Bonjour mon ami, j\'aimerais collaborer avec vous sur ce projet important.',
-    target: 'Spanish',
-    source: 'French',
-  },
 ];
 
 export const AITranslatorPage: React.FC = () => {
+  const aiCredits = useAICredits({
+    primaryProcess: 'translate_file',
+    secondaryProcess: 'translate',
+    processLabel: 'Doc Translate',
+    secondaryLabel: 'Text Translate',
+  });
+  const { t, i18n } = useTranslation();
   const [text, setText] = useState('');
-  const [targetLang, setTargetLang] = useState('Spanish');
-  const [sourceLang, setSourceLang] = useState('auto');
+  const [targetLang, setTargetLang] = useState(i18n.language === 'hi' ? 'English' : 'Hindi');
+  const [sourceLang, setSourceLang] = useState(i18n.language === 'hi' ? 'Hindi' : 'English');
   const [result, setResult] = useState<string | null>(null);
+
+  React.useEffect(() => {
+    if (i18n.language === 'hi') {
+      setTargetLang('English');
+      setSourceLang('Hindi');
+    } else if (i18n.language === 'te') {
+      setTargetLang('Telugu');
+      setSourceLang('English');
+    } else {
+      setTargetLang('Hindi');
+      setSourceLang('English');
+    }
+  }, [i18n.language]);
   const [copied, setCopied] = useState(false);
   const [translating, setTranslating] = useState(false);
   const [uploadingDoc, setUploadingDoc] = useState(false);
   const [docFile, setDocFile] = useState<File | null>(null);
   const [docName, setDocName] = useState<string | null>(null);
-  const { isAuthenticated } = useAuthStore();
+
+  const resetDocument = () => {
+    setDocFile(null);
+    setDocName(null);
+    setText('');
+    setResult(null);
+  };
 
   const executeTranslation = async (txt: string, tgt: string, src: string) => {
     if (!txt.trim()) return;
+    if (!aiCredits.ensureCanRun('translate', 'Text Translate')) return;
     setTranslating(true);
     try {
       const { data } = await apiClient.post('/ai/translate', {
@@ -111,10 +140,11 @@ export const AITranslatorPage: React.FC = () => {
         source_language: src,
       });
       setResult(data.translated_text);
+      aiCredits.syncCredits(data?.credits);
       toast.success(`Translated into ${tgt}!`);
     } catch (err: any) {
       const msg = err?.response?.data?.detail || getUserFriendlyErrorMessage(err);
-      toast.error(typeof msg === 'string' ? msg : 'Translation failed');
+      aiCredits.handleAIError(err, typeof msg === 'string' ? msg : 'Translation failed');
     } finally {
       setTranslating(false);
     }
@@ -125,6 +155,7 @@ export const AITranslatorPage: React.FC = () => {
   };
 
   const handleSwap = () => {
+    if (result && !aiCredits.ensureCanRun('translate', 'Text Translate')) return;
     const newTarget = sourceLang === 'auto' ? 'English' : sourceLang;
     const newSource = targetLang;
     setSourceLang(newSource);
@@ -147,9 +178,12 @@ export const AITranslatorPage: React.FC = () => {
   const onDrop = async (files: File[]) => {
     const file = files[0];
     if (!file) return;
+    if (!aiCredits.ensureCanRun('translate_file', 'Doc Translate')) return;
     setDocFile(file);
-    setUploadingDoc(true);
     setDocName(file.name);
+    setText('');
+    setResult(null);
+    setUploadingDoc(true);
     try {
       const fd = new FormData();
       fd.append('file', file);
@@ -158,10 +192,13 @@ export const AITranslatorPage: React.FC = () => {
       const { data } = await uploadWithProgress('/ai/translate-file', fd, () => {});
       setText(data.original_text || '');
       setResult(data.translated_text || '');
+      aiCredits.syncCredits(data?.credits);
       toast.success(`Translated ${data.filename || file.name} into ${targetLang}!`);
     } catch (err: any) {
+      setDocFile(null);
+      setDocName(null);
       const msg = err?.response?.data?.detail || getUserFriendlyErrorMessage(err);
-      toast.error(typeof msg === 'string' ? msg : 'Document translation failed');
+      aiCredits.handleAIError(err, typeof msg === 'string' ? msg : 'Document translation failed');
     } finally {
       setUploadingDoc(false);
     }
@@ -171,6 +208,23 @@ export const AITranslatorPage: React.FC = () => {
     onDrop,
     accept: { 'application/pdf': ['.pdf'], 'text/plain': ['.txt'], 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': ['.docx'] },
     maxFiles: 1,
+  });
+
+  useToolKeyboardAndPaste({
+    acceptExtensions: ['pdf', 'txt', 'docx'],
+    multiple: false,
+    onPasteFiles: onDrop,
+    onPasteText: (pastedText) => {
+      if (!uploadingDoc && !translating) {
+        setText(pastedText);
+        toast.success('Pasted text into Translator! Press Ctrl+Enter to translate.');
+      }
+    },
+    pasteToastLabel: 'AI Translator',
+    unsupportedPasteMessage: 'Please paste a PDF, TXT, or DOCX document.',
+    onSubmit: () => handleTranslate(),
+    canSubmit: Boolean(text.trim() && !translating && !uploadingDoc && !aiCredits.gateReason),
+    disabled: Boolean(aiCredits.gateReason),
   });
 
   const handleCopy = () => {
@@ -202,45 +256,57 @@ export const AITranslatorPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen pt-20 pb-16 px-3 sm:px-4 lg:px-8 relative z-10 text-slate-900 overflow-x-hidden">
-      <div className="max-w-7xl mx-auto space-y-6">
+    <div className="pt-[62px] sm:pt-[64px] lg:pt-[70px] pb-4 sm:pb-6 px-3 sm:px-4 lg:px-8 relative z-10 text-slate-900 overflow-x-hidden">
+      <div className="max-w-7xl mx-auto space-y-1.5 sm:space-y-2">
         {/* Navigation & Header Status */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200/80">
-          <div className="flex items-center gap-3">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
             <BackToToolsButton defaultCategory="ai" />
-            <div className="h-5 w-px bg-slate-200 hidden sm:block" />
-            <div className="flex items-center gap-2 text-xs font-mono text-slate-500">
-              <span className="font-semibold text-slate-700">AI Translator</span>
-              <span>•</span>
-              <span className="text-slate-400">Multilingual Synthesis</span>
+            <div className="hidden md:flex items-center gap-2 text-xs text-slate-500 font-medium whitespace-nowrap">
+              <span className="font-bold text-slate-800">AI Translator</span>
+              <span className="text-slate-300">•</span>
+              <span className="text-slate-500">Multilingual Synthesis</span>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 text-xs font-semibold px-3 py-1 rounded-full bg-cyan-50 text-cyan-700 border border-cyan-200 shadow-2xs">
-            <Globe className="w-3.5 h-3.5 text-cyan-600" />
-            <span>AI Neural Translator</span>
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 sm:gap-2 text-xs font-semibold px-2.5 sm:px-3 py-1 rounded-full bg-cyan-50 text-cyan-700 border border-cyan-200 shadow-2xs whitespace-nowrap">
+              <Globe className="w-3.5 h-3.5 text-cyan-600 shrink-0" />
+              <span>AI Neural Translator</span>
+            </div>
           </div>
         </div>
 
-        {/* Guest Mode Banner */}
-        {!isAuthenticated && (
-          <div className="rounded-xl px-4 py-2.5 bg-gradient-to-r from-cyan-50/90 via-blue-50/70 to-slate-50 border border-cyan-200/80 flex items-center justify-between gap-3 text-xs sm:text-sm text-slate-700 shadow-2xs">
-            <div className="flex items-center gap-2 min-w-0">
-              <Info className="w-4 h-4 text-cyan-600 flex-shrink-0" />
-              <p className="truncate">
-                <span className="font-semibold text-slate-900">Guest Mode:</span> Files are processed privately.{' '}
-                <Link to="/login" className="font-bold text-cyan-600 hover:underline">Login</Link> or{' '}
-                <Link to="/register" className="font-bold text-cyan-600 hover:underline">Create Account</Link> to save translation history.
-              </p>
-            </div>
-          </div>
-        )}
+        <GuestModeBanner />
+
+        {/* AI Credit Tracker Ticket */}
+        <AICreditTrackerBanner
+          isGuest={aiCredits.isGuest}
+          planName={aiCredits.planName}
+          isUnlimited={aiCredits.isUnlimited}
+          creditsUsed={aiCredits.creditsUsed}
+          creditsLimit={aiCredits.creditsLimit}
+          creditsRemaining={aiCredits.creditsRemaining}
+          primaryCost={aiCredits.primaryCost}
+          secondaryCost={aiCredits.secondaryCost}
+          processLabel={aiCredits.processLabel}
+          secondaryLabel={aiCredits.secondaryLabel}
+          freeCreditsOnSignup={aiCredits.freeCreditsOnSignup}
+          guestTrial={aiCredits.guestTrial}
+          onTriggerLoginGate={() =>
+            aiCredits.setGateReason({
+              kind: 'guest_login_required',
+              message: 'Your 1-time free guest AI trial is complete. Log in or sign up free to claim 20 AI Credits.',
+              freeCreditsOnSignup: 20,
+            })
+          }
+        />
 
         {/* Horizontal 2-Column Studio Workbench */}
         {!result && !text ? (
           <ToolDropZone
-            title="AI Translator"
-            description="Translate documents and text across 15+ languages with AI contextual precision."
+            title={t('translator.title', 'AI Translator')}
+            description={t('translator.subtitle', 'Translate documents and text across 15+ languages with AI contextual precision.')}
             icon={<Languages className="w-7 h-7 text-cyan-600" />}
             acceptedFormats={['pdf', 'docx', 'txt']}
             maxSizeMB={25}
@@ -252,12 +318,7 @@ export const AITranslatorPage: React.FC = () => {
             uploadedFileSize={docFile?.size}
             isUploading={uploadingDoc}
             uploadStatusText={`Translating Document with AI into ${targetLang}...`}
-            onClearFile={() => {
-              setDocFile(null);
-              setDocName(null);
-              setText('');
-              setResult(null);
-            }}
+            onClearFile={resetDocument}
             extraFieldsNode={
               <div className="space-y-4">
                 <div className="flex items-center justify-between text-xs font-bold text-slate-700 uppercase tracking-wider">
@@ -278,16 +339,29 @@ export const AITranslatorPage: React.FC = () => {
                     </div>
                   ) : (
                     <>
+                      {/* Loaded Document Direct Action */}
+                      {docFile && (
+                        <button
+                          type="button"
+                          onClick={() => onDrop([docFile])}
+                          disabled={uploadingDoc}
+                          className="btn-primary w-full text-xs py-2.5 rounded-xl flex items-center justify-center gap-1.5 shadow-sm font-bold cursor-pointer"
+                        >
+                          <Globe className="w-3.5 h-3.5" />
+                          <span>Translate Document into {targetLang}</span>
+                        </button>
+                      )}
+
                       {/* Language Selection Bar */}
                       <div>
                         <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
                           Language Pair
                         </label>
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
                           <select
                             value={sourceLang}
                             onChange={(e) => setSourceLang(e.target.value)}
-                            className="flex-1 bg-white border border-slate-200 rounded-xl px-2.5 py-2 text-xs text-slate-900 font-semibold focus:outline-none focus:border-cyan-500 shadow-inner"
+                            className="flex-1 min-w-0 bg-white border border-slate-200 rounded-xl px-2.5 py-2 text-xs text-slate-900 font-semibold focus:outline-none focus:border-cyan-500 shadow-inner"
                           >
                             <option value="auto">Auto-Detect</option>
                             {SUPPORTED_LANGUAGES.map((lang) => (
@@ -309,7 +383,7 @@ export const AITranslatorPage: React.FC = () => {
                           <select
                             value={targetLang}
                             onChange={(e) => setTargetLang(e.target.value)}
-                            className="flex-1 bg-white border border-slate-200 rounded-xl px-2.5 py-2 text-xs text-slate-900 font-semibold focus:outline-none focus:border-cyan-500 shadow-inner"
+                            className="flex-1 min-w-0 bg-white border border-slate-200 rounded-xl px-2.5 py-2 text-xs text-slate-900 font-semibold focus:outline-none focus:border-cyan-500 shadow-inner"
                           >
                             {SUPPORTED_LANGUAGES.map((lang) => (
                               <option key={lang.code} value={lang.code}>
@@ -367,7 +441,7 @@ export const AITranslatorPage: React.FC = () => {
                             disabled={translating}
                             className="mt-2 btn-primary w-full text-xs py-2 rounded-xl flex items-center justify-center gap-1.5 shadow-sm font-bold"
                           >
-                            <Sparkles className="w-3.5 h-3.5" />
+                            <Globe className="w-3.5 h-3.5" />
                             <span>Translate Text Now</span>
                           </button>
                         )}
@@ -400,17 +474,20 @@ export const AITranslatorPage: React.FC = () => {
           />
         ) : (
           /* Active Translation Studio: 2-Column Responsive */
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 lg:gap-8 items-start">
             {/* Left Column: Source Text */}
-            <div className="lg:col-span-6 space-y-4">
-              <div className="rounded-3xl bg-white border border-slate-200/90 shadow-xl p-6 space-y-4 flex flex-col h-[520px]">
-                <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">From:</span>
+            <div className="lg:col-span-6 space-y-4 min-w-0">
+              <div className="rounded-2xl sm:rounded-3xl bg-white border border-slate-200/90 shadow-xl p-4 sm:p-6 space-y-3 sm:space-y-4 flex flex-col min-h-[420px] sm:h-[520px]">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="text-xs font-bold text-slate-500 uppercase tracking-wider whitespace-nowrap shrink-0">
+                      From:
+                    </span>
                     <select
+                      aria-label="Source language"
                       value={sourceLang}
                       onChange={(e) => setSourceLang(e.target.value)}
-                      className="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1 text-xs text-slate-900 font-semibold focus:outline-none focus:border-cyan-500"
+                      className="min-w-0 max-w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs text-slate-900 font-semibold focus:outline-none focus:border-cyan-500"
                     >
                       <option value="auto">Auto-Detect</option>
                       {SUPPORTED_LANGUAGES.map((l) => (
@@ -421,20 +498,23 @@ export const AITranslatorPage: React.FC = () => {
                     </select>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center justify-end gap-2 ml-auto shrink-0">
                     {docName && (
-                      <span className="text-[11px] text-cyan-700 bg-cyan-50 border border-cyan-200 px-2 py-0.5 rounded font-mono font-semibold truncate max-w-[130px]">
+                      <span
+                        title={docName}
+                        className="text-[11px] text-cyan-700 bg-cyan-50 border border-cyan-200 px-2 py-0.5 rounded-md font-mono font-semibold truncate max-w-[140px] sm:max-w-[165px]"
+                      >
                         {docName}
                       </span>
                     )}
-                    <span className="text-[11px] text-slate-400 font-mono">
+                    <span className="text-[11px] text-slate-400 font-mono whitespace-nowrap tabular-nums">
                       {text.length.toLocaleString()}/10,000
                     </span>
                     {text && (
                       <button
                         type="button"
-                        onClick={() => { setDocFile(null); setText(''); setResult(null); setDocName(null); }}
-                        className="text-xs text-slate-400 hover:text-slate-800 font-semibold cursor-pointer"
+                        onClick={resetDocument}
+                        className="text-xs text-slate-500 hover:text-slate-900 font-semibold whitespace-nowrap shrink-0 px-1.5 py-0.5 rounded-md hover:bg-slate-100 transition-colors cursor-pointer"
                       >
                         Clear
                       </button>
@@ -445,46 +525,49 @@ export const AITranslatorPage: React.FC = () => {
                 <textarea
                   value={text}
                   onChange={(e) => setText(e.target.value)}
-                  placeholder="Enter or paste text to translate..."
-                  className="flex-1 w-full bg-slate-50/60 border border-slate-200/80 rounded-2xl p-4 text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 resize-none outline-none focus:bg-white focus:border-cyan-500 shadow-inner leading-relaxed transition-colors"
+                  placeholder={t('translator.enterText', 'Enter or paste text to translate...')}
+                  className="flex-1 min-h-[200px] w-full bg-slate-50/60 border border-slate-200/80 rounded-2xl p-3.5 sm:p-4 text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 resize-none outline-none focus:bg-white focus:border-cyan-500 shadow-inner leading-relaxed transition-colors"
                   maxLength={10000}
                 />
 
-                <div className="flex items-center justify-between pt-2 border-t border-slate-100">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
                   <button
                     type="button"
-                    onClick={() => { setText(''); setResult(null); setDocName(null); }}
-                    className="btn-secondary text-xs py-2 px-3 flex items-center gap-1.5 rounded-xl cursor-pointer"
+                    onClick={resetDocument}
+                    className="btn-secondary !min-h-[38px] text-xs py-2 px-3 flex items-center gap-1.5 rounded-xl cursor-pointer whitespace-nowrap shrink-0"
                   >
-                    <Upload className="w-3.5 h-3.5" />
-                    <span>New Document</span>
+                    <Upload className="w-3.5 h-3.5 shrink-0" />
+                    <span>{t('common.uploadFile', 'New Document')}</span>
                   </button>
                   <button
                     type="button"
                     onClick={handleTranslate}
                     disabled={!text.trim() || translating}
-                    className="btn-primary text-xs py-2 px-4 flex items-center gap-1.5 rounded-xl shadow-sm font-bold cursor-pointer"
+                    className="btn-primary !min-h-[38px] text-xs py-2 px-4 flex items-center gap-1.5 rounded-xl shadow-sm font-bold cursor-pointer whitespace-nowrap shrink-0"
                   >
-                    {translating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
-                    <span>{translating ? 'Translating...' : 'Translate'}</span>
+                    {translating ? <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" /> : <Globe className="w-3.5 h-3.5 shrink-0" />}
+                    <span>{translating ? t('translator.translating', 'Translating...') : t('translator.translateBtn', 'Translate')}</span>
                   </button>
                 </div>
               </div>
             </div>
 
             {/* Right Column: Translated Result */}
-            <div className="lg:col-span-6 space-y-4">
-              <div className="rounded-3xl bg-white border border-slate-200/90 shadow-xl p-6 space-y-4 flex flex-col h-[520px]">
-                <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">To:</span>
+            <div className="lg:col-span-6 space-y-4 min-w-0">
+              <div className="rounded-2xl sm:rounded-3xl bg-white border border-slate-200/90 shadow-xl p-4 sm:p-6 space-y-3 sm:space-y-4 flex flex-col min-h-[420px] sm:h-[520px]">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="text-xs font-bold text-slate-500 uppercase tracking-wider whitespace-nowrap shrink-0">
+                      To:
+                    </span>
                     <select
+                      aria-label="Target language"
                       value={targetLang}
                       onChange={(e) => {
                         setTargetLang(e.target.value);
                         if (text.trim()) executeTranslation(text, e.target.value, sourceLang);
                       }}
-                      className="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1 text-xs text-slate-900 font-semibold focus:outline-none focus:border-cyan-500"
+                      className="min-w-0 max-w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs text-slate-900 font-semibold focus:outline-none focus:border-cyan-500"
                     >
                       {SUPPORTED_LANGUAGES.map((l) => (
                         <option key={l.code} value={l.code}>
@@ -495,35 +578,37 @@ export const AITranslatorPage: React.FC = () => {
                   </div>
 
                   {result && (
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex flex-wrap items-center justify-end gap-1.5 ml-auto shrink-0">
                       <button
                         type="button"
                         onClick={handleSpeak}
                         title={`Read aloud in ${targetLang}`}
-                        className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"
+                        aria-label={`Read aloud in ${targetLang}`}
+                        className="p-1.5 rounded-lg border border-slate-200/80 bg-white text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition-colors cursor-pointer shrink-0"
                       >
                         <Volume2 className="w-4 h-4" />
                       </button>
                       <button
                         type="button"
                         onClick={handleCopy}
-                        className="btn-secondary text-xs py-1 px-2.5 flex items-center gap-1 rounded-lg cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 hover:border-brand-400 text-xs font-semibold shadow-2xs transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                       >
-                        {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                        {copied ? <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" /> : <Copy className="w-3.5 h-3.5 shrink-0" />}
                         <span>{copied ? 'Copied' : 'Copy'}</span>
                       </button>
                       <button
                         type="button"
                         onClick={downloadTxt}
-                        className="btn-secondary text-xs py-1 px-2.5 flex items-center gap-1 rounded-lg cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 hover:border-brand-400 text-xs font-semibold shadow-2xs transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                       >
-                        <Download className="w-3.5 h-3.5" /> TXT
+                        <Download className="w-3.5 h-3.5 shrink-0" />
+                        <span>TXT</span>
                       </button>
                     </div>
                   )}
                 </div>
 
-                <div className="flex-1 bg-slate-50/60 border border-slate-200/80 rounded-2xl p-4 overflow-y-auto shadow-inner">
+                <div className="flex-1 min-h-[200px] bg-slate-50/60 border border-slate-200/80 rounded-2xl p-3.5 sm:p-4 overflow-y-auto shadow-inner">
                   {result ? (
                     <p className="text-slate-900 text-xs sm:text-sm leading-relaxed whitespace-pre-wrap font-sans">
                       {result}
@@ -537,11 +622,11 @@ export const AITranslatorPage: React.FC = () => {
                   )}
                 </div>
 
-                <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs text-slate-500">
-                  <span className="text-[11px] font-mono text-slate-400">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs text-slate-500">
+                  <span className="text-[11px] font-mono text-slate-400 truncate">
                     Engine: ConvertX Multilingual AI
                   </span>
-                  <div className="flex items-center gap-1.5 font-semibold text-cyan-800">
+                  <div className="flex items-center gap-1.5 font-semibold text-cyan-800 whitespace-nowrap shrink-0">
                     <span>{SUPPORTED_LANGUAGES.find((l) => l.code === targetLang)?.flag}</span>
                     <span>{targetLang}</span>
                   </div>
@@ -551,6 +636,7 @@ export const AITranslatorPage: React.FC = () => {
           </div>
         )}
       </div>
+      <AICreditGateModal reason={aiCredits.gateReason} onClose={aiCredits.clearGateReason} />
     </div>
   );
 };

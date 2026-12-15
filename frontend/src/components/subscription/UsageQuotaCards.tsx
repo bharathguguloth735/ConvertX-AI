@@ -47,14 +47,14 @@ export const UsageQuotaCards: React.FC<UsageQuotaCardsProps> = ({
         </p>
       </div>
 
-      {/* AI Document Quota Card */}
+      {/* AI Credits Ticket Card */}
       <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs space-y-3">
         <div className="flex items-center justify-between">
           <span className="text-xs font-semibold text-slate-600 flex items-center gap-1.5">
-            <Bot className="w-4 h-4 text-purple-600" /> AI Document Quota
+            <Bot className="w-4 h-4 text-purple-600" /> AI Credits Tracker
           </span>
           <span className="text-xs font-bold text-slate-900">
-            {aiUsed} / {maxAi === -1 ? 'Unlimited' : maxAi}
+            {aiUsed} used / {maxAi === -1 ? 'Unlimited' : `${maxAi} total`}
           </span>
         </div>
         <div className="w-full h-2.5 bg-slate-100 border border-slate-200 rounded-full overflow-hidden p-0.5">
@@ -64,7 +64,9 @@ export const UsageQuotaCards: React.FC<UsageQuotaCardsProps> = ({
           />
         </div>
         <p className="text-[11px] text-slate-500">
-          {maxAi === -1 ? 'Unlimited AI analysis & summarization' : `${Math.max(0, maxAi - aiUsed)} AI queries remaining`}
+          {maxAi === -1
+            ? 'Unlimited AI Intelligence credits available'
+            : `${Math.max(0, maxAi - aiUsed)} AI credits remaining available`}
         </p>
       </div>
 

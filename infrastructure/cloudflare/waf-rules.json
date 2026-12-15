@@ -1,0 +1,61 @@
+{
+  "name": "ConvertX AI Cloudflare Edge WAF & Security Ruleset",
+  "version": "1.0.0",
+  "description": "Production edge firewall configuration for DDoS mitigation, rate limiting, and API shielding.",
+  "rules": [
+    {
+      "id": "rate_limit_auth_endpoints",
+      "description": "Strict rate limit on authentication and registration endpoints to prevent credential stuffing",
+      "expression": "(http.request.uri.path in {\"/api/auth/login\" \"/api/auth/register\" \"/api/auth/reset-password\"})",
+      "action": "rate_limit",
+      "rate_limit": {
+        "characteristics": ["ip.src"],
+        "period": 60,
+        "requests_per_period": 10,
+        "mitigation_timeout": 300
+      }
+    },
+    {
+      "id": "rate_limit_conversion_jobs",
+      "description": "Rate limit job submission to protect Celery worker capacity from resource starvation",
+      "expression": "(http.request.uri.path matches \"^/api/(tools|jobs)/.*\" and http.request.method eq \"POST\")",
+      "action": "rate_limit",
+      "rate_limit": {
+        "characteristics": ["ip.src"],
+        "period": 60,
+        "requests_per_period": 60,
+        "mitigation_timeout": 60
+      }
+    },
+    {
+      "id": "block_malicious_user_agents",
+      "description": "Block aggressive scrapers, vulnerability scanners, and malicious automated tools",
+      "expression": "(http.user_agent contains \"sqlmap\" or http.user_agent contains \"nikto\" or http.user_agent contains \"acunetix\" or http.user_agent contains \"masscan\" or http.user_agent contains \"nmap\")",
+      "action": "block"
+    },
+    {
+      "id": "enforce_tls_version",
+      "description": "Drop legacy SSL/TLS versions; require TLS 1.2 or TLS 1.3",
+      "expression": "(ssl.version in {\"TLSv1\" \"TLSv1.1\" \"SSLv3\"})",
+      "action": "block"
+    },
+    {
+      "id": "api_shielding_magic_path",
+      "description": "Shield internal monitoring endpoints from public external access",
+      "expression": "(http.request.uri.path in {\"/metrics\" \"/actuator\" \"/prometheus\"} and not ip.src in {10.0.0.0/8 172.16.0.0/12 192.168.0.0/16})",
+      "action": "managed_challenge"
+    },
+    {
+      "id": "owasp_core_ruleset",
+      "description": "Enable Cloudflare Managed OWASP Core Ruleset with anomaly scoring threshold 40",
+      "action": "execute",
+      "action_parameters": {
+        "id": "efb79d4499ac4aa58305e947885b514c",
+        "overrides": {
+          "paranoia_level": 2,
+          "score_threshold": 40
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+# DocuFlow AI — Development & Testing Dependencies
+# Compile with: pip-compile requirements-dev.in -o requirements-dev.txt
+
+-c requirements.txt
+
+pip-tools>=7.4.0
+pytest>=8.0.0
+pytest-asyncio>=0.23.0
+pytest-cov>=5.0.0
+schemathesis>=3.35.0
+factory-boy>=3.3.0
+ruff>=0.5.0
+black>=24.4.0
+mypy>=1.10.0

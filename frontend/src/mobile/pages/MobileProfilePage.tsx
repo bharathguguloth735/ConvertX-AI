@@ -1,4 +1,4 @@
-// DocuFlow AI — Mobile Profile Screen
+// ConvertXAI — Mobile Profile Screen
 import React from 'react';
 import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
@@ -46,7 +46,7 @@ const MobileProfilePage: React.FC = () => {
     {
       items: [
         { icon: <HelpCircle className="w-5 h-5 text-cyan-500" />, label: 'Help & Support', path: '/contact' },
-        { icon: <Info className="w-5 h-5 text-slate-400" />, label: 'About DocuFlow AI', path: '/about' },
+        { icon: <Info className="w-5 h-5 text-slate-400" />, label: 'About ConvertXAI', path: '/about' },
       ],
     },
   ];
@@ -65,7 +65,7 @@ const MobileProfilePage: React.FC = () => {
             {user?.avatar_url ? (
               <img src={user.avatar_url} alt="" className="w-full h-full rounded-full object-cover" />
             ) : (
-              <span>{user?.username?.charAt(0).toUpperCase() || 'B'}</span>
+              <span>{(user?.full_name || user?.username || 'U').charAt(0).toUpperCase()}</span>
             )}
           </div>
           <h2 className="mobile-profile-name">{user?.full_name || user?.username || 'Account user'}</h2>

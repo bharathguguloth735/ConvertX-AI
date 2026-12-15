@@ -1,16 +1,15 @@
 """
-DocuFlow AI — File Validation, Security & Storage Tests
+ConvertXAI — File Validation, Security & Storage Tests
 Tests path traversal barriers, HMAC token signatures, filename sanitization, and MIME detection.
 """
+
 import pytest
-import time
-from pathlib import Path
 from app.security.file_validation import (
+    detect_mime_type,
+    get_file_hash,
     is_safe_filename,
     sanitize_filename,
     validate_file_size,
-    detect_mime_type,
-    get_file_hash,
 )
 from app.services.storage.storage_service import (
     LocalStorageService,
@@ -58,7 +57,7 @@ def test_mime_type_detection():
 
 def test_file_hash_computation():
     """Verify SHA-256 computation."""
-    content = b"DocuFlow AI Test Document"
+    content = b"ConvertXAI Test Document"
     h1 = get_file_hash(content)
     h2 = get_file_hash(content)
     assert h1 == h2

@@ -1,9 +1,9 @@
-// DocuFlow AI — Mobile Home Dashboard
+// ConvertXAI — Mobile Home Dashboard
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
-  Search, ChevronRight, Sparkles, FileText, Image, Music,
+  Search, ChevronRight, FileText, Image, Music,
   Video, Bot, Layers, ScanLine, FileArchive,
   FileSearch, Mic, ArrowRight, Zap
 } from 'lucide-react';
@@ -24,7 +24,7 @@ const quickTools = [
 
 const recentTools = [
   { icon: <FileText className="w-5 h-5" />, label: 'PDF to Word', color: '#ef4444', path: '/tools/pdf/to-word' },
-  { icon: <Bot className="w-5 h-5" />, label: 'AI Summary', color: '#6366f1', path: '/tools/ai/summarize' },
+  { icon: <Bot className="w-5 h-5" />, label: 'AI Analyzer', color: '#6366f1', path: '/tools/ai/analyzer' },
   { icon: <Image className="w-5 h-5" />, label: 'Image Compress', color: '#a855f7', path: '/tools/image/compress' },
   { icon: <Mic className="w-5 h-5" />, label: 'Transcribe', color: '#f59e0b', path: '/tools/transcribe' },
 ];
@@ -97,7 +97,7 @@ const MobileHomePage: React.FC = () => {
             </div>
             <div className="mobile-ai-banner-illustration">
               <div className="mobile-ai-bot-circle">
-                <Sparkles className="w-10 h-10 text-white" />
+                <Bot className="w-10 h-10 text-white" />
               </div>
               <div className="mobile-ai-orbit-1" />
               <div className="mobile-ai-orbit-2" />

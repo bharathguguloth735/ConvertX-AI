@@ -1,5 +1,4 @@
-// DocuFlow AI — AskDocumentPage
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { useDropzone } from 'react-dropzone';
 import {
@@ -8,25 +7,30 @@ import {
   Bot,
   Loader2,
   Download,
-  Sparkles,
   Brain,
   Copy,
   Check,
   User,
   Sliders,
-  Info,
   Mic,
   Trash2,
   Bookmark,
   MicOff,
   RefreshCw,
+  Languages,
+  Receipt,
+  FileText,
 } from 'lucide-react';
 import apiClient, { uploadWithProgress } from '@/api/client';
-import { useAuthStore } from '@/store/authStore';
 import toast from 'react-hot-toast';
-import { Link } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { BackToToolsButton } from '@/components/BackToToolsButton';
+import { GuestModeBanner } from '@/tools/common/GuestModeBanner';
 import { ToolDropZone } from '@/tools/common/ToolDropZone';
+import { useAICredits } from '@/hooks/useAICredits';
+import { useToolKeyboardAndPaste } from '@/hooks/useToolKeyboardAndPaste';
+import { AICreditTrackerBanner } from '@/components/ai/AICreditTracker';
+import { AICreditGateModal } from '@/components/ai/AICreditGateModal';
 
 // ─── Ask Your Document (Advanced AI Document Assistant) ─────────────────────────
 
@@ -34,14 +38,23 @@ interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
   text: string;
-  sources?: { page?: number }[];
+  sources?: { page?: number; filename?: string; document_id?: string }[];
   isStreaming?: boolean;
   isError?: boolean;
   timestamp: string;
 }
 
+interface WorkspaceDocument {
+  document_id: string;
+  filename: string;
+  file_size?: number;
+  total_pages?: number;
+  total_chunks?: number;
+  mime_type?: string;
+}
+
 function renderInlineSpans(text: string, onPageClick?: (page: number) => void): React.ReactNode {
-  const parts = text.split(/(\*\*.*?\*\*|`.*?`|\[(?:Page|p\.)\s*\d+\]|\((?:Page|p\.)\s*\d+\))/gi);
+  const parts = text.split(/(\*\*.*?\*\*|`.*?`|\[[^\]]+?\s*\|\s*(?:Page|p\.|Sec|Section)\s*\d+\]|\[(?:Page|p\.)\s*\d+\]|\((?:Page|p\.)\s*\d+\))/gi);
   return parts.map((part, i) => {
     if (!part) return null;
 
@@ -60,7 +73,35 @@ function renderInlineSpans(text: string, onPageClick?: (page: number) => void): 
       );
     }
 
-    const pageMatch = part.match(/[\[\(](?:Page|p\.)\s*(\d+)[\]\)]/i);
+    // Cross-document citation: [DocName | Page X] or [DocName | Sec X]
+    const crossDocMatch = part.match(/\[([^\]]+?)\s*\|\s*(Page|p\.|Sec|Section)\s*(\d+)\]/i);
+    if (crossDocMatch) {
+      const docName = crossDocMatch[1].trim();
+      const type = crossDocMatch[2].toLowerCase().startsWith('sec') ? 'Sec' : 'Page';
+      const num = parseInt(crossDocMatch[3], 10);
+      return (
+        <button
+          key={i}
+          type="button"
+          onClick={() => {
+            if (type === 'Page' && onPageClick) {
+              onPageClick(num);
+            } else {
+              toast(`${docName} (${type} ${num})`, { icon: '📄' });
+            }
+          }}
+          className="inline-flex items-center gap-1 mx-1 px-2 py-0.5 rounded-md bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold text-[11px] border border-indigo-200 transition-all shadow-2xs cursor-pointer select-none align-middle"
+          title={`Referenced ${docName} (${type} ${num})`}
+        >
+          <FileText className="w-3 h-3 text-indigo-600 shrink-0" />
+          <span className="max-w-[120px] truncate">{docName}</span>
+          <span className="text-indigo-400 font-normal">·</span>
+          <span>{type} {num}</span>
+        </button>
+      );
+    }
+
+    const pageMatch = part.match(/[[(](?:Page|p\.)\s*(\d+)[\])]/i);
     if (pageMatch) {
       const pageNum = parseInt(pageMatch[1], 10);
       return (
@@ -161,7 +202,7 @@ const DocumentAssistantMarkdown: React.FC<{
     }
 
     // Numbered lists
-    const numMatch = trimmed.match(/^(\d+)[\.\)]\s+(.*)/);
+    const numMatch = trimmed.match(/^(\d+)[.)]\s+(.*)/);
     if (numMatch) {
       return (
         <div key={lineKey} className="flex items-start gap-2.5 text-xs sm:text-sm pl-1 py-0.5 leading-relaxed">
@@ -219,12 +260,84 @@ const DocumentAssistantMarkdown: React.FC<{
   );
 };
 
+interface AIDocumentTool {
+  id: string;
+  title: string;
+  tag: string;
+  badgeColor: string;
+  description: string;
+  route: string;
+  iconBg: string;
+  icon: React.ReactNode;
+}
+
+const AI_DOCUMENT_TOOLS: AIDocumentTool[] = [
+  {
+    id: 'ask',
+    title: 'Ask Document (Q&A)',
+    tag: 'Active',
+    badgeColor: 'bg-indigo-100 text-indigo-700 border-indigo-200',
+    description: 'Conversational Neural RAG chat with page-level citations & sources.',
+    route: '/tools/ai/ask',
+    iconBg: 'bg-indigo-50 border border-indigo-200 text-indigo-600',
+    icon: <Brain className="w-4 h-4" />,
+  },
+  {
+    id: 'analyzer',
+    title: 'Deep Analyzer',
+    tag: 'Deep Intel',
+    badgeColor: 'bg-blue-100 text-blue-800 border-blue-200',
+    description: 'Detailed structure analysis, risk identification, and sentiment scoring.',
+    route: '/tools/ai/analyzer',
+    iconBg: 'bg-blue-50 border border-blue-200 text-blue-600',
+    icon: <Bot className="w-4 h-4" />,
+  },
+  {
+    id: 'translate',
+    title: 'AI Translator',
+    tag: '50+ Langs',
+    badgeColor: 'bg-violet-100 text-violet-800 border-violet-200',
+    description: 'Multi-lingual document translation preserving original font and formatting.',
+    route: '/tools/ai/translate',
+    iconBg: 'bg-violet-50 border border-violet-200 text-violet-600',
+    icon: <Languages className="w-4 h-4" />,
+  },
+  {
+    id: 'invoice',
+    title: 'Invoice & Receipt AI',
+    tag: 'Finance',
+    badgeColor: 'bg-amber-100 text-amber-800 border-amber-200',
+    description: 'Auto-extract line items, vendor details, tax amounts, and totals.',
+    route: '/tools/ai/invoice',
+    iconBg: 'bg-amber-50 border border-amber-200 text-amber-600',
+    icon: <Receipt className="w-4 h-4" />,
+  },
+  {
+    id: 'resume',
+    title: 'Resume & CV AI',
+    tag: 'ATS Score',
+    badgeColor: 'bg-purple-100 text-purple-800 border-purple-200',
+    description: 'ATS optimization score, skills match audit, and tailored feedback.',
+    route: '/tools/ai/resume',
+    iconBg: 'bg-purple-50 border border-purple-200 text-purple-600',
+    icon: <FileText className="w-4 h-4" />,
+  },
+];
+
 export const AskDocumentPage: React.FC = () => {
+  const aiCredits = useAICredits({
+    primaryProcess: 'index_document',
+    secondaryProcess: 'ask_document',
+    processLabel: 'Upload & Index',
+    secondaryLabel: 'Q&A Question',
+  });
+  const navigate = useNavigate();
   const [indexed, setIndexed] = useState(false);
   const [indexing, setIndexing] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [docId, setDocId] = useState<string | null>(null);
   const [docName, setDocName] = useState<string | null>(null);
+  const [workspaceDocs, setWorkspaceDocs] = useState<WorkspaceDocument[]>([]);
   const [docMeta, setDocMeta] = useState<{
     totalChunks?: number;
     totalPages?: number;
@@ -242,46 +355,114 @@ export const AskDocumentPage: React.FC = () => {
     'Extract all key financial numbers and metrics.',
   ]);
 
-  const { isAuthenticated } = useAuthStore();
   const chatEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const onDrop = async (files: File[]) => {
-    const f = files[0];
-    if (!f) return;
-    setSelectedFile(f);
+    if (!files || files.length === 0) return;
+    const isSingleInitial = files.length === 1 && workspaceDocs.length === 0;
+    const proc = isSingleInitial ? 'index_document' : 'index_bundle';
+    const procLabel = isSingleInitial ? 'Upload & Index' : 'Workspace Bundle Index';
+    if (!aiCredits.ensureCanRun(proc, procLabel)) return;
     setIndexing(true);
-    setDocName(f.name);
-    try {
-      const fd = new FormData();
-      fd.append('file', f);
-      const { data } = await uploadWithProgress('/ai/index-document', fd, () => {});
-      setDocId(data.document_id);
-      setIndexed(true);
-      if (data.suggested_questions && data.suggested_questions.length > 0) {
-        setSampleQuestions(data.suggested_questions);
+
+    if (isSingleInitial) {
+      const f = files[0];
+      setSelectedFile(f);
+      setDocName(f.name);
+      try {
+        const fd = new FormData();
+        fd.append('file', f);
+        const { data } = await uploadWithProgress('/ai/index-document', fd, () => {});
+        setDocId(data.document_id);
+        const singleDoc: WorkspaceDocument = {
+          document_id: data.document_id,
+          filename: f.name,
+          file_size: f.size,
+          total_pages: data.total_pages || 1,
+          total_chunks: data.total_chunks || 1,
+        };
+        setWorkspaceDocs([singleDoc]);
+        setIndexed(true);
+        if (data.suggested_questions && data.suggested_questions.length > 0) {
+          setSampleQuestions(data.suggested_questions);
+        }
+        setDocMeta({
+          totalChunks: data.total_chunks || 1,
+          totalPages: data.total_pages || 1,
+          fileSize: f.size,
+        });
+        setMessages([
+          {
+            id: 'welcome-msg',
+            role: 'assistant',
+            text: `**Document Analyzed Successfully!** 📄\n\nI have fully indexed **"${f.name}"** into the neural vector engine. You can ask me any question about policies, clauses, dates, numbers, or specific terms, and I will extract exact answers with citations.\n\n*Choose a suggested question on the left or type your own question below.*`,
+            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          },
+        ]);
+        aiCredits.syncCredits(data?.credits);
+        toast.success('Document indexed & vector ready!');
+      } catch (err: any) {
+        if (!indexed) {
+          setSelectedFile(null);
+          setDocName(null);
+        }
+        const msg = err?.response?.data?.detail || err?.message || 'Failed to index document';
+        aiCredits.handleAIError(err, typeof msg === 'string' ? msg : 'Failed to index document');
+      } finally {
+        setIndexing(false);
       }
-      setDocMeta({
-        totalChunks: data.total_chunks || 1,
-        totalPages: data.total_pages || 1,
-        fileSize: f.size,
-      });
-      setMessages([
-        {
-          id: 'welcome-msg',
-          role: 'assistant',
-          text: `**Document Analyzed Successfully!** 📄\n\nI have fully indexed **"${f.name}"** into the neural vector engine. You can ask me any question about policies, clauses, dates, numbers, or specific terms, and I will extract exact answers with citations.\n\n*Choose a suggested question on the left or type your own question below.*`,
-          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        },
-      ]);
-      toast.success('Document indexed & vector ready!');
-    } catch (err: any) {
-      const msg = err?.response?.data?.detail || err?.message || 'Failed to index document';
-      toast.error(msg);
-    } finally {
-      setIndexing(false);
+    } else {
+      // Multi-Document Cross-Modal Workspace Bundle Mode
+      try {
+        const fd = new FormData();
+        files.forEach((file) => fd.append('files', file));
+        const { data } = await uploadWithProgress('/ai/index-bundle', fd, () => {});
+
+        const combinedDocs: WorkspaceDocument[] = [
+          ...workspaceDocs,
+          ...(data.documents || []),
+        ];
+        setWorkspaceDocs(combinedDocs);
+        const allDocIds = combinedDocs.map((d) => d.document_id).join(',');
+        setDocId(allDocIds);
+        setDocName(`${combinedDocs.length} Documents Workspace`);
+        setIndexed(true);
+        if (data.suggested_questions && data.suggested_questions.length > 0) {
+          setSampleQuestions(data.suggested_questions);
+        }
+        setDocMeta({
+          totalChunks: data.total_chunks || combinedDocs.reduce((a, b) => a + (b.total_chunks || 1), 0),
+          totalPages: combinedDocs.reduce((a, b) => a + (b.total_pages || 1), 0),
+          fileSize: files.reduce((a, b) => a + b.size, 0),
+        });
+        setMessages([
+          {
+            id: 'welcome-bundle-msg',
+            role: 'assistant',
+            text: `**Cross-Modal Workspace Initialized!** 📚\n\nI have indexed **${combinedDocs.length} documents** into a shared vector workspace:\n${combinedDocs.map((d) => `• **${d.filename}** (${d.total_pages || 1} pages)`).join('\n')}\n\nYou can ask comparative questions, cross-reference statistics, or synthesize takeaways across all files simultaneously.`,
+            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          },
+        ]);
+        aiCredits.syncCredits(data?.credits);
+        toast.success(`Indexed ${files.length} documents into workspace bundle!`);
+      } catch (err: any) {
+        const msg = err?.response?.data?.detail || err?.message || 'Failed to index bundle';
+        aiCredits.handleAIError(err, typeof msg === 'string' ? msg : 'Failed to index bundle');
+      } finally {
+        setIndexing(false);
+      }
     }
   };
+
+  const location = useLocation();
+  useEffect(() => {
+    const passed = (location.state as any)?.incomingFile || (location.state as any)?.initialFile;
+    if (passed && !selectedFile && !indexed && !indexing) {
+      onDrop([passed]);
+      window.history.replaceState({}, document.title);
+    }
+  }, [location.state]);
 
   const askQuestion = async (customQ?: string) => {
     const q = (customQ || question).trim();
@@ -322,12 +503,14 @@ export const AskDocumentPage: React.FC = () => {
 
       const { data } = await apiClient.post('/ai/ask-document', {
         document_id: docId,
+        document_ids: workspaceDocs.length > 1 ? workspaceDocs.map((d) => d.document_id) : undefined,
         question: q,
         history: historyPayload,
       });
 
       const fullAnswer = data.answer || 'No answer generated.';
       const sources = data.sources || [];
+      aiCredits.syncCredits(data?.credits);
 
       // Animate word-by-word streaming effect for smooth executive experience
       const words = fullAnswer.split(' ');
@@ -352,19 +535,20 @@ export const AskDocumentPage: React.FC = () => {
       setTimeout(() => chatEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 50);
     } catch (err: any) {
       const msg = err?.response?.data?.detail || err?.message || 'Failed to get answer';
+      toast.error(msg);
       setMessages((prev) =>
         prev.map((m) =>
           m.id === assistantMsgId
             ? {
                 ...m,
-                text: `⚠️ **Unable to complete response**\n\n${msg}\n\nPlease click below to retry your question.`,
+                text: `⚠️ **Unable to complete response**\n\n${msg}\n\nPlease review your AI credit or login status above.`,
                 isStreaming: false,
                 isError: true,
               }
             : m
         )
       );
-      toast.error(msg);
+      aiCredits.handleAIError(err);
     } finally {
       setAsking(false);
       setTimeout(() => inputRef.current?.focus(), 100);
@@ -432,12 +616,12 @@ export const AskDocumentPage: React.FC = () => {
     }
     const cleanDocName = (docName || 'Document').replace(/\.[^/.]+$/, '');
     const transcript = [
-      `# DocuFlow AI — Document Intelligence Transcript`,
+      `# ConvertXAI — Document Intelligence Transcript`,
       `**Document:** ${docName || 'Document'}`,
       `**Exported Date:** ${new Date().toLocaleString()}`,
       `\n---\n`,
       ...messages.map((m) => {
-        const header = m.role === 'user' ? `### 👤 User (${m.timestamp})` : `### 🤖 DocuFlow AI Assistant (${m.timestamp})`;
+        const header = m.role === 'user' ? `### 👤 User (${m.timestamp})` : `### 🤖 ConvertXAI Assistant (${m.timestamp})`;
         const sourcesText =
           m.sources && m.sources.length > 0
             ? `\n\n*Referenced Pages: ${m.sources.map((s) => s.page).filter(Boolean).join(', ')}*`
@@ -466,42 +650,142 @@ export const AskDocumentPage: React.FC = () => {
     maxFiles: 1,
   });
 
+  useToolKeyboardAndPaste({
+    acceptExtensions: ['pdf', 'txt', 'docx'],
+    multiple: true,
+    onPasteFiles: onDrop,
+    pasteToastLabel: 'Ask Your Document',
+    unsupportedPasteMessage: 'Please paste a PDF, TXT, or DOCX document.',
+    disabled: indexing || Boolean(aiCredits.gateReason),
+  });
+
   return (
-    <div className="min-h-screen pt-20 pb-16 px-3 sm:px-4 lg:px-8 relative z-10 text-slate-900 overflow-x-hidden">
-      <div className="max-w-7xl mx-auto space-y-6">
+    <div className="pt-[62px] sm:pt-[64px] lg:pt-[70px] pb-4 sm:pb-6 px-3 sm:px-4 lg:px-8 relative z-10 text-slate-900 overflow-x-hidden">
+      <div className="max-w-7xl mx-auto space-y-1.5 sm:space-y-2">
         {/* Navigation & Header Status */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200/80">
-          <div className="flex items-center gap-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <BackToToolsButton defaultCategory="ai" />
-            <div className="h-5 w-px bg-slate-200 hidden sm:block" />
-            <div className="flex items-center gap-2 text-xs font-mono text-slate-500">
-              <span className="font-semibold text-slate-700">Ask Your Document</span>
-              <span>•</span>
-              <span className="text-slate-400">Conversational Neural RAG</span>
+            <div className="hidden md:flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 font-medium whitespace-nowrap">
+              <span className="font-bold text-slate-800 dark:text-slate-200">Ask Your Document</span>
+              <span className="text-slate-300 dark:text-slate-600">•</span>
+              <span className="text-slate-500 dark:text-slate-400">Conversational Neural RAG</span>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <div className="flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 shadow-2xs">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              <span>Qwen 3.8 • Groq LPU Accelerated</span>
+          <div className="flex items-center justify-end gap-1.5 sm:gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs font-semibold px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200/90 dark:border-emerald-800/70 shadow-2xs whitespace-nowrap">
+              <span className="relative flex h-2 w-2 shrink-0">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
+              </span>
+              <Brain className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 hidden xs:inline shrink-0" />
+              <span className="hidden sm:inline">Qwen 3.8 • Groq LPU Accelerated</span>
+              <span className="sm:hidden">Qwen 3.8 • Groq LPU</span>
             </div>
           </div>
         </div>
 
-        {/* Guest Mode Banner */}
-        {!isAuthenticated && (
-          <div className="rounded-xl px-4 py-2.5 bg-gradient-to-r from-indigo-50/90 via-purple-50/70 to-slate-50 border border-indigo-200/80 flex items-center justify-between gap-3 text-xs sm:text-sm text-slate-700 shadow-2xs">
-            <div className="flex items-center gap-2 min-w-0">
-              <Info className="w-4 h-4 text-indigo-600 flex-shrink-0" />
-              <p className="truncate">
-                <span className="font-semibold text-slate-900">Guest Mode:</span> Files are processed privately.{' '}
-                <Link to="/login" className="font-bold text-indigo-600 hover:underline">Login</Link> or{' '}
-                <Link to="/register" className="font-bold text-indigo-600 hover:underline">Create Account</Link> to save conversation history.
-              </p>
-            </div>
+        <GuestModeBanner />
+
+        {/* AI Credit Tracker Ticket */}
+        <AICreditTrackerBanner
+          isGuest={aiCredits.isGuest}
+          planName={aiCredits.planName}
+          isUnlimited={aiCredits.isUnlimited}
+          creditsUsed={aiCredits.creditsUsed}
+          creditsLimit={aiCredits.creditsLimit}
+          creditsRemaining={aiCredits.creditsRemaining}
+          primaryCost={aiCredits.primaryCost}
+          secondaryCost={aiCredits.secondaryCost}
+          processLabel={aiCredits.processLabel}
+          secondaryLabel={aiCredits.secondaryLabel}
+          freeCreditsOnSignup={aiCredits.freeCreditsOnSignup}
+          guestTrial={aiCredits.guestTrial}
+          supportsUploadAndQa
+          onTriggerLoginGate={() =>
+            aiCredits.setGateReason({
+              kind: 'guest_login_required',
+              message: 'Your 1-time free guest AI trial is complete. Log in or sign up free to claim 20 AI Credits.',
+              freeCreditsOnSignup: 20,
+            })
+          }
+        />
+
+        {/* Document AI Intelligence Suite — Quick AI Workflow Selector */}
+        <div className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-md rounded-2xl border border-slate-200/90 dark:border-slate-800 p-3.5 sm:p-4 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-x-2.5 gap-y-2 mb-3.5">
+            <h2 className="order-1 min-w-0 text-sm font-bold text-slate-900 dark:text-white tracking-tight">
+              Document AI Intelligence Suite
+            </h2>
+
+            <span className="order-3 sm:order-2 px-2.5 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800/70 text-[10px] font-bold text-indigo-700 dark:text-indigo-300 uppercase whitespace-nowrap shrink-0">
+              Select Workflow
+            </span>
+
+            <span className="order-4 sm:order-3 sm:ml-auto text-[11px] font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800/70 px-2.5 py-1 rounded-full whitespace-nowrap shrink-0">
+              6 Document AI Engines
+            </span>
+
+            <p className="order-2 sm:order-4 w-full text-xs text-slate-500 dark:text-slate-400 font-medium leading-snug">
+              Choose an AI tool to process your document, or upload below to chat directly with Neural RAG.
+            </p>
           </div>
-        )}
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+            {AI_DOCUMENT_TOOLS.map((tool) => {
+              const isCurrent = tool.id === 'ask';
+              return (
+                <button
+                  key={tool.id}
+                  type="button"
+                  onClick={() => {
+                    if (!isCurrent) {
+                      navigate(tool.route, {
+                        state: selectedFile ? { incomingFiles: [selectedFile], file: selectedFile } : undefined,
+                      });
+                    }
+                  }}
+                  className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between group relative overflow-hidden ${
+                    isCurrent
+                      ? 'bg-gradient-to-b from-indigo-50/90 to-violet-50/50 border-indigo-500 ring-2 ring-indigo-500/20 shadow-xs'
+                      : 'bg-white hover:bg-slate-50/90 border-slate-200/90 hover:border-indigo-300 shadow-2xs hover:shadow-xs hover:-translate-y-0.5'
+                  }`}
+                >
+                  <div>
+                    <div className="flex items-center justify-between mb-2">
+                      <div className={`w-8 h-8 rounded-lg flex items-center justify-center transition-transform group-hover:scale-105 shadow-2xs ${tool.iconBg}`}>
+                        {tool.icon}
+                      </div>
+                      {isCurrent ? (
+                        <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-indigo-600 text-white shadow-2xs">
+                          Active
+                        </span>
+                      ) : (
+                        <span className={`text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border whitespace-nowrap ${tool.badgeColor}`}>
+                          {tool.tag}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className={`text-xs font-bold line-clamp-1 mb-1 ${isCurrent ? 'text-indigo-950' : 'text-slate-800'}`}>
+                      {tool.title}
+                    </div>
+                    <p className="text-[10px] text-slate-500 leading-snug line-clamp-2 font-medium">
+                      {tool.description}
+                    </p>
+                  </div>
+
+                  <div className="mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-between text-[10px] font-bold">
+                    <span className={isCurrent ? 'text-indigo-600' : 'text-slate-400 group-hover:text-indigo-600'}>
+                      {isCurrent ? 'Current Mode' : 'Select Tool →'}
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
 
         {/* Studio Workbench */}
         {!indexed ? (
@@ -557,7 +841,7 @@ export const AskDocumentPage: React.FC = () => {
                               key={idx}
                               className="p-2.5 rounded-xl text-xs bg-white text-slate-700 border border-slate-200 shadow-2xs font-medium flex items-center gap-2"
                             >
-                              <Sparkles className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                              <Brain className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
                               <span className="line-clamp-1">{sq}</span>
                             </div>
                           ))}
@@ -619,6 +903,36 @@ export const AskDocumentPage: React.FC = () => {
                   </div>
                 )}
 
+                {/* Multi-Document Workspace Tray */}
+                {workspaceDocs.length > 0 && (
+                  <div className="space-y-1.5 p-3 rounded-2xl bg-indigo-50/60 border border-indigo-100">
+                    <div className="flex items-center justify-between text-[11px] font-bold uppercase text-indigo-900 tracking-wider">
+                      <span>Active Workspace ({workspaceDocs.length})</span>
+                      <span className="text-[9px] font-extrabold text-indigo-600 bg-white px-2 py-0.5 rounded-full border border-indigo-200 shadow-2xs">
+                        Cross-Modal
+                      </span>
+                    </div>
+                    <div className="space-y-1 max-h-36 overflow-y-auto no-scrollbar">
+                      {workspaceDocs.map((doc, idx) => (
+                        <div
+                          key={doc.document_id || idx}
+                          className="flex items-center justify-between p-1.5 rounded-xl bg-white border border-indigo-100/80 text-xs shadow-2xs"
+                        >
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <FileText className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                            <span className="font-semibold text-slate-800 truncate max-w-[150px]" title={doc.filename}>
+                              {doc.filename}
+                            </span>
+                          </div>
+                          <span className="text-[10px] font-mono text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded font-semibold shrink-0">
+                            {doc.total_pages || 1}p
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
                 {/* Suggested Questions */}
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
@@ -638,7 +952,7 @@ export const AskDocumentPage: React.FC = () => {
                         disabled={asking}
                         className="w-full text-left p-2.5 rounded-xl text-xs bg-slate-50/80 hover:bg-indigo-50 text-slate-700 hover:text-indigo-900 border border-slate-200/90 hover:border-indigo-200 transition-colors shadow-2xs font-medium flex items-start gap-2 cursor-pointer group disabled:opacity-50"
                       >
-                        <Sparkles className="w-3.5 h-3.5 text-indigo-500 shrink-0 mt-0.5 group-hover:scale-110 transition-transform" />
+                        <Brain className="w-3.5 h-3.5 text-indigo-500 shrink-0 mt-0.5 group-hover:scale-110 transition-transform" />
                         <span className="line-clamp-2 leading-relaxed">{sq}</span>
                       </button>
                     ))}
@@ -747,7 +1061,7 @@ export const AskDocumentPage: React.FC = () => {
                             {msg.role === 'user' ? (
                               <User className="w-3.5 h-3.5" />
                             ) : (
-                              <Sparkles className="w-3.5 h-3.5" />
+                              <Bot className="w-3.5 h-3.5" />
                             )}
                           </div>
 
@@ -774,19 +1088,31 @@ export const AskDocumentPage: React.FC = () => {
                                 {msg.sources && msg.sources.length > 0 && !msg.isStreaming && (
                                   <div className="mt-3 pt-2.5 border-t border-slate-100 flex flex-wrap items-center gap-1.5">
                                     <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                                      Cited Pages:
+                                      Cited Sources:
                                     </span>
-                                    {msg.sources.map((src, sIdx) =>
-                                      src.page ? (
-                                        <span
-                                          key={sIdx}
-                                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 font-semibold text-[11px] border border-indigo-200 shadow-2xs"
-                                        >
-                                          <Bookmark className="w-2.5 h-2.5 text-indigo-600" />
-                                          Page {src.page}
-                                        </span>
-                                      ) : null
-                                    )}
+                                    {msg.sources.map((src, sIdx) => (
+                                      <span
+                                        key={sIdx}
+                                        className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-indigo-50/90 text-indigo-700 font-semibold text-[11px] border border-indigo-200 shadow-2xs"
+                                        title={src.filename ? `${src.filename} (${src.page ? `Page ${src.page}` : 'Section'})` : undefined}
+                                      >
+                                        <FileText className="w-3 h-3 text-indigo-600 shrink-0" />
+                                        {src.filename && (
+                                          <span className="font-semibold max-w-[110px] truncate text-slate-800">
+                                            {src.filename}
+                                          </span>
+                                        )}
+                                        {src.page ? (
+                                          <span className="bg-white/90 text-indigo-700 font-bold px-1 rounded text-[10px] border border-indigo-100">
+                                            p.{src.page}
+                                          </span>
+                                        ) : (
+                                          <span className="bg-white/90 text-indigo-700 font-bold px-1 rounded text-[10px] border border-indigo-100">
+                                            sec.{(src as any).chunk_index !== undefined ? (src as any).chunk_index + 1 : 1}
+                                          </span>
+                                        )}
+                                      </span>
+                                    ))}
                                   </div>
                                 )}
 
@@ -865,7 +1191,7 @@ export const AskDocumentPage: React.FC = () => {
                   {asking && (
                     <div className="flex items-start gap-2.5">
                       <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-indigo-500 to-purple-600 text-white flex items-center justify-center text-xs font-bold mt-1 shadow-2xs">
-                        <Sparkles className="w-3.5 h-3.5" />
+                        <Bot className="w-3.5 h-3.5" />
                       </div>
                       <div className="bg-white border border-slate-200/90 rounded-2xl rounded-tl-none px-4 py-3 text-xs sm:text-sm text-slate-600 flex items-center gap-2.5 shadow-xs">
                         <Loader2 className="w-4 h-4 animate-spin text-indigo-600 shrink-0" />
@@ -925,6 +1251,7 @@ export const AskDocumentPage: React.FC = () => {
           </div>
         )}
       </div>
+      <AICreditGateModal reason={aiCredits.gateReason} onClose={aiCredits.clearGateReason} />
     </div>
   );
 };

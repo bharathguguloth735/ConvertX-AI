@@ -8,6 +8,11 @@ import RotatePreviewControls from '@/components/RotatePreviewControls';
 import WatermarkPreviewControls, { WatermarkSettings } from '@/components/WatermarkPreviewControls';
 import CropPreviewControls, { CropMargins } from '@/components/CropPreviewControls';
 import PDFSplitStudio from './PDFSplitStudio';
+import {
+  PDFRemovePagesCanvas,
+  parsePageSelectionInput,
+  formatPageSelectionRanges,
+} from './components';
 
 // PDF Compress Tool with Target KB & Custom Converter
 export const PDFCompressTool: React.FC = () => {
@@ -351,34 +356,150 @@ export const PDFExtractPagesTool: React.FC = () => {
 // PDF Remove Pages Tool
 export const PDFRemovePagesTool: React.FC = () => {
   const [pages, setPages] = useState('');
+  const [totalPages, setTotalPages] = useState<number>(1);
+
+  const selectedSet = parsePageSelectionInput(pages, totalPages);
+  const remainingCount = Math.max(0, totalPages - selectedSet.size);
+
+  const handleTogglePage = (pageNum: number) => {
+    const next = new Set(selectedSet);
+    if (next.has(pageNum)) {
+      next.delete(pageNum);
+    } else {
+      next.add(pageNum);
+    }
+    setPages(formatPageSelectionRanges(next));
+  };
+
+  const selectPreset = (mode: 'odd' | 'even' | 'clear') => {
+    if (mode === 'clear' || totalPages <= 1) {
+      setPages('');
+      return;
+    }
+    const next = new Set<number>();
+    for (let p = 1; p <= totalPages; p++) {
+      if (mode === 'odd' && p % 2 === 1) next.add(p);
+      if (mode === 'even' && p % 2 === 0) next.add(p);
+    }
+    setPages(formatPageSelectionRanges(next));
+  };
+
   return (
     <FileToolPage
       title="Remove PDF Pages"
-      description="Delete unwanted pages from your PDF document"
+      description="Delete unwanted pages visually or by page range from your PDF document"
       icon="🗑️"
       acceptedFormats={['pdf']}
       endpoint="/pdf/remove-pages"
       maxSizeMB={50}
+      processButtonText="Remove Selected Pages"
+      validateBeforeProcess={() => {
+        if (totalPages <= 1) {
+          return 'This PDF has only 1 page. At least 1 page must remain in a PDF — please upload a 2+ page document.';
+        }
+        if (selectedSet.size === 0) {
+          return 'Please click pages on the left or enter page numbers to remove (e.g. 2, 4-6).';
+        }
+        if (selectedSet.size >= totalPages) {
+          return `Cannot remove all ${totalPages} pages — keep at least 1 page unselected.`;
+        }
+        return null;
+      }}
       buildFormData={(file) => {
         const fd = new FormData();
         fd.append('file', file);
-        fd.append('pages', pages);
+        fd.append('pages', formatPageSelectionRanges(selectedSet) || pages.trim());
         return fd;
       }}
+      canvasContent={({ file }) =>
+        file ? (
+          <PDFRemovePagesCanvas
+            file={file}
+            selectedPages={selectedSet}
+            onTogglePage={handleTogglePage}
+            onPageCountResolved={(count) => setTotalPages(count)}
+          />
+        ) : null
+      }
       extraFields={
-        <div>
-          <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Pages to Remove</label>
+        <div className="space-y-3.5">
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <span className="font-bold text-slate-700 uppercase tracking-wider">
+              Pages to Remove
+            </span>
+            <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200">
+              Keeping {remainingCount} of {totalPages} Page{totalPages === 1 ? '' : 's'}
+            </span>
+          </div>
+
           <input
             id="pdf-remove-pages"
             type="text"
             className="input w-full font-medium text-slate-900 bg-white border-slate-300"
-            placeholder="e.g. 2, 4-6"
+            placeholder="e.g. 2, 4-6 (or click pages on the left)"
             value={pages}
-            onChange={e => setPages(e.target.value)}
+            onChange={(e) => setPages(e.target.value)}
             required
           />
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              disabled={totalPages <= 1}
+              onClick={() => selectPreset('odd')}
+              className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-700 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              Odd Pages
+            </button>
+            <button
+              type="button"
+              disabled={totalPages <= 1}
+              onClick={() => selectPreset('even')}
+              className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-700 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              Even Pages
+            </button>
+            <button
+              type="button"
+              disabled={!pages}
+              onClick={() => selectPreset('clear')}
+              className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-red-50 hover:text-red-600 text-[11px] font-semibold text-slate-500 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              Clear Selection
+            </button>
+          </div>
         </div>
       }
+      resultRenderer={(result: unknown) => {
+        const r = result as {
+          original_pages?: number;
+          removed_count?: number;
+          remaining_pages?: number;
+        };
+        if (typeof r.remaining_pages !== 'number') return null;
+        return (
+          <div className="grid grid-cols-3 gap-2 text-center text-xs bg-slate-50 border border-slate-200 rounded-2xl p-3">
+            <div>
+              <div className="text-[10px] font-bold uppercase text-slate-400">Original</div>
+              <div className="font-black text-slate-900 mt-0.5 font-mono">
+                {r.original_pages ?? '-'} Pages
+              </div>
+            </div>
+            <div>
+              <div className="text-[10px] font-bold uppercase text-red-500">Removed</div>
+              <div className="font-black text-red-600 mt-0.5 font-mono">
+                {r.removed_count ?? 0} Pages
+              </div>
+            </div>
+            <div>
+              <div className="text-[10px] font-bold uppercase text-emerald-600">Remaining</div>
+              <div className="font-black text-emerald-700 mt-0.5 font-mono">
+                {r.remaining_pages} Pages
+              </div>
+            </div>
+          </div>
+        );
+      }}
     />
   );
 };
@@ -1033,6 +1154,23 @@ export const PDFConvertTool: React.FC<{ operation: string }> = ({ operation }) =
     return 'Convert Document';
   };
 
+  const getOutputExtension = (op: string): string => {
+    if (op === 'to_txt' || op === 'pdf_to_txt' || op === 'word_to_txt' || op === 'docx_to_txt') return 'txt';
+    if (op === 'to_md' || op === 'pdf_to_md' || op === 'word_to_md' || op === 'docx_to_md') return 'md';
+    if (op === 'to_docx' || op === 'pdf_to_word') return 'docx';
+    if (op === 'to_pptx' || op === 'pdf_to_powerpoint') return 'pptx';
+    if (op === 'to_xlsx' || op === 'pdf_to_excel') return 'xlsx';
+    if (op === 'to_jpg' || op === 'pdf_to_jpg' || op === 'word_to_jpg' || op === 'docx_to_jpg') return 'jpg';
+    if (op === 'to_png' || op === 'word_to_png' || op === 'docx_to_png') return 'png';
+    if (op === 'to_html' || op === 'word_to_html' || op === 'docx_to_html') return 'html';
+    if (op === 'word_to_xml' || op === 'docx_to_xml') return 'xml';
+    if (op === 'word_to_rtf' || op === 'docx_to_rtf') return 'rtf';
+    if (op === 'word_to_odt' || op === 'docx_to_odt') return 'odt';
+    if (op === 'word_to_tiff' || op === 'docx_to_tiff') return 'tiff';
+    if (op === 'word_to_svg' || op === 'docx_to_svg') return 'svg';
+    return 'pdf';
+  };
+
   const info = opLabels[operation] || { title: 'Convert PDF', desc: 'Convert your file to or from PDF format', icon: '📄' };
 
   return (
@@ -1043,6 +1181,7 @@ export const PDFConvertTool: React.FC<{ operation: string }> = ({ operation }) =
       icon={info.icon}
       acceptedFormats={getAcceptedFormats(operation)}
       endpoint="/pdf/convert"
+      outputExtension={getOutputExtension(operation)}
       maxSizeMB={50}
       processButtonText={getButtonText(operation)}
       buildFormData={(file) => {

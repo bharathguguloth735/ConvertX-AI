@@ -1,12 +1,14 @@
 """
-DocuFlow AI — Celery Application Configuration
+ConvertXAI — Celery Application Configuration
 """
+
 from celery import Celery
 from celery.schedules import crontab
+
 from app.config import settings
 
 celery_app = Celery(
-    "docuflow",
+    "convertxai",
     broker=settings.celery_broker_url,
     backend=settings.celery_result_backend,
     include=[
@@ -18,10 +20,13 @@ celery_app = Celery(
         "app.workers.batch_tasks",
         "app.workers.cleanup_tasks",
         "app.workers.email_tasks",
+        "app.workers.webhook_tasks",
+        "app.workers.dead_letter",
     ],
 )
 
 celery_app.conf.update(
+    beat_scheduler="app.workers.distributed_beat.DistributedRedisBeatScheduler",
     broker_connection_retry_on_startup=False,
     broker_connection_max_retries=1,
     broker_transport_options={
@@ -37,31 +42,32 @@ celery_app.conf.update(
     task_track_started=True,
     task_acks_late=True,
     worker_prefetch_multiplier=1,
-    task_soft_time_limit=600,   # 10 minutes soft limit
-    task_time_limit=900,        # 15 minutes hard limit
-    result_expires=86400,       # Results expire after 24h
+    task_soft_time_limit=600,  # 10 minutes soft limit
+    task_time_limit=900,  # 15 minutes hard limit
+    result_expires=86400,  # Results expire after 24h
     task_default_queue="default",
     task_routes={
         # Explicit module-path routing — safe and unambiguous
-        "app.workers.pdf_tasks.*":     {"queue": "pdf_queue"},
-        "app.workers.batch_tasks.*":   {"queue": "pdf_queue"},
-        "app.workers.image_tasks.*":   {"queue": "media_queue"},
-        "app.workers.audio_tasks.*":   {"queue": "media_queue"},
-        "app.workers.video_tasks.*":   {"queue": "media_queue"},
-        "app.workers.ai_tasks.*":      {"queue": "ai_queue"},
+        "app.workers.pdf_tasks.*": {"queue": "pdf_queue"},
+        "app.workers.batch_tasks.*": {"queue": "pdf_queue"},
+        "app.workers.image_tasks.*": {"queue": "media_queue"},
+        "app.workers.audio_tasks.*": {"queue": "media_queue"},
+        "app.workers.video_tasks.*": {"queue": "media_queue"},
+        "app.workers.ai_tasks.*": {"queue": "ai_queue"},
         "app.workers.cleanup_tasks.*": {"queue": "default"},
-        "app.workers.email_tasks.*":   {"queue": "default"},
+        "app.workers.email_tasks.*": {"queue": "default"},
+        "app.workers.webhook_tasks.*": {"queue": "default"},
         # Short prefix routes (backward compatibility)
-        "pdf.*":                       {"queue": "pdf_queue"},
-        "batch.*":                     {"queue": "pdf_queue"},
-        "image.*":                     {"queue": "media_queue"},
-        "audio.*":                     {"queue": "media_queue"},
-        "video.*":                     {"queue": "media_queue"},
-        "ai.*":                        {"queue": "ai_queue"},
-        "cleanup.*":                   {"queue": "default"},
-        "email.*":                     {"queue": "default"},
-        "*.dead_letter":               {"queue": "dead_letter_queue"},
-        "app.workers.dead_letter.*":   {"queue": "dead_letter_queue"},
+        "pdf.*": {"queue": "pdf_queue"},
+        "batch.*": {"queue": "pdf_queue"},
+        "image.*": {"queue": "media_queue"},
+        "audio.*": {"queue": "media_queue"},
+        "video.*": {"queue": "media_queue"},
+        "ai.*": {"queue": "ai_queue"},
+        "cleanup.*": {"queue": "default"},
+        "email.*": {"queue": "default"},
+        "*.dead_letter": {"queue": "dead_letter_queue"},
+        "app.workers.dead_letter.*": {"queue": "dead_letter_queue"},
     },
     task_annotations={
         "*": {
@@ -97,4 +103,3 @@ celery_app.conf.update(
         },
     },
 )
-

@@ -1,11 +1,14 @@
 """
-DocuFlow AI — Student Verification Models
+ConvertXAI — Student Verification Models
 """
+
 from datetime import datetime, timezone
 from enum import Enum
 from typing import Optional
-from sqlalchemy import Column, String, Integer, Float, DateTime, Text, ForeignKey
+
+from sqlalchemy import DateTime, Float, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
+
 from app.database import Base
 
 
@@ -20,7 +23,9 @@ class StudentVerification(Base):
     __tablename__ = "student_verifications"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, index=True)
-    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
     student_name: Mapped[str] = mapped_column(String(255), nullable=False)
     college_name: Mapped[str] = mapped_column(String(255), nullable=False)
     student_id_number: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
@@ -38,12 +43,18 @@ class StudentVerification(Base):
     detected_keywords: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
     # Lifecycle & Audit
-    status: Mapped[str] = mapped_column(String(50), default=StudentVerificationStatus.PENDING_REVIEW.value, nullable=False, index=True)
+    status: Mapped[str] = mapped_column(
+        String(50), default=StudentVerificationStatus.PENDING_REVIEW.value, nullable=False, index=True
+    )
     rejection_reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    reviewed_by: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)  # e.g., "AI_AUTO_VERIFIER" or admin id
+    reviewed_by: Mapped[Optional[str]] = mapped_column(
+        String(100), nullable=True
+    )  # e.g., "AI_AUTO_VERIFIER" or admin id
     valid_until: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
 
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None)
+    )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime,
         default=lambda: datetime.now(timezone.utc).replace(tzinfo=None),

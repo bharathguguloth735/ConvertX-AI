@@ -1,10 +1,10 @@
 """
-DocuFlow AI — Magic Byte File Security Validator
+ConvertXAI — Magic Byte File Security Validator
 Validates file headers against allowed MIME types and rejects disguised executables or malformed payloads.
 """
-from typing import Tuple, Optional
-import os
 
+import os
+from typing import Optional, Tuple
 
 # Magic byte signatures
 SIGNATURES = {
@@ -64,7 +64,9 @@ def detect_file_type(header_bytes: bytes) -> str:
     return "application/octet-stream"
 
 
-def validate_file_magic(header_bytes: bytes, filename: str = "", expected_category: Optional[str] = None) -> Tuple[bool, str]:
+def validate_file_magic(
+    header_bytes: bytes, filename: str = "", expected_category: Optional[str] = None
+) -> Tuple[bool, str]:
     """
     Validate that the uploaded file matches expected magic-bytes and does not contain dangerous headers.
     Returns (is_valid, message).
@@ -81,20 +83,26 @@ def validate_file_magic(header_bytes: bytes, filename: str = "", expected_catego
 
     # 2. If expected category is PDF, enforce %PDF-
     ext = os.path.splitext(filename.lower())[1] if filename else ""
-    
+
     if expected_category == "pdf" or ext == ".pdf":
         if not header_bytes.startswith(b"%PDF-"):
             return False, "Invalid PDF: File does not have a valid %PDF- header signature."
         return True, "application/pdf"
 
-    if expected_category == "image" or ext in [".png", ".jpg", ".jpeg", ".webp", ".gif"]:
+    if expected_category == "image" or ext in [".png", ".jpg", ".jpeg", ".webp", ".gif", ".tiff", ".tif", ".bmp"]:
         if not (
             header_bytes.startswith(b"\x89PNG")
             or header_bytes.startswith(b"\xff\xd8\xff")
             or header_bytes.startswith(b"GIF")
+            or header_bytes.startswith(b"BM")
+            or header_bytes.startswith(b"II*\x00")
+            or header_bytes.startswith(b"MM\x00*")
             or (header_bytes.startswith(b"RIFF") and b"WEBP" in header_bytes[:16])
         ):
-            return False, "Invalid Image: File header does not match any recognized image format (PNG, JPEG, GIF, WEBP)."
+            return (
+                False,
+                "Invalid Image: File header does not match any recognized image format (PNG, JPEG, GIF, WEBP, BMP, TIFF).",
+            )
         return True, detected_type
 
     return True, detected_type

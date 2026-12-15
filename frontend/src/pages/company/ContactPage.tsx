@@ -1,11 +1,10 @@
-// DocuFlow AI — Contact & Support Ticket Tracking Page
+// ConvertXAI — Contact & Support Ticket Tracking Page
 import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   Mail, Clock, Send, Loader2, Activity, Check, Search, Copy,
-  CheckCircle2, AlertCircle, ShieldCheck, FileText, RefreshCw
+  CheckCircle2, AlertCircle, ShieldCheck, FileText, RefreshCw, X
 } from 'lucide-react';
-import toast from 'react-hot-toast';
 import apiClient from '@/api/client';
 
 interface TrackedTicket {
@@ -20,6 +19,16 @@ interface TrackedTicket {
   created_at: string | null;
   updated_at: string | null;
 }
+
+const SUBJECT_LABELS: Record<string, string> = {
+  support: 'Technical Support & Troubleshooting',
+  grievance: 'DPDP Act Grievance / Data Privacy Request',
+  complaint: 'Complaint / Compliance Report',
+  legal: 'Legal, Privacy & Policy Inquiry',
+  enterprise: 'Enterprise Sales & Custom Quotas',
+  billing: 'Subscription & Billing Questions',
+  feedback: 'Product Feedback & Tool Requests',
+};
 
 export const ContactPage: React.FC = () => {
   const [searchParams] = useSearchParams();
@@ -36,12 +45,16 @@ export const ContactPage: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [createdTicketId, setCreatedTicketId] = useState<string>('');
+  const [submittedEmail, setSubmittedEmail] = useState<string>('');
+  const [confirmationSent, setConfirmationSent] = useState<boolean>(true);
+  const [formError, setFormError] = useState<string | null>(null);
 
   // Ticket tracking state
   const [trackingIdInput, setTrackingIdInput] = useState<string>('');
   const [isTracking, setIsTracking] = useState(false);
   const [trackedTicket, setTrackedTicket] = useState<TrackedTicket | null>(null);
   const [trackError, setTrackError] = useState<string | null>(null);
+  const [copiedTicketId, setCopiedTicketId] = useState<string | null>(null);
 
   // Check URL parameters
   useEffect(() => {
@@ -58,23 +71,28 @@ export const ContactPage: React.FC = () => {
     }
   }, [searchParams]);
 
-  const copyToClipboard = (text: string, label: string = 'Ticket ID') => {
+  const copyToClipboard = (text: string) => {
     navigator.clipboard.writeText(text);
-    toast.success(`Copied ${label} #${text}`);
+    setCopiedTicketId(text);
+    setTimeout(() => setCopiedTicketId(null), 2000);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setFormError(null);
     if (!form.name.trim() || !form.email.trim() || !form.message.trim()) {
-      toast.error('Please fill in all required fields.');
+      setFormError('Please fill in all required fields.');
       return;
     }
     setSubmitting(true);
+    const enteredEmail = form.email.trim();
+    setSubmittedEmail(enteredEmail);
     try {
+      const resolvedSubject = SUBJECT_LABELS[form.subject] || form.subject.trim() || 'General Inquiry';
       const res = await apiClient.post('/contact', {
         name: form.name.trim(),
-        email: form.email.trim(),
-        subject: form.subject.trim() || 'General Inquiry',
+        email: enteredEmail,
+        subject: resolvedSubject,
         message: form.message.trim(),
       });
 
@@ -82,14 +100,19 @@ export const ContactPage: React.FC = () => {
       if (tId) {
         setCreatedTicketId(tId);
       }
+      setConfirmationSent(res.data?.confirmation_sent !== false);
       setSubmitted(true);
-      toast.success(tId ? `Support Ticket #${tId} created!` : 'Message sent successfully!');
-    } catch {
-      // Fallback ticket reference if offline
-      const fallbackId = `DF-${Math.random().toString(36).substring(2, 10).toUpperCase()}`;
+    } catch (err: any) {
+      if (err?.response?.status >= 400 && err?.response?.status < 500) {
+        setFormError(err.response?.data?.detail || 'Please check your input and try again.');
+        return;
+      }
+      // Fallback ticket reference if offline — formatted as CNAI-XXXXX (5 digits)
+      const randomNum = Math.floor(10000 + Math.random() * 90000);
+      const fallbackId = `CNAI-${randomNum}`;
       setCreatedTicketId(fallbackId);
+      setConfirmationSent(false);
       setSubmitted(true);
-      toast.success(`Support Ticket #${fallbackId} registered!`);
     } finally {
       setSubmitting(false);
     }
@@ -98,7 +121,7 @@ export const ContactPage: React.FC = () => {
   const lookupTicket = async (ticketIdToLookup?: string) => {
     const query = (ticketIdToLookup || trackingIdInput).trim().replace(/^#/, '');
     if (!query) {
-      toast.error('Please enter a valid Ticket ID.');
+      setTrackError('Please enter a valid Ticket ID (e.g. CNAI-48291).');
       return;
     }
 
@@ -166,23 +189,23 @@ export const ContactPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen pt-28 pb-20 px-4 sm:px-6 relative z-10">
-      <div className="max-w-4xl mx-auto space-y-10">
+    <div className="pt-20 pb-16 md:pb-8 px-4 sm:px-6 relative z-10">
+      <div className="max-w-4xl mx-auto space-y-5">
         {/* Header */}
         <div className="text-center">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 mb-4 shadow-xs">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 mb-2.5 shadow-xs">
             <Mail className="w-3.5 h-3.5 text-blue-600" />
             <span>24/7 Global Support & Inquiry Center</span>
           </div>
-          <h1 className="text-4xl sm:text-6xl font-black text-slate-900 tracking-tight mb-4">
-            DocuFlow <span className="gradient-text">Support</span>
+          <h1 className="text-4xl sm:text-6xl font-black text-slate-900 tracking-tight mb-2.5">
+            ConvertXAI <span className="gradient-text">Support</span>
           </h1>
           <p className="text-slate-600 text-base sm:text-lg max-w-xl mx-auto leading-relaxed font-medium">
             Have questions about our tools, policies, enterprise features, or an existing inquiry? We are here to help.
           </p>
 
           {/* Navigation Tabs */}
-          <div className="flex items-center justify-center gap-2 mt-8">
+          <div className="flex items-center justify-center gap-2 mt-5">
             <div className="bg-slate-100/80 p-1.5 rounded-2xl border border-slate-200/80 flex items-center gap-1 shadow-inner">
               <button
                 onClick={() => setActiveTab('submit')}
@@ -212,17 +235,17 @@ export const ContactPage: React.FC = () => {
 
         {/* TAB 1: SUBMIT INQUIRY */}
         {activeTab === 'submit' && (
-          <div className="grid md:grid-cols-3 gap-8">
+          <div className="grid md:grid-cols-3 gap-4 md:gap-5">
             {/* Info Column */}
-            <div className="space-y-6">
-              <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-4">
+            <div className="space-y-3.5">
+              <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-3">
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 rounded-xl bg-blue-50 border border-blue-200 flex items-center justify-center text-blue-600">
                     <Mail className="w-5 h-5" />
                   </div>
                   <div>
                     <p className="text-[11px] text-slate-500 uppercase font-semibold">Email Desk</p>
-                    <p className="text-sm font-bold text-slate-900">support@docuflow.ai</p>
+                    <p className="text-sm font-bold text-slate-900">support@convertxai.com</p>
                   </div>
                 </div>
 
@@ -247,11 +270,20 @@ export const ContactPage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm text-xs text-slate-600 space-y-2">
-                <p className="font-bold text-slate-900">Enterprise & Custom Requests</p>
-                <p className="leading-relaxed">
-                  For custom volume deployments, dedicated VPC installations, or custom AI model integrations, email our solutions engineering team at enterprise@docuflow.ai.
+              <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-2.5">
+                <h2 className="text-sm font-bold text-slate-900">Enterprise &amp; Custom Requests</h2>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  For high-volume deployments, dedicated VPC hosting, or tailored AI integrations, please reach out to our solutions team.
                 </p>
+                <div className="pt-2 border-t border-slate-100">
+                  <a
+                    href="mailto:enterprise@convertxai.com"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-600 hover:text-brand-700 hover:underline"
+                  >
+                    <Mail className="w-3.5 h-3.5 shrink-0" />
+                    <span>enterprise@convertxai.com</span>
+                  </a>
+                </div>
               </div>
             </div>
 
@@ -266,8 +298,47 @@ export const ContactPage: React.FC = () => {
                     <div>
                       <h3 className="text-2xl font-black text-slate-900">Support Ticket Created!</h3>
                       <p className="text-slate-600 text-sm max-w-md mx-auto font-medium mt-1">
-                        Your inquiry has been assigned to our engineering & support desk.
+                        Thank you for reaching out and sharing your feedback! Your inquiry has been submitted and assigned to our team for verification.
                       </p>
+                      {submittedEmail && (
+                        confirmationSent ? (
+                          <div
+                            data-testid="email-status-success"
+                            className="mt-4 max-w-md mx-auto text-left rounded-2xl p-4 bg-emerald-50 border border-emerald-200 flex items-start gap-3 shadow-xs"
+                          >
+                            <div className="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                              <CheckCircle2 className="w-4 h-4" />
+                            </div>
+                            <div className="space-y-0.5 min-w-0">
+                              <p className="text-xs font-extrabold uppercase tracking-wider text-emerald-900">
+                                Email Sent Successfully
+                              </p>
+                              <p className="text-xs text-emerald-800 leading-relaxed break-words">
+                                Confirmation email with your tracking token has been sent to{' '}
+                                <strong className="font-bold text-emerald-950">{submittedEmail}</strong>.
+                              </p>
+                            </div>
+                          </div>
+                        ) : (
+                          <div
+                            data-testid="email-status-failed"
+                            className="mt-4 max-w-md mx-auto text-left rounded-2xl p-4 bg-amber-50 border border-amber-200 flex items-start gap-3 shadow-xs"
+                          >
+                            <div className="w-8 h-8 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                              <AlertCircle className="w-4 h-4" />
+                            </div>
+                            <div className="space-y-0.5 min-w-0">
+                              <p className="text-xs font-extrabold uppercase tracking-wider text-amber-900">
+                                Email Sending Failed
+                              </p>
+                              <p className="text-xs text-amber-800 leading-relaxed break-words">
+                                We regret the inconvenience. Your ticket has been registered safely, but we could not send the confirmation email to{' '}
+                                <strong className="font-bold text-amber-950">{submittedEmail}</strong> right now. Please save your Ticket ID below to track status updates.
+                              </p>
+                            </div>
+                          </div>
+                        )
+                      )}
                     </div>
 
                     {/* Ticket Reference Badge Card */}
@@ -275,21 +346,30 @@ export const ContactPage: React.FC = () => {
                       <div className="bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200 rounded-2xl p-5 max-w-md mx-auto text-left space-y-2 shadow-xs">
                         <div className="flex items-center justify-between">
                           <span className="text-[11px] font-bold text-blue-700 uppercase tracking-wider">
-                            Your Ticket Reference ID
+                            Your Ticket Reference Token
                           </span>
                           <button
                             onClick={() => copyToClipboard(createdTicketId)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-blue-200 text-blue-700 hover:bg-blue-50 text-xs font-bold transition-all shadow-2xs cursor-pointer"
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-blue-200 text-blue-700 hover:bg-blue-50 text-xs font-bold transition-all shadow-2xs cursor-pointer shrink-0 whitespace-nowrap"
                           >
-                            <Copy className="w-3 h-3" />
-                            <span>Copy ID</span>
+                            {copiedTicketId === createdTicketId ? (
+                              <>
+                                <Check className="w-3 h-3 text-emerald-600 shrink-0" />
+                                <span className="text-emerald-700 whitespace-nowrap">Copied</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="w-3 h-3 shrink-0" />
+                                <span className="whitespace-nowrap">Copy ID</span>
+                              </>
+                            )}
                           </button>
                         </div>
                         <div className="font-mono text-2xl font-black text-blue-900 tracking-tight">
                           #{createdTicketId}
                         </div>
                         <p className="text-xs text-slate-500 leading-relaxed pt-1 border-t border-blue-100">
-                          Keep this ID handy. You can check real-time resolution updates anytime under the <strong>Track Ticket Status</strong> tab.
+                          This is your official tracking token. Our team is actively reviewing your query. You can check the verification and resolution status at any time under the <strong>Track Ticket Status</strong> tab.
                         </p>
                       </div>
                     )}
@@ -312,6 +392,8 @@ export const ContactPage: React.FC = () => {
                         onClick={() => {
                           setSubmitted(false);
                           setCreatedTicketId('');
+                          setSubmittedEmail('');
+                          setConfirmationSent(true);
                           setForm({ name: '', email: '', subject: 'support', message: '' });
                         }}
                         className="btn-secondary text-xs py-2.5 px-5 font-bold cursor-pointer"
@@ -322,6 +404,21 @@ export const ContactPage: React.FC = () => {
                   </div>
                 ) : (
                   <form onSubmit={handleSubmit} className="space-y-4">
+                    {formError && (
+                      <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold flex items-center justify-between gap-2 shadow-2xs">
+                        <div className="flex items-center gap-2">
+                          <AlertCircle className="w-4 h-4 text-red-500 shrink-0" />
+                          <span>{formError}</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setFormError(null)}
+                          className="text-red-400 hover:text-red-700 p-0.5"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    )}
                     <div className="grid sm:grid-cols-2 gap-4">
                       <div>
                         <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
@@ -362,6 +459,8 @@ export const ContactPage: React.FC = () => {
                         className="w-full bg-slate-50/80 border border-slate-200 rounded-xl px-4 py-2.5 text-sm text-slate-900 focus:bg-white focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none transition-all shadow-2xs font-medium cursor-pointer"
                       >
                         <option value="support">Technical Support & Troubleshooting</option>
+                        <option value="grievance">DPDP Act Grievance / Data Privacy Request</option>
+                        <option value="complaint">Complaint / Compliance Report</option>
                         <option value="legal">Legal, Privacy & Policy Inquiry</option>
                         <option value="enterprise">Enterprise Sales & Custom Quotas</option>
                         <option value="billing">Subscription & Billing Questions</option>
@@ -409,13 +508,13 @@ export const ContactPage: React.FC = () => {
 
         {/* TAB 2: TRACK TICKET STATUS */}
         {activeTab === 'track' && (
-          <div className="space-y-8">
+          <div className="space-y-5">
             {/* Search Box */}
             <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200 shadow-sm max-w-2xl mx-auto space-y-4">
               <div className="text-center space-y-1">
                 <h2 className="text-xl font-black text-slate-900">Check Your Ticket Status</h2>
                 <p className="text-xs text-slate-500 font-medium">
-                  Enter your Ticket ID (e.g. <code>#DF-A1B2C3D4</code>) provided upon inquiry submission.
+                  Enter your Ticket ID (e.g. <code className="bg-slate-100 px-1.5 py-0.5 rounded text-blue-700 font-bold">#CNAI-48291</code> or <code className="bg-slate-100 px-1.5 py-0.5 rounded text-blue-700 font-bold">48291</code>) provided upon inquiry submission.
                 </p>
               </div>
 
@@ -431,7 +530,7 @@ export const ContactPage: React.FC = () => {
                   <input
                     type="text"
                     required
-                    placeholder="Enter Ticket ID (e.g. DF-7C3A8F12)..."
+                    placeholder="Enter Ticket ID (e.g. CNAI-48291)..."
                     value={trackingIdInput}
                     onChange={(e) => setTrackingIdInput(e.target.value)}
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-4 py-3 text-sm text-slate-900 font-mono placeholder:font-sans placeholder:text-slate-400 focus:bg-white focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none transition-all shadow-2xs font-bold"
@@ -440,17 +539,17 @@ export const ContactPage: React.FC = () => {
                 <button
                   type="submit"
                   disabled={isTracking || !trackingIdInput.trim()}
-                  className="btn-primary px-6 py-3 text-xs flex items-center justify-center gap-2 font-bold cursor-pointer"
+                  className="btn-primary px-6 py-3 text-xs flex items-center justify-center gap-2 font-bold cursor-pointer shrink-0 whitespace-nowrap"
                 >
                   {isTracking ? (
                     <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>Checking...</span>
+                      <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                      <span className="whitespace-nowrap">Checking...</span>
                     </>
                   ) : (
                     <>
-                      <Search className="w-4 h-4" />
-                      <span>Track Status</span>
+                      <Search className="w-4 h-4 shrink-0" />
+                      <span className="whitespace-nowrap">Track Status</span>
                     </>
                   )}
                 </button>
@@ -472,24 +571,28 @@ export const ContactPage: React.FC = () => {
               <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200 shadow-sm max-w-3xl mx-auto space-y-8 animate-fadeIn">
                 {/* Header & Badges */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-slate-100">
-                  <div className="space-y-1.5">
+                  <div className="space-y-1.5 min-w-0 flex-1">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-mono text-sm font-black text-blue-700 bg-blue-50 px-3 py-1 rounded-lg border border-blue-200 inline-flex items-center gap-1.5">
+                      <span className="font-mono text-sm font-black text-blue-700 bg-blue-50 px-3 py-1 rounded-lg border border-blue-200 inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap">
                         #{trackedTicket.id}
                         <button
                           onClick={() => copyToClipboard(trackedTicket.id)}
                           title="Copy Ticket ID"
-                          className="hover:text-blue-900 transition-colors p-0.5"
+                          className="hover:text-blue-900 transition-colors p-0.5 cursor-pointer"
                         >
-                          <Copy className="w-3.5 h-3.5" />
+                          {copiedTicketId === trackedTicket.id ? (
+                            <Check className="w-3.5 h-3.5 text-emerald-600" />
+                          ) : (
+                            <Copy className="w-3.5 h-3.5" />
+                          )}
                         </button>
                       </span>
                       {getStatusBadge(trackedTicket.status)}
-                      <span className="text-[10px] uppercase font-bold text-slate-500 bg-slate-100 px-2.5 py-1 rounded-full border border-slate-200">
+                      <span className="text-[10px] uppercase font-bold text-slate-500 bg-slate-100 px-2.5 py-1 rounded-full border border-slate-200 shrink-0 whitespace-nowrap">
                         Priority: {trackedTicket.priority}
                       </span>
                     </div>
-                    <h3 className="text-xl font-black text-slate-900 pt-1">{trackedTicket.subject}</h3>
+                    <h3 className="text-xl font-black text-slate-900 pt-1 break-words">{trackedTicket.subject}</h3>
                     <p className="text-xs text-slate-500 font-medium">
                       Submitter: <strong className="text-slate-700">{trackedTicket.user_name}</strong> ({trackedTicket.user_email_masked}) •{' '}
                       <span>{trackedTicket.created_at ? new Date(trackedTicket.created_at).toLocaleDateString() : 'Recent'}</span>
@@ -497,11 +600,12 @@ export const ContactPage: React.FC = () => {
                   </div>
 
                   <button
+                    type="button"
                     onClick={() => lookupTicket(trackedTicket.id)}
-                    className="self-start sm:self-center inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-50 text-xs font-semibold transition-all cursor-pointer"
+                    className="self-start sm:self-center inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 hover:text-slate-900 text-xs font-bold transition-all shadow-2xs shrink-0 whitespace-nowrap cursor-pointer active:scale-95"
                   >
-                    <RefreshCw className={`w-3.5 h-3.5 ${isTracking ? 'animate-spin' : ''}`} />
-                    <span>Refresh</span>
+                    <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${isTracking ? 'animate-spin' : ''}`} />
+                    <span className="whitespace-nowrap font-bold">Refresh</span>
                   </button>
                 </div>
 
@@ -590,7 +694,7 @@ export const ContactPage: React.FC = () => {
                       <div className="flex items-center gap-2">
                         <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-800 bg-emerald-100/80 px-2.5 py-0.5 rounded-full">
                           <CheckCircle2 className="w-3 h-3" />
-                          <span>Verified DocuFlow Staff Note</span>
+                          <span>Verified ConvertXAI Staff Note</span>
                         </span>
                       </div>
                       <div className="text-xs sm:text-sm text-slate-800 whitespace-pre-wrap leading-relaxed">

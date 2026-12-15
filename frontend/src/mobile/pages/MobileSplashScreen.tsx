@@ -1,7 +1,7 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { ArrowRight, Sparkles } from 'lucide-react';
+import { ArrowRight, Zap } from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
 
 const fileIcons = [
@@ -34,11 +34,11 @@ const MobileSplashScreen: React.FC = () => {
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.6, delay: 0.2 }}
       >
-        <div className="mobile-splash-logo-icon">
-          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-            <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
-          </svg>
-        </div>
+        <img
+          src="/logo.png"
+          alt="ConvertXAI Logo"
+          className="w-20 h-20 object-contain drop-shadow-lg mx-auto"
+        />
       </motion.div>
 
       {/* File Icons Illustration */}
@@ -68,7 +68,7 @@ const MobileSplashScreen: React.FC = () => {
             animate={{ rotate: [0, 360] }}
             transition={{ duration: 8, repeat: Infinity, ease: 'linear' }}
           >
-            <Sparkles className="w-8 h-8 text-violet-500" />
+            <Zap className="w-8 h-8 text-violet-500" />
           </motion.div>
         </div>
       </motion.div>
@@ -81,7 +81,7 @@ const MobileSplashScreen: React.FC = () => {
         transition={{ duration: 0.6, delay: 0.9 }}
       >
         <h1 className="mobile-splash-title">
-          DocuFlow<span className="gradient-text">AI</span>
+          ConvertXAI<span className="gradient-text">AI</span>
         </h1>
         <p className="mobile-splash-tagline">
           Convert &bull; Edit &bull; Cut &bull; Compress<br />

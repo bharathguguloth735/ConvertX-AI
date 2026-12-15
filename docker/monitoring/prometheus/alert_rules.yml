@@ -1,0 +1,70 @@
+groups:
+  - name: convertxAI_alerts
+    rules:
+      - alert: BackendInstanceDown
+        expr: up{job="convertxai-api"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          tier: backend
+        annotations:
+          summary: "ConvertX AI backend instance is down"
+          description: "Instance {{ $labels.instance }} has been unreachable for more than 1 minute."
+
+      - alert: BackendHttp5xxRateHigh
+        expr: >
+          sum(rate(convertxai_http_requests_total{status=~"5.."}[5m]))
+          /
+          sum(rate(convertxai_http_requests_total[5m])) * 100 > 5
+        for: 2m
+        labels:
+          severity: warning
+          tier: backend
+        annotations:
+          summary: "High HTTP 5xx error rate detected (> 5%)"
+          description: "HTTP 5xx error rate is {{ $value | printf \"%.2f\" }}% over the last 5 minutes."
+
+      - alert: BackendHttpLatencyP95High
+        expr: >
+          (
+            sum(rate(convertxai_http_request_duration_seconds_sum[5m]))
+            /
+            sum(rate(convertxai_http_requests_total[5m]))
+          ) > 2.0
+        for: 3m
+        labels:
+          severity: warning
+          tier: backend
+        annotations:
+          summary: "High average request latency (> 2.0s)"
+          description: "Average HTTP request duration is {{ $value | printf \"%.2f\" }}s over the last 5 minutes."
+
+      - alert: CeleryQueueBacklogHigh
+        expr: celery_queue_length{queue="celery"} > 500
+        for: 5m
+        labels:
+          severity: warning
+          tier: worker
+        annotations:
+          summary: "Celery task queue backlog high (> 500 tasks)"
+          description: "Celery queue {{ $labels.queue }} has {{ $value }} pending tasks waiting for processing."
+
+      - alert: RedisMemoryHigh
+        expr: redis_memory_used_bytes / redis_memory_max_bytes * 100 > 85
+        for: 5m
+        labels:
+          severity: warning
+          tier: cache
+        annotations:
+          summary: "Redis memory usage exceeds 85%"
+          description: "Redis instance {{ $labels.instance }} is at {{ $value | printf \"%.1f\" }}% memory utilization."
+
+      - alert: DiskStorageHeadroomLow
+        expr: (node_filesystem_avail_bytes{mountpoint="/app/storage"} / node_filesystem_size_bytes{mountpoint="/app/storage"}) * 100 < 15
+        for: 5m
+        labels:
+          severity: critical
+          tier: storage
+        annotations:
+          summary: "File conversion storage space critically low (< 15%)"
+          description: "Storage mount {{ $labels.mountpoint }} has only {{ $value | printf \"%.1f\" }}% free disk remaining."

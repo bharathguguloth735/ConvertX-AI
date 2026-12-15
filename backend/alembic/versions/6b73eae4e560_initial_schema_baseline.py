@@ -4,7 +4,7 @@ Revision ID: 6b73eae4e560
 Revises:
 Create Date: 2026-09-11 18:59:27.836525
 
-This migration creates the complete DocuFlow AI relational schema from scratch
+This migration creates the complete ConvertXAI relational schema from scratch
 so that a fresh database can be bootstrapped solely via Alembic (no
 create_all() shortcut needed). Every table defined in app/models/ is
 represented here.
@@ -29,11 +29,11 @@ Tables created (in dependency order):
   17. social_media_downloads
   18. student_verifications
 """
+
 from typing import Sequence, Union
 
 import sqlalchemy as sa
 from alembic import op
-
 
 # revision identifiers, used by Alembic.
 revision: str = "6b73eae4e560"
@@ -43,7 +43,7 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    """Create complete DocuFlow AI schema from scratch."""
+    """Create complete ConvertXAI schema from scratch."""
 
     # ── 1. users ──────────────────────────────────────────────────────────────
     op.create_table(
@@ -367,7 +367,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    """Drop all DocuFlow AI tables in reverse dependency order."""
+    """Drop all ConvertXAI tables in reverse dependency order."""
     op.drop_table("student_verifications")
     op.drop_table("social_media_downloads")
     op.drop_table("ip_bans")

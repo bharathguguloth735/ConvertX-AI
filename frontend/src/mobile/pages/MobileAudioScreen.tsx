@@ -1,9 +1,9 @@
-// DocuFlow AI — Mobile Audio Intelligence Screen
+// ConvertXAI — Mobile Audio Intelligence Screen
 import React, { useState, useRef, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import {
   Play, Pause, SkipBack, SkipForward, Volume2, VolumeX,
-  Clock, User2, Download, Copy, Check, Sparkles,
+  Clock, User2, Download, Copy, Check, FileText,
   Music
 } from 'lucide-react';
 import { MobileLayout } from '../components/MobileLayout';
@@ -227,7 +227,7 @@ const MobileAudioScreen: React.FC = () => {
             <div className="mobile-audio-summary">
               <div className="mobile-summary-card">
                 <div className="mobile-summary-header">
-                  <Sparkles className="w-5 h-5 text-violet-500" />
+                  <FileText className="w-5 h-5 text-violet-500" />
                   <h3>{summary.title}</h3>
                 </div>
                 <p className="mobile-summary-text">{summary.content}</p>

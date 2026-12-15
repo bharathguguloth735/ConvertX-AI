@@ -1,5 +1,6 @@
-// DocuFlow AI — Robust Native File Downloader Utility
+// ConvertXAI — Robust Native File Downloader Utility
 import { useAuthStore } from '@/store/authStore';
+import { useNotificationStore } from '@/store/notificationStore';
 import toast from 'react-hot-toast';
 
 /**
@@ -7,7 +8,7 @@ import toast from 'react-hot-toast';
  */
 export function sanitizeDownloadFilename(filename?: string, fallbackExt?: string): string {
   if (!filename || !filename.trim()) {
-    return `docuflow_download${fallbackExt ? (fallbackExt.startsWith('.') ? fallbackExt : `.${fallbackExt}`) : ''}`;
+    return `convertxai_download${fallbackExt ? (fallbackExt.startsWith('.') ? fallbackExt : `.${fallbackExt}`) : ''}`;
   }
 
   // Trim whitespace and remove path traversal characters
@@ -68,6 +69,64 @@ export function getDownloadUrlWithToken(url: string, preferredFilename?: string)
 }
 
 /**
+ * Resolves an authenticated inline-view URL (`inline=1`) so PDFs, images,
+ * and media open directly in a new browser tab instead of forcing attachment download.
+ */
+export function getOpenUrlWithToken(url: string, preferredFilename?: string): string {
+  const finalUrl = getDownloadUrlWithToken(url, preferredFilename);
+  if (!finalUrl || finalUrl.startsWith('data:') || finalUrl.startsWith('blob:')) {
+    return finalUrl;
+  }
+  if (/[?&]inline=(1|true)/i.test(finalUrl)) {
+    return finalUrl;
+  }
+  const separator = finalUrl.includes('?') ? '&' : '?';
+  return `${finalUrl}${separator}inline=1`;
+}
+
+/**
+ * Opens a stored file inline in a new browser tab using the freshest auth token at click time.
+ */
+export function openFile(url: string, preferredFilename?: string): void {
+  const openUrl = getOpenUrlWithToken(url, preferredFilename);
+  if (!openUrl) {
+    toast.error('File URL is unavailable.');
+    return;
+  }
+
+  // Do NOT pass 'noopener'/'noreferrer' inside windowFeatures: by HTML spec browsers return
+  // `null` whenever `noopener` is set there, causing false "Popup was blocked" errors even
+  // when the new tab opened cleanly. Clear `win.opener = null` after opening instead.
+  const win = window.open(openUrl, '_blank');
+  if (win) {
+    try {
+      win.opener = null;
+    } catch {
+      // Cross-origin windows may disallow modifying opener
+    }
+    return;
+  }
+
+  // Fallback for restrictive popup policies/webviews: native <a target="_blank"> click in gesture.
+  const a = document.createElement('a');
+  a.style.position = 'fixed';
+  a.style.left = '-9999px';
+  a.style.top = '-9999px';
+  a.style.opacity = '0';
+  a.href = openUrl;
+  a.target = '_blank';
+  a.rel = 'noopener noreferrer';
+  document.body.appendChild(a);
+  a.click();
+
+  setTimeout(() => {
+    if (document.body.contains(a)) {
+      document.body.removeChild(a);
+    }
+  }, 1000);
+}
+
+/**
  * Downloads a file cleanly and reliably by triggering a native browser download:
  * 
  * 1. For server URLs: Uses the authenticated finalUrl directly with HTML5 `download` attribute
@@ -103,6 +162,12 @@ export function downloadFile(
       if (document.body.contains(a)) document.body.removeChild(a);
     }, 2000);
     toast.success(`Downloading ${cleanFilename}...`, { id: toastId, duration: 2500 });
+    useNotificationStore.getState().pushLocalNotification({
+      title: 'File Ready & Downloading',
+      message: cleanFilename,
+      severity: 'success',
+      event_type: 'file.downloaded',
+    });
     return;
   }
 
@@ -130,4 +195,11 @@ export function downloadFile(
   }, 2000);
 
   toast.success(`Downloading ${cleanFilename}...`, { id: toastId, duration: 2500 });
+  useNotificationStore.getState().pushLocalNotification({
+    title: 'File Ready & Downloading',
+    message: cleanFilename,
+    severity: 'success',
+    event_type: 'file.downloaded',
+    action_url: '/dashboard/files',
+  });
 }

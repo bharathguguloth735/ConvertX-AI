@@ -1,5 +1,5 @@
 """
-DocuFlow AI — Advanced Webhook Pipeline & Security Test Suite
+ConvertXAI — Advanced Webhook Pipeline & Security Test Suite
 Tests:
 1. Cryptographic HMAC-SHA256 signature verification & tamper detection.
 2. Event subscription filtering and wildcard rules.
@@ -7,18 +7,17 @@ Tests:
 4. Error resilience: HTTP 5xx, timeouts, connection drops, and dead-letter handling.
 5. Webhook API CRUD, ping triggers, and multi-tenant isolation.
 """
+
 import hmac
-import hashlib
 import json
 import uuid
-import pytest
 from unittest.mock import MagicMock, patch
-import httpx
 
-from app.models.core import WebhookEndpoint, User, UserRole, SubscriptionPlan
-from app.services.webhook_service import generate_webhook_signature, dispatch_webhook_sync
-from app.worker.tasks import dispatch_webhook_task
-from app.security.auth import hash_password, create_access_token
+import httpx
+import pytest
+from app.models.core import SubscriptionPlan, User, UserRole, WebhookEndpoint
+from app.security.auth import create_access_token, hash_password
+from app.services.webhook_service import dispatch_webhook_sync, generate_webhook_signature
 
 
 def test_webhook_hmac_sha256_cryptographic_verification():
@@ -137,9 +136,9 @@ def test_webhook_delivery_http_headers_and_envelope(sync_db, mock_user):
     # Verify headers
     headers = req["headers"]
     assert headers["Content-Type"] == "application/json"
-    assert headers["X-DocuFlow-Event"] == "job.completed"
-    assert "X-DocuFlow-Signature" in headers
-    assert headers["User-Agent"] == "DocuFlow-Webhook-Dispatcher/1.0"
+    assert headers["X-ConvertXAI-Event"] == "job.completed"
+    assert "X-ConvertXAI-Signature" in headers
+    assert headers["User-Agent"] == "ConvertXAI-Webhook-Dispatcher/1.0"
 
     # Verify JSON envelope and signature
     payload = json.loads(req["content"])
@@ -148,7 +147,7 @@ def test_webhook_delivery_http_headers_and_envelope(sync_db, mock_user):
     assert payload["data"] == event_data
 
     expected_sig = generate_webhook_signature(req["content"], secret)
-    assert headers["X-DocuFlow-Signature"] == expected_sig
+    assert headers["X-ConvertXAI-Signature"] == expected_sig
 
 
 def test_webhook_delivery_resilience_and_error_handling(sync_db, mock_user):
@@ -208,7 +207,7 @@ async def test_webhook_api_crud_and_tenant_isolation(async_client, auth_headers,
     assert any(h["id"] == webhook_id for h in hooks)
 
     # 3. Test ping endpoint
-    with patch("app.worker.tasks.dispatch_webhook_task.delay") as mock_delay:
+    with patch("app.workers.webhook_tasks.dispatch_webhook_task.delay") as mock_delay:
         ping_resp = await async_client.post(
             f"/api/developer/webhooks/{webhook_id}/ping",
             headers=auth_headers,

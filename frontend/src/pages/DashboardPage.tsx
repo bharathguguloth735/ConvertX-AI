@@ -1,4 +1,4 @@
-// DocuFlow AI — Dashboard Facade
+// ConvertXAI — Dashboard Facade
 // Re-exports modularized dashboard pages and components for backwards compatibility.
 export {
   DashboardLayout,

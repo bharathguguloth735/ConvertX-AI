@@ -18,8 +18,8 @@ export const ContextualPropertiesBar: React.FC<ContextualPropertiesBarProps> = (
   elements,
 }) => {
   return (
-    <div className="bg-white border-b border-slate-200 px-4 py-2 shadow-xs z-20 transition-all">
-      <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3 text-xs">
+    <div className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-2.5 sm:px-4 py-2 shadow-xs z-20 transition-all">
+      <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2 sm:gap-3 text-xs">
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-extrabold text-blue-700 bg-blue-50 px-2.5 py-1 rounded-lg border border-blue-200/80 flex items-center gap-1.5 text-[11px]">
             <Edit3 className="w-3.5 h-3.5 text-blue-600" />

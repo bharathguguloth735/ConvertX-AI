@@ -1,15 +1,13 @@
 import pytest
-from httpx import AsyncClient, ASGITransport
-from fastapi import FastAPI
-from sqlalchemy.exc import IntegrityError
-
-from app.main import app
 from app.core.exceptions import (
-    ResourceNotFoundException,
     AuthorizationException,
-    ValidationException,
-    ConflictException
+    ConflictException,
+    ResourceNotFoundException,
 )
+from app.main import app
+from fastapi import FastAPI
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy.exc import IntegrityError
 
 
 @pytest.fixture
@@ -18,6 +16,7 @@ def test_app():
     test_subapp = FastAPI()
     from app.core.error_handlers import register_exception_handlers
     from app.main import RequestIDMiddleware
+
     test_subapp.add_middleware(RequestIDMiddleware)
     register_exception_handlers(test_subapp)
 

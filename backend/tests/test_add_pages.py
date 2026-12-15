@@ -2,16 +2,16 @@
 Tests for PDF Add Pages feature (/api/pdf/add-pages)
 Validates adding blank pages, secondary PDF pages, and images into an existing PDF.
 """
+
 import io
+
 import fitz
-from PIL import Image
 import pytest
-from httpx import AsyncClient, ASGITransport
-from app.main import app
-from app.database import create_tables
-
-
 import pytest_asyncio
+from app.database import create_tables
+from app.main import app
+from httpx import ASGITransport, AsyncClient
+from PIL import Image
 
 
 @pytest_asyncio.fixture(autouse=True)
@@ -181,3 +181,28 @@ async def test_add_page_numbers_to_image():
         assert data["pages"] == 1
         assert data["filename"] == "receipt_numbered.pdf"
 
+
+@pytest.mark.asyncio
+async def test_add_pages_selective_secondary_pdf_range():
+    """Verify selective 1-based page range insertion from secondary PDF using assembly._parse_page_ranges."""
+    base_pdf = _create_sample_pdf(2)
+    sec_pdf = _create_sample_pdf(4)
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        resp = await client.post(
+            "/api/pdf/add-pages",
+            files=[
+                ("file", ("base.pdf", base_pdf, "application/pdf")),
+                ("add_files", ("sec.pdf", sec_pdf, "application/pdf")),
+            ],
+            data={
+                "source_type": "pdf",
+                "position": "end",
+                "pages_to_insert": "2,4",
+            },
+        )
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["status"] == "completed"
+        assert data["pages"] == 4  # 2 base pages + 2 selected secondary pages (not all 4)

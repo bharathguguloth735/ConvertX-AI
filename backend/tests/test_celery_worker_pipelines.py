@@ -1,5 +1,5 @@
 """
-DocuFlow AI — Advanced Celery Worker Pipelines & Terminal States Test Suite
+ConvertXAI — Advanced Celery Worker Pipelines & Terminal States Test Suite
 Tests:
 1. End-to-end PDF conversion task execution, state transition, and timing metrics.
 2. Multi-file PDF merge pipeline execution and output page integrity.
@@ -7,14 +7,16 @@ Tests:
 4. Fault tolerance: non-existent files, corrupt data, error recording, and failed terminal state.
 5. Automated webhook dispatch on worker job completion and failure.
 """
-import uuid
-import pytest
-import fitz
-from unittest.mock import patch, MagicMock
 
-from app.models.core import Job, JobStatus, File as FileModel, WebhookEndpoint
-from app.workers.pdf_tasks import pdf_convert_task, _update_job
-from app.services.storage.storage_service import storage, generate_storage_path
+import uuid
+from unittest.mock import patch
+
+import fitz
+import pytest
+from app.models.core import File as FileModel
+from app.models.core import Job, JobStatus
+from app.services.storage.storage_service import generate_storage_path, storage
+from app.workers.pdf_tasks import _update_job, pdf_convert_task
 
 
 def test_pdf_worker_conversion_pipeline(sync_db, mock_user, sample_pdf_bytes):
@@ -184,7 +186,7 @@ def test_worker_triggers_webhook_on_terminal_states(sync_db, mock_user):
     sync_db.add(job)
     sync_db.commit()
 
-    with patch("app.worker.tasks.dispatch_webhook_task.delay") as mock_webhook_delay:
+    with patch("app.workers.webhook_tasks.dispatch_webhook_task.delay") as mock_webhook_delay:
         # Step 1: Processing transition (in-progress) -> Should NOT trigger webhook
         _update_job(sync_db, job_id, "processing", progress=50)
         mock_webhook_delay.assert_not_called()

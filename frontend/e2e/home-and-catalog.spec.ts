@@ -5,7 +5,7 @@ test.describe('Home Page & Catalog Navigation', () => {
     await page.goto('/');
 
     // Check title or document element
-    await expect(page).toHaveTitle(/DocuFlow|ConvertX/i);
+    await expect(page).toHaveTitle(/ConvertXAI|ConvertX/i);
 
     // Verify main navigation bar exists
     const nav = page.locator('nav');

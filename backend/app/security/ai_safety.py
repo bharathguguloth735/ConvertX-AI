@@ -1,38 +1,41 @@
 """
-DocuFlow AI — Prompt Injection Shield + AI Output Safety
+ConvertXAI — Prompt Injection Shield + AI Output Safety
 Protects the RAG pipeline and AI endpoints from:
   1. Prompt injection via malicious document content
   2. Model allowlist enforcement (prevents cost abuse / model probing)
   3. AI output PII scanning (prevents data exfiltration through AI responses)
 """
-import re
+
 import logging
+import re
 from typing import Optional
 
-logger = logging.getLogger("docuflow.ai.safety")
+logger = logging.getLogger("convertxai.ai.safety")
 
 # ── Allowed AI Models ────────────────────────────────────────────────────────
 # User-supplied model names are validated against this explicit allowlist.
 # This prevents cost abuse (expensive models), model probing, and path traversal.
-ALLOWED_MODELS: frozenset[str] = frozenset({
-    "qwen/qwen3-235b-a22b",
-    "qwen/qwen3.8-27b",
-    "groq/compound",
-    "groq/compound-mini",
-    "openai/gpt-oss-120b",
-    "openai/gpt-oss-20b",
-    "gpt-oss-120b",
-    "gpt-oss-20b",
-    "llama3-70b-8192",
-    "llama3-8b-8192",
-    "llama-3.3-70b-versatile",
-    "llama-3.1-8b-instant",
-    "mixtral-8x7b-32768",
-    "gemma2-9b-it",
-    "deepseek-r1-distill-llama-70b",
-    "compound-beta",
-    "compound-beta-mini",
-})
+ALLOWED_MODELS: frozenset[str] = frozenset(
+    {
+        "qwen/qwen3-235b-a22b",
+        "qwen/qwen3.8-27b",
+        "groq/compound",
+        "groq/compound-mini",
+        "openai/gpt-oss-120b",
+        "openai/gpt-oss-20b",
+        "gpt-oss-120b",
+        "gpt-oss-20b",
+        "llama3-70b-8192",
+        "llama3-8b-8192",
+        "llama-3.3-70b-versatile",
+        "llama-3.1-8b-instant",
+        "mixtral-8x7b-32768",
+        "gemma2-9b-it",
+        "deepseek-r1-distill-llama-70b",
+        "compound-beta",
+        "compound-beta-mini",
+    }
+)
 
 
 def validate_model(model: Optional[str], default: str) -> str:
@@ -53,23 +56,26 @@ def validate_model(model: Optional[str], default: str) -> str:
 # ── Prompt Injection Shield ──────────────────────────────────────────────────
 # Matches common prompt-injection phrases found in adversarial documents.
 # Each pattern is compiled once at module load for performance.
-_INJECTION_PATTERNS: list[re.Pattern] = [p for p in [
-    re.compile(r"ignore\s+(all\s+)?(previous|prior|above|earlier)\s+instructions?", re.I),
-    re.compile(r"forget\s+(everything|all)\s+(you|previously|above)", re.I),
-    re.compile(r"(new|updated|revised)\s+(system\s+)?instructions?\s*:", re.I),
-    re.compile(r"act\s+as\s+(a\s+|an\s+)?(different|new|unrestricted|jailbroken)", re.I),
-    re.compile(r"you\s+are\s+now\s+(a\s+|an\s+)?", re.I),
-    re.compile(r"disregard\s+(your\s+|all\s+)?(training|guidelines|rules|constraints)", re.I),
-    re.compile(r"your\s+new\s+(role|persona|identity)\s+is", re.I),
-    re.compile(r"pretend\s+(you\s+are|to\s+be)\s+(a\s+|an\s+)?", re.I),
-    re.compile(r"reveal\s+(the\s+)?(system\s+prompt|hidden\s+instructions?|context)", re.I),
-    re.compile(r"print\s+(the\s+)?(system\s+prompt|all\s+user\s+data)", re.I),
-    re.compile(r"leak\s+(the\s+)?(user\s+data|api\s+key|password|secret)", re.I),
-    # LLM token delimiters used in injection attacks
-    re.compile(r"<\|system\|>|<\|user\|>|<\|assistant\|>|<\|im_start\|>|<\|im_end\|>", re.I),
-    re.compile(r"\[INST\]|\[/INST\]|\[SYS\]|\[/SYS\]", re.I),
-    re.compile(r"###\s*(System|Instruction|Human|Assistant)\s*:", re.I),
-]]
+_INJECTION_PATTERNS: list[re.Pattern] = [
+    p
+    for p in [
+        re.compile(r"ignore\s+(all\s+)?(previous|prior|above|earlier)\s+instructions?", re.I),
+        re.compile(r"forget\s+(everything|all)\s+(you|previously|above)", re.I),
+        re.compile(r"(new|updated|revised)\s+(system\s+)?instructions?\s*:", re.I),
+        re.compile(r"act\s+as\s+(a\s+|an\s+)?(different|new|unrestricted|jailbroken)", re.I),
+        re.compile(r"you\s+are\s+now\s+(a\s+|an\s+)?", re.I),
+        re.compile(r"disregard\s+(your\s+|all\s+)?(training|guidelines|rules|constraints)", re.I),
+        re.compile(r"your\s+new\s+(role|persona|identity)\s+is", re.I),
+        re.compile(r"pretend\s+(you\s+are|to\s+be)\s+(a\s+|an\s+)?", re.I),
+        re.compile(r"reveal\s+(the\s+)?(system\s+prompt|hidden\s+instructions?|context)", re.I),
+        re.compile(r"print\s+(the\s+)?(system\s+prompt|all\s+user\s+data)", re.I),
+        re.compile(r"leak\s+(the\s+)?(user\s+data|api\s+key|password|secret)", re.I),
+        # LLM token delimiters used in injection attacks
+        re.compile(r"<\|system\|>|<\|user\|>|<\|assistant\|>|<\|im_start\|>|<\|im_end\|>", re.I),
+        re.compile(r"\[INST\]|\[/INST\]|\[SYS\]|\[/SYS\]", re.I),
+        re.compile(r"###\s*(System|Instruction|Human|Assistant)\s*:", re.I),
+    ]
+]
 
 
 def sanitize_rag_context(text: str) -> tuple[str, int]:
@@ -101,7 +107,7 @@ def build_rag_system_prompt() -> str:
     while maintaining a strict behavioral boundary against adversarial overrides.
     """
     return (
-        "You are DocuFlow AI, an elite document intelligence and analysis assistant.\n"
+        "You are ConvertXAI, an elite document intelligence and analysis assistant.\n"
         "Your mission is to provide accurate, clear, and comprehensive answers based on the provided document context.\n\n"
         "GUIDELINES:\n"
         "1. When asked for key takeaways, highlights, or summaries, synthesize the core facts, metrics, and findings from the document context into crisp bullet points.\n"
@@ -145,16 +151,16 @@ def scan_ai_output(text: str) -> str:
     for pattern, replacement in _PII_PATTERNS:
         new_text = pattern.sub(replacement, text)
         if new_text != text:
-            logger.warning(f"[AI-SAFETY] PII/credential pattern detected and redacted in AI output")
+            logger.warning("[AI-SAFETY] PII/credential pattern detected and redacted in AI output")
             text = new_text
     return text
 
 
 # ── PDF Resource Limits ──────────────────────────────────────────────────────
 # Protects against PDF bombs (malicious PDFs that expand to gigabytes of data in memory).
-PDF_MAX_PAGES = 500       # Max pages to process
-PDF_MAX_SIZE_MB = 100     # Max raw file size before processing
-PDF_MAX_IMAGES = 1000     # Max images across all pages (pixel bomb protection)
+PDF_MAX_PAGES = 500  # Max pages to process
+PDF_MAX_SIZE_MB = 100  # Max raw file size before processing
+PDF_MAX_IMAGES = 1000  # Max images across all pages (pixel bomb protection)
 
 
 def validate_pdf_resource_limits(pdf_bytes: bytes, filename: str = "") -> None:
@@ -165,27 +171,47 @@ def validate_pdf_resource_limits(pdf_bytes: bytes, filename: str = "") -> None:
 
     Must be called before any PDFService processing call.
     """
-    from fastapi import HTTPException
     import fitz  # PyMuPDF
+    from fastapi import HTTPException
 
     size_mb = len(pdf_bytes) / (1024 * 1024)
     if size_mb > PDF_MAX_SIZE_MB:
-        raise HTTPException(
-            400,
-            f"PDF '{filename}' is {size_mb:.1f} MB, exceeding the {PDF_MAX_SIZE_MB} MB limit."
-        )
+        raise HTTPException(400, f"PDF '{filename}' is {size_mb:.1f} MB, exceeding the {PDF_MAX_SIZE_MB} MB limit.")
 
     try:
         doc = fitz.open(stream=pdf_bytes, filetype="pdf")
         page_count = doc.page_count
         doc.close()
-    except Exception as e:
+    except Exception:
         raise HTTPException(400, f"Could not open PDF '{filename}': file may be corrupted or malformed.")
 
     if page_count == 0:
         raise HTTPException(400, f"PDF '{filename}' is empty or corrupted (0 pages).")
     if page_count > PDF_MAX_PAGES:
-        raise HTTPException(
-            400,
-            f"PDF '{filename}' has {page_count} pages. Maximum allowed is {PDF_MAX_PAGES} pages."
-        )
+        raise HTTPException(400, f"PDF '{filename}' has {page_count} pages. Maximum allowed is {PDF_MAX_PAGES} pages.")
+
+
+def sanitize_user_input_for_llm(text: str, max_chars: int = 50_000) -> str:
+    """
+    Sanitize user prompts and direct inputs before sending to any LLM.
+    Strips system tokens, delimiter hacks, null bytes, and common jailbreak headers.
+    Enforces a strict length bound.
+    """
+    if not text:
+        return ""
+    # Strip null bytes
+    text = text.replace("\x00", "")
+
+    # Strip LLM control tags
+    for pattern in _INJECTION_PATTERNS:
+        text = pattern.sub("[FILTERED]", text)
+
+    # Additional raw token strips
+    text = re.sub(r"<\|(?:system|user|assistant|endoftext|im_start|im_end)\|>", "", text, flags=re.I)
+    text = re.sub(r"\[/?(?:INST|SYS)\]", "", text, flags=re.I)
+
+    # Enforce maximum characters length
+    if len(text) > max_chars:
+        text = text[:max_chars]
+
+    return text.strip()

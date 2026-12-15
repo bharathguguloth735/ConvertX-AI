@@ -33,7 +33,7 @@ describe('modelTier utility', () => {
   it('returns advanced tier for admin role', () => {
     const user = {
       id: 'admin-1',
-      email: 'admin@docuflow.ai',
+      email: 'admin@convertxai.com',
       username: 'superadmin',
       role: 'admin',
     };

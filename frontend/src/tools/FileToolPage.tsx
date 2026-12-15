@@ -2,22 +2,30 @@ import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { useDropzone } from 'react-dropzone';
 import { AnimatePresence } from 'framer-motion';
 import {
-  X, Info, Sparkles, Lock, ShieldCheck, Sliders
+  X, Lock, ShieldCheck, Sliders
 } from 'lucide-react';
 import { uploadWithProgress, getUserFriendlyErrorMessage } from '@/api/client';
 import apiClient from '@/api/client';
-import { Link, useLocation } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
 import { useAuthStore } from '@/store/authStore';
-import toast from 'react-hot-toast';
 import { getDownloadUrlWithToken } from '@/utils/downloadHelper';
 import { useModelTier } from '@/utils/modelTier';
 import RatingModal from '@/components/RatingModal';
 import BackToToolsButton from '@/components/BackToToolsButton';
+import { useTranslation } from 'react-i18next';
 import { ToolDropZone } from './common/ToolDropZone';
+import { GuestModeBanner } from './common/GuestModeBanner';
 import { ToolPreviewStage } from './common/ToolPreviewStage';
 import { ToolExecutionControls } from './common/ToolExecutionControls';
 import { ToolResultCard } from './common/ToolResultCard';
-import { getNextPlan } from '@/utils/tools';
+import { CustomOutputNameField, buildFinalFilename } from './common/CustomOutputNameField';
+import { inspectPDFLocally } from '@/utils/clientPdfEngine';
+import { getNextPlan, ALL_TOOLS } from '@/utils/tools';
+import { useMaintenanceStore } from '@/store/maintenanceStore';
+import { ToolMaintenanceNotice } from '@/components/ToolMaintenanceNotice';
+import { findToolForPath } from '@/components/MaintenanceGatekeeper';
+import { SeoHead } from '@/components/SeoHead';
+import { useToolKeyboardAndPaste } from '@/hooks/useToolKeyboardAndPaste';
 
 export interface FileToolPageProps {
   title: string;
@@ -26,22 +34,28 @@ export interface FileToolPageProps {
   acceptedFormats: string[];
   maxSizeMB?: number;
   endpoint: string;
+  outputExtension?: string;
   method?: 'POST';
   extraFields?: React.ReactNode | ((context: {
     file: File | null;
     preview: string | null;
+    pdfPageCount: number | null;
     extraValues: Record<string, string>;
     onChange: (key: string, val: string) => void;
   }) => React.ReactNode);
   canvasContent?: React.ReactNode | ((context: {
     file: File | null;
     preview: string | null;
+    pdfPageCount: number | null;
+    pdfThumb: string | null;
+    isLoadingThumb: boolean;
     result: Record<string, unknown> | null;
     uploading: boolean;
     uploadPercent: number;
     reset: () => void;
   }) => React.ReactNode);
   buildFormData?: (file: File, extra: Record<string, string>) => FormData;
+  validateBeforeProcess?: (file: File, extra: Record<string, string>) => string | null;
   resultRenderer?: (result: unknown) => React.ReactNode;
   previewType?: 'image' | 'audio' | 'video' | 'text' | 'pdf' | 'none';
   processButtonText?: string;
@@ -54,9 +68,11 @@ const FileToolPage: React.FC<FileToolPageProps> = ({
   description,
   icon,
   acceptedFormats,
-  maxSizeMB = 50,
+  maxSizeMB: _maxSizeMB = 50,
   endpoint,
+  outputExtension,
   buildFormData,
+  validateBeforeProcess,
   extraFields,
   canvasContent,
   resultRenderer,
@@ -68,16 +84,62 @@ const FileToolPage: React.FC<FileToolPageProps> = ({
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [pdfThumb, setPdfThumb] = useState<string | null>(null);
+  const [pdfPages, setPdfPages] = useState<Record<number, string>>({});
+  const [currentPreviewPage, setCurrentPreviewPage] = useState<number>(1);
+  const [previewFileId, setPreviewFileId] = useState<string | null>(null);
   const [pdfPageCount, setPdfPageCount] = useState<number | null>(null);
   const [isLoadingThumb, setIsLoadingThumb] = useState(false);
+  const [isLoadingPage, setIsLoadingPage] = useState(false);
+  const previewRequestIdRef = useRef(0);
   const [uploading, setUploading] = useState(false);
   const [uploadPercent, setUploadPercent] = useState(0);
   const [result, setResult] = useState<Record<string, unknown> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [extraValues, setExtraValues] = useState<Record<string, string>>({});
+  const [customFilename, setCustomFilename] = useState<string>('');
   const [activeJobId, setActiveJobId] = useState<string | null>(null);
   const [isCopied, setIsCopied] = useState(false);
   const [hideGuestBanner, setHideGuestBanner] = useState(false);
+
+  // Scroll to Result Card at top when conversion completes, preventing footer clamping
+  useEffect(() => {
+    if (result) {
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+      if (document.documentElement) document.documentElement.scrollTop = 0;
+      if (document.body) document.body.scrollTop = 0;
+
+      const timer = setTimeout(() => {
+        window.scrollTo({ top: 0, left: 0, behavior: 'smooth' });
+      }, 50);
+      return () => clearTimeout(timer);
+    }
+  }, [result]);
+
+  // Compute clean target extension
+  const targetExt = React.useMemo(() => {
+    if (outputExtension) return outputExtension.toLowerCase().replace(/^\./, '').trim();
+    if (extraValues.target_format) return extraValues.target_format.toLowerCase().replace(/^\./, '').trim();
+    if (extraValues.format) return extraValues.format.toLowerCase().replace(/^\./, '').trim();
+    const ep = endpoint.toLowerCase();
+    if (ep.includes('/to-word') || ep.includes('/to-docx')) return 'docx';
+    if (ep.includes('/to-pptx')) return 'pptx';
+    if (ep.includes('/to-excel') || ep.includes('/to-xlsx')) return 'xlsx';
+    if (ep.includes('/to-images') || ep.includes('/to-png')) return 'zip';
+    if (ep.includes('/to-text') || ep.includes('/to-txt')) return 'txt';
+    if (ep.includes('/to-markdown') || ep.includes('/to-md')) return 'md';
+    if (ep.includes('/audio/to-mp3') || ep.includes('/cutter')) return 'mp3';
+    if (ep.includes('/video/to-mp3')) return 'mp3';
+    if (ep.includes('/pdf')) return 'pdf';
+    if (file) return file.name.split('.').pop()?.toLowerCase() || 'pdf';
+    return 'pdf';
+  }, [outputExtension, extraValues, endpoint, file]);
+
+  // Compute smart fallback filename
+  const defaultOutputName = React.useMemo(() => {
+    if (!file) return `document.${targetExt}`;
+    const base = file.name.replace(/\.[^/.]+$/, '');
+    return `${base}.${targetExt}`;
+  }, [file, targetExt]);
 
   const replaceInputRef = useRef<HTMLInputElement>(null);
   const { isAuthenticated } = useAuthStore();
@@ -88,7 +150,7 @@ const FileToolPage: React.FC<FileToolPageProps> = ({
 
   // Stable guest session ID stored in sessionStorage
   const sessionId = React.useMemo(() => {
-    const key = 'docuflow_session_id';
+    const key = 'convertxai_session_id';
     let sid = sessionStorage.getItem(key);
     if (!sid) {
       sid = `sess_${Math.random().toString(36).slice(2)}_${Date.now()}`;
@@ -98,48 +160,89 @@ const FileToolPage: React.FC<FileToolPageProps> = ({
   }, []);
 
   // Derive a stable tool key from the endpoint for sessionStorage dedup
-  const ratingToolKey = `docuflow_rated_${endpoint.replace(/\//g, '_')}`;
+  const ratingToolKey = `convertxai_rated_${endpoint.replace(/\//g, '_')}`;
 
-  // ── SSE real-time job progress streaming ───────────────────────────
+  // ── WebSocket / SSE real-time job progress streaming ───────────────────────────
   useEffect(() => {
     if (!activeJobId) return;
     let sse: EventSource | null = null;
+    let ws: WebSocket | null = null;
+    let active = true;
     const token = localStorage.getItem('access_token') || sessionStorage.getItem('access_token');
-    const url = `/api/jobs/${activeJobId}/stream-progress${token ? `?token=${encodeURIComponent(token)}` : ''}`;
 
+    const handlePayload = (payload: any) => {
+      if (!active) return;
+      if (typeof payload.progress === 'number') {
+        setUploadPercent(Math.round(payload.progress));
+      }
+      if (payload.done || payload.status === 'completed' || payload.status === 'failed') {
+        cleanup();
+        setActiveJobId(null);
+        if (payload.status === 'failed') {
+          setError(payload.error_message || 'Processing failed on server');
+          setUploading(false);
+        }
+      }
+    };
+
+    const cleanup = () => {
+      active = false;
+      if (ws) {
+        try { ws.close(); } catch { /* noop */ }
+        ws = null;
+      }
+      if (sse) {
+        try { sse.close(); } catch { /* noop */ }
+        sse = null;
+      }
+    };
+
+    const fallbackToSSE = () => {
+      if (!active || sse) return;
+      const url = `/api/jobs/${activeJobId}/stream-progress${token ? `?token=${encodeURIComponent(token)}` : ''}`;
+      try {
+        sse = new EventSource(url);
+        sse.onmessage = (evt) => {
+          try {
+            handlePayload(JSON.parse(evt.data));
+          } catch {
+            /* ignore parse errors */
+          }
+        };
+        sse.onerror = () => {
+          cleanup();
+          setActiveJobId(null);
+        };
+      } catch {
+        cleanup();
+      }
+    };
+
+    // Attempt WebSocket connection for instant zero-latency push updates
     try {
-      sse = new EventSource(url);
-
-      sse.onmessage = (evt) => {
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const wsUrl = `${protocol}//${window.location.host}/api/jobs/ws/${activeJobId}${token ? `?token=${encodeURIComponent(token)}` : ''}`;
+      ws = new WebSocket(wsUrl);
+      ws.onmessage = (evt) => {
         try {
-          const payload = JSON.parse(evt.data);
-          if (typeof payload.progress === 'number') {
-            setUploadPercent(Math.round(payload.progress));
-          }
-          if (payload.done || payload.status === 'completed' || payload.status === 'failed') {
-            sse?.close();
-            setActiveJobId(null);
-            if (payload.status === 'failed') {
-              setError(payload.error_message || 'Processing failed on server');
-              setUploading(false);
-            }
-          }
+          handlePayload(JSON.parse(evt.data));
         } catch {
-          /* ignore parse errors */
+          /* ignore */
         }
       };
-
-      sse.onerror = () => {
-        sse?.close();
-        setActiveJobId(null);
+      ws.onerror = () => {
+        fallbackToSSE();
+      };
+      ws.onclose = (evt) => {
+        if (active && evt.code !== 1000) {
+          fallbackToSSE();
+        }
       };
     } catch {
-      /* EventSource fallback */
+      fallbackToSSE();
     }
 
-    return () => {
-      sse?.close();
-    };
+    return cleanup;
   }, [activeJobId]);
 
   // Determine auto-detected media type
@@ -172,10 +275,10 @@ const FileToolPage: React.FC<FileToolPageProps> = ({
     if (f.size > effectiveMaxMB * 1024 * 1024) {
       const sizeMb = (f.size / (1024 * 1024)).toFixed(1);
       if (planKey === 'enterprise') {
-        toast.error(`File size (${sizeMb} MB) exceeds maximum 1 GB limit for Enterprise plan (highest tier).`);
+        setError(`File size (${sizeMb} MB) exceeds maximum 1 GB limit for Enterprise plan (highest tier).`);
       } else {
         const next = getNextPlan(planKey);
-        toast.error(`File too large (${sizeMb} MB). Your ${planKey.toUpperCase()} plan limit is ${effectiveMaxMB} MB. Upgrade to ${next?.name || 'a higher tier'} (${next?.limits.max_file_size_mb || ''} MB) to process larger files.`);
+        setError(`File too large (${sizeMb} MB). Your ${planKey.toUpperCase()} plan limit is ${effectiveMaxMB} MB. Upgrade to ${next?.name || 'a higher tier'} (${next?.limits.max_file_size_mb || ''} MB) to process larger files.`);
       }
       return;
     }
@@ -185,96 +288,181 @@ const FileToolPage: React.FC<FileToolPageProps> = ({
     setError(null);
     setUploadPercent(0);
     setPdfThumb(null);
+    setPdfPages({});
+    setCurrentPreviewPage(1);
+    setPreviewFileId(null);
     setPdfPageCount(null);
+    setIsLoadingPage(false);
+    setCustomFilename(`${f.name.replace(/\.[^/.]+$/, '')}.${targetExt}`);
 
     const detectedType = getFileType(f);
     const objectUrl = URL.createObjectURL(f);
     setPreview(objectUrl);
 
-    // If PDF, fetch a crisp page 1 preview for the document stage
+    // If PDF, inspect total page count locally immediately and fetch multi-page previews
     if (detectedType === 'pdf') {
+      const reqId = ++previewRequestIdRef.current;
+      void inspectPDFLocally(f)
+        .then((meta) => {
+          if (previewRequestIdRef.current !== reqId) return;
+          if (meta && meta.pageCount > 0) {
+            setPdfPageCount((prev) => (prev && prev > meta.pageCount ? prev : meta.pageCount));
+          }
+        })
+        .catch(() => {
+          // Ignore local inspect failures on malformed/mock PDFs
+        });
+
       setIsLoadingThumb(true);
       const fd = new FormData();
       fd.append('file', f);
       fd.append('dpi', '110');
-      fd.append('max_pages', '1');
+      fd.append('start_page', '1');
+      fd.append('max_pages', '10');
+      fd.append('include_text_data', 'false');
 
       apiClient
         .post('/pdf/render-preview', fd, {
           headers: { 'Content-Type': 'multipart/form-data' },
         })
         .then((res) => {
-          if (res.data?.pages?.[0]?.image_data) {
-            setPdfThumb(res.data.pages[0].image_data);
+          if (previewRequestIdRef.current !== reqId) return;
+          const returnedPages: Array<{ page_number?: number; image_data?: string }> = Array.isArray(res.data?.pages)
+            ? res.data.pages
+            : [];
+          const mapped: Record<number, string> = {};
+          returnedPages.forEach((p, idx) => {
+            const pgNum = p.page_number || idx + 1;
+            if (p.image_data) mapped[pgNum] = p.image_data;
+          });
+          if (Object.keys(mapped).length > 0) {
+            setPdfPages(mapped);
+            setPdfThumb(mapped[1] || returnedPages[0]?.image_data || null);
+          }
+          if (res.data?.file_id) {
+            setPreviewFileId(String(res.data.file_id));
           }
           if (res.data?.page_count) {
-            setPdfPageCount(res.data.page_count);
+            setPdfPageCount((prev) =>
+              prev && prev > res.data.page_count ? prev : res.data.page_count
+            );
           }
         })
         .catch(() => {
           // Keep objectUrl fallback
         })
         .finally(() => {
-          setIsLoadingThumb(false);
+          if (previewRequestIdRef.current === reqId) {
+            setIsLoadingThumb(false);
+          }
         });
     }
-  }, [maxSizeMB, getFileType]);
+  }, [effectiveMaxMB, getFileType, planKey, targetExt]);
+
+  const fetchPreviewPageChunk = useCallback((startPage: number, maxPages = 10) => {
+    if (!file) return;
+    const reqId = previewRequestIdRef.current;
+    setIsLoadingPage(true);
+
+    const fd = new FormData();
+    if (previewFileId) {
+      fd.append('file_id', previewFileId);
+    } else {
+      fd.append('file', file);
+    }
+    fd.append('dpi', '110');
+    fd.append('start_page', String(Math.max(1, startPage)));
+    fd.append('max_pages', String(maxPages));
+    fd.append('include_text_data', 'false');
+
+    apiClient
+      .post('/pdf/render-preview', fd, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      })
+      .then((res) => {
+        if (previewRequestIdRef.current !== reqId) return;
+        const returnedPages: Array<{ page_number?: number; image_data?: string }> = Array.isArray(res.data?.pages)
+          ? res.data.pages
+          : [];
+        if (returnedPages.length > 0) {
+          setPdfPages((prev) => {
+            const next = { ...prev };
+            returnedPages.forEach((p, idx) => {
+              const pgNum = p.page_number || startPage + idx;
+              if (p.image_data) next[pgNum] = p.image_data;
+            });
+            return next;
+          });
+        }
+        if (res.data?.file_id && !previewFileId) {
+          setPreviewFileId(String(res.data.file_id));
+        }
+      })
+      .catch(() => {
+        // Keep iframe fallback
+      })
+      .finally(() => {
+        if (previewRequestIdRef.current === reqId) {
+          setIsLoadingPage(false);
+        }
+      });
+  }, [file, previewFileId]);
+
+  const handlePreviewPageChange = useCallback((targetPage: number) => {
+    const total = Math.max(pdfPageCount || 1, Object.keys(pdfPages).length || 1);
+    const clamped = Math.min(Math.max(1, targetPage), total);
+    setCurrentPreviewPage(clamped);
+    if (!pdfPages[clamped] && file) {
+      const chunkStart = Math.max(1, Math.floor((clamped - 1) / 10) * 10 + 1);
+      fetchPreviewPageChunk(chunkStart, 10);
+    }
+  }, [pdfPageCount, pdfPages, file, fetchPreviewPageChunk]);
 
   const onDropRejected = useCallback((rejections: any[]) => {
     if (rejections && rejections.length > 0) {
       const first = rejections[0];
       const errors = first.errors?.map((e: any) => e.message).join(', ') || 'Invalid file type or size';
-      toast.error(`File cannot be accepted: ${errors}`);
+      setError(`File cannot be accepted: ${errors}`);
     }
   }, []);
 
   const location = useLocation();
   useEffect(() => {
-    const passedFile = (location.state as { initialFile?: File })?.initialFile;
+    const passedFile = (location.state as { initialFile?: File; incomingFile?: File })?.initialFile || (location.state as any)?.incomingFile;
     if (passedFile && !file) {
       onDrop([passedFile]);
+      const curState = window.history.state;
+      if (curState && typeof curState === 'object') {
+        window.history.replaceState(
+          {
+            ...curState,
+            usr: {
+              ...(curState.usr || {}),
+              initialFile: undefined,
+              incomingFile: undefined,
+              incomingFiles: undefined,
+            },
+          },
+          document.title
+        );
+      }
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+      if (document.documentElement) document.documentElement.scrollTop = 0;
+      if (document.body) document.body.scrollTop = 0;
     }
   }, [location.state, onDrop, file]);
 
-  // Faster Access 1: Global Clipboard Paste (Ctrl+V anywhere on page)
-  useEffect(() => {
-    const handlePaste = (e: ClipboardEvent) => {
-      const items = e.clipboardData?.items;
-      if (!items) return;
-      for (let i = 0; i < items.length; i++) {
-        if (items[i].kind === 'file') {
-          const pastedFile = items[i].getAsFile();
-          if (pastedFile) {
-            onDrop([pastedFile]);
-            toast.success(`Loaded ${pastedFile.name} from clipboard!`);
-            break;
-          }
-        }
-      }
-    };
-    window.addEventListener('paste', handlePaste);
-    return () => window.removeEventListener('paste', handlePaste);
-  }, [onDrop]);
-
-  // Faster Access 2: Global Keyboard Shortcuts (Enter to process, Esc to reset)
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement;
-      const isInput = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
-
-      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey || !isInput)) {
-        if (file && !uploading && !result) {
-          e.preventDefault();
-          handleProcess();
-        }
-      } else if (e.key === 'Escape') {
-        if (file && !uploading) {
-          reset();
-        }
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+  // Faster Access: Global Ctrl+V Paste, Enter Execution & Esc Reset
+  useToolKeyboardAndPaste({
+    acceptExtensions: acceptedFormats,
+    multiple: false,
+    onPasteFiles: onDrop,
+    pasteToastLabel: title,
+    unsupportedPasteMessage: `Please paste a supported file format (${acceptedFormats.map((f) => f.toUpperCase()).join(', ')}).`,
+    onSubmit: () => handleProcess(),
+    canSubmit: Boolean(file && !uploading && !result),
+    onEscape: () => reset(),
+    canEscape: Boolean(file && !uploading),
   });
 
   const mimeMap: Record<string, string[]> = {
@@ -351,11 +539,20 @@ const FileToolPage: React.FC<FileToolPageProps> = ({
   const handleProcess = async () => {
     if (!file) return;
 
+    if (validateBeforeProcess) {
+      const validationMsg = validateBeforeProcess(file, extraValues);
+      if (validationMsg) {
+        setError(validationMsg);
+        return;
+      }
+    }
+
     setUploading(true);
     setError(null);
     setUploadPercent(0);
 
     try {
+      const finalName = buildFinalFilename(customFilename, defaultOutputName, targetExt);
       const formData = buildFormData
         ? buildFormData(file, extraValues)
         : (() => {
@@ -365,12 +562,17 @@ const FileToolPage: React.FC<FileToolPageProps> = ({
           return fd;
         })();
 
+      if (!formData.has('custom_filename')) {
+        formData.append('custom_filename', finalName);
+      }
+
       const { data } = await uploadWithProgress(endpoint, formData, setUploadPercent);
 
       if (data?.job_id) {
         setActiveJobId(data.job_id);
       }
 
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
       setResult(data);
 
       const alreadyRated = sessionStorage.getItem(ratingToolKey);
@@ -380,21 +582,27 @@ const FileToolPage: React.FC<FileToolPageProps> = ({
     } catch (err: unknown) {
       const msg = getUserFriendlyErrorMessage(err);
       setError(msg);
-      toast.error(msg);
     } finally {
       setUploading(false);
     }
   };
 
   const reset = () => {
+    previewRequestIdRef.current += 1;
     setFile(null);
     setPreview(null);
     setPdfThumb(null);
+    setPdfPages({});
+    setCurrentPreviewPage(1);
+    setPreviewFileId(null);
     setPdfPageCount(null);
+    setIsLoadingThumb(false);
+    setIsLoadingPage(false);
     setResult(null);
     setError(null);
     setUploadPercent(0);
     setShowRating(false);
+    setCustomFilename('');
     if (preview) URL.revokeObjectURL(preview);
   };
 
@@ -408,7 +616,6 @@ const FileToolPage: React.FC<FileToolPageProps> = ({
     const url = getDownloadUrlWithToken(String(result.download_url), String(result.filename || 'download'));
     navigator.clipboard.writeText(url);
     setIsCopied(true);
-    toast.success('Download link copied to clipboard!');
     setTimeout(() => setIsCopied(false), 2000);
   };
 
@@ -428,6 +635,7 @@ const FileToolPage: React.FC<FileToolPageProps> = ({
             ? (extraFields as any)({
               file,
               preview,
+              pdfPageCount,
               extraValues,
               onChange: (k: string, v: string) => setExtraValues((prev) => ({ ...prev, [k]: v })),
             })
@@ -452,78 +660,118 @@ const FileToolPage: React.FC<FileToolPageProps> = ({
     );
   };
 
+  const { isToolInMaintenance, getToolMaintenanceInfo } = useMaintenanceStore();
+  const { t } = useTranslation();
+  const pathParts = location.pathname.replace('/tools/', '').split('/').filter(Boolean);
+  const inferredToolId = pathParts.join('-');
+
+  const toolEntry = React.useMemo(() => {
+    return (
+      findToolForPath(location.pathname, location.search) ||
+      ALL_TOOLS.find(
+        (item) =>
+          item.id === inferredToolId ||
+          item.route === location.pathname ||
+          item.title.toLowerCase() === title.toLowerCase()
+      )
+    );
+  }, [inferredToolId, location.pathname, location.search, title]);
+
+  const resolvedToolId = toolEntry?.id || inferredToolId;
+
+  const displayTitle = toolEntry
+    ? t(`toolsCatalog.${toolEntry.id}.title`, title)
+    : t(`toolsCatalog.${inferredToolId}.title`, title);
+
+  const displayDescription = toolEntry
+    ? t(`toolsCatalog.${toolEntry.id}.desc`, description)
+    : t(`toolsCatalog.${inferredToolId}.desc`, description);
+
+  const isMaintenance = isToolInMaintenance(inferredToolId) || isToolInMaintenance(title.toLowerCase());
+
+  if (isMaintenance) {
+    const info = getToolMaintenanceInfo(inferredToolId);
+    return (
+      <div className="pt-[66px] sm:pt-[72px] pb-4 sm:pb-6 px-4 relative z-10">
+        <ToolMaintenanceNotice
+          toolName={displayTitle}
+          reason={info.reason}
+          eta={info.eta}
+        />
+      </div>
+    );
+  }
+
   return (
-    <div className="min-h-screen pt-20 pb-16 sm:pb-20 px-3 sm:px-4 lg:px-8 relative z-10 text-slate-900 overflow-x-hidden">
-      <div className="max-w-7xl mx-auto space-y-6">
+    <div className="pt-[66px] sm:pt-[72px] pb-4 sm:pb-6 px-3 sm:px-4 lg:px-8 relative z-10 text-slate-900 dark:text-slate-100 overflow-x-hidden">
+      <SeoHead title={displayTitle} description={displayDescription} />
+      <div className="max-w-7xl mx-auto space-y-2.5 sm:space-y-3">
         {/* ── 1. FAST-ACCESS TOP COMMAND BAR ────────────────────────────────────── */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200/80">
-          <div className="flex items-center gap-3">
-            <BackToToolsButton />
-            <div className="h-5 w-px bg-slate-200 hidden sm:block" />
-            <div className="flex items-center gap-2 text-xs font-mono text-slate-500">
-              <span className="font-semibold text-slate-700">{title}</span>
+        <div className="flex items-center justify-between gap-2.5 sm:gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <BackToToolsButton
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white text-xs sm:text-sm font-semibold transition-all shadow-2xs border border-slate-200/80 dark:border-slate-700/80 whitespace-nowrap shrink-0"
+            />
+            <div className="h-4 w-px bg-slate-200 dark:bg-slate-800 hidden sm:block" />
+            <div className="hidden sm:flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
+              <span className="font-bold text-slate-800 dark:text-slate-200">{displayTitle}</span>
               <span>•</span>
-              <span className="text-slate-400">Workbench Studio</span>
+              <span className="text-slate-400 dark:text-slate-500">ConvertXAI Studio</span>
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 flex-wrap">
+          <div className="flex items-center gap-2.5 shrink-0">
             {/* Keyboard shortcut hint */}
-            <div className="hidden md:flex items-center gap-1.5 text-[11px] font-mono text-slate-500 bg-slate-100 border border-slate-200 px-2.5 py-1 rounded-lg">
-              <span>Shortcuts:</span>
-              <kbd className="bg-white px-1.5 py-0.5 rounded border border-slate-300 shadow-2xs font-semibold text-slate-700">Enter ↵</kbd>
-              <span>Run</span>
-              <kbd className="bg-white px-1.5 py-0.5 rounded border border-slate-300 shadow-2xs font-semibold text-slate-700">Esc</kbd>
-              <span>Reset</span>
+            <div className="hidden md:flex items-center gap-1.5 text-[11px] font-mono text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2.5 py-1 rounded-lg">
+              <span>{t('common.shortcuts', 'Shortcuts:')}</span>
+              <kbd className="bg-white dark:bg-slate-700 px-1.5 py-0.5 rounded border border-slate-300 dark:border-slate-600 shadow-2xs font-semibold text-slate-700 dark:text-slate-200">Enter ↵</kbd>
+              <span>{t('common.run', 'Run')}</span>
+              <kbd className="bg-white dark:bg-slate-700 px-1.5 py-0.5 rounded border border-slate-300 dark:border-slate-600 shadow-2xs font-semibold text-slate-700 dark:text-slate-200">Esc</kbd>
+              <span>{t('common.reset', 'Reset')}</span>
             </div>
 
             {/* Model Tier Badge */}
             <div
-              className={`flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full border shadow-2xs ${modelTier.isAdmin
-                ? 'bg-amber-50 text-amber-700 border-amber-200'
-                : 'bg-brand-50 text-brand-700 border-brand-200'
+              className={`flex items-center gap-1.5 text-[11px] sm:text-xs font-semibold px-2.5 sm:px-3 py-1 rounded-full border shadow-2xs whitespace-nowrap shrink-0 ${modelTier.isAdmin
+                ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800'
+                : 'bg-brand-50 dark:bg-brand-950/60 text-brand-700 dark:text-brand-300 border-brand-200 dark:border-brand-800'
                 }`}
               id="tool-model-badge"
             >
               {modelTier.isAdmin ? (
-                <ShieldCheck className="w-3.5 h-3.5 text-amber-600" />
-              ) : (
-                <Sparkles className="w-3.5 h-3.5 text-brand-600" />
-              )}
-              <span>{modelTier.isAdmin ? `Advanced • ${modelTier.renderDpi} DPI` : 'ConvertX Engine • Smart'}</span>
+                <ShieldCheck className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+              ) : null}
+              <span className="sm:hidden">{modelTier.isAdmin ? `Pro • ${modelTier.renderDpi} DPI` : 'Smart Engine'}</span>
+              <span className="hidden sm:inline">{modelTier.isAdmin ? `Advanced • ${modelTier.renderDpi} DPI` : 'ConvertX Engine • Smart'}</span>
             </div>
           </div>
         </div>
 
         {/* ── 2. NON-INTRUSIVE SLIM GUEST BANNER ─────────────────────────────────── */}
         {!isAuthenticated && !hideGuestBanner && (
-          <div className="rounded-xl px-4 py-2.5 bg-gradient-to-r from-blue-50/90 via-indigo-50/70 to-slate-50 border border-blue-200/80 flex items-center justify-between gap-3 text-xs sm:text-sm text-slate-700 shadow-2xs">
-            <div className="flex items-center gap-2 min-w-0">
-              <Info className="w-4 h-4 text-blue-600 flex-shrink-0" />
-              <p className="truncate">
-                <span className="font-semibold text-slate-900">Guest Mode:</span> Files are processed privately. {' '}
-                <Link to="/login" className="font-bold text-blue-600 hover:underline">Login</Link> or{' '}
-                <Link to="/register" className="font-bold text-blue-600 hover:underline">Create Account</Link> to save to dashboard history.
-              </p>
-            </div>
-            <button
-              onClick={() => setHideGuestBanner(true)}
-              className="text-slate-400 hover:text-slate-600 p-1 rounded-md hover:bg-slate-200/60 transition-colors cursor-pointer"
-              title="Dismiss banner"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
+          <GuestModeBanner onDismiss={() => setHideGuestBanner(true)} />
         )}
 
         {/* Optional Top Content (e.g. Conversion Mode Switcher) */}
         {topContent && <div>{topContent}</div>}
 
         {/* ── 3. DYNAMIC WORKBENCH (CENTERED INITIAL DROPZONE OR HORIZONTAL STUDIO) ── */}
+        {!file && error && (
+          <div className="mb-4 p-4 rounded-2xl bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-900 text-red-700 dark:text-red-300 text-sm font-semibold flex items-center justify-between shadow-2xs">
+            <span>{error}</span>
+            <button
+              type="button"
+              onClick={() => setError(null)}
+              className="text-red-400 hover:text-red-700 p-1"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
         {!file ? (
           <ToolDropZone
-            title={title}
-            description={description}
+            title={displayTitle}
+            description={displayDescription}
             icon={icon}
             acceptedFormats={acceptedFormats}
             maxSizeMB={effectiveMaxMB}
@@ -541,6 +789,11 @@ const FileToolPage: React.FC<FileToolPageProps> = ({
               preview={preview}
               activeFileType={activeFileType}
               pdfThumb={pdfThumb}
+              pdfPages={pdfPages}
+              currentPage={currentPreviewPage}
+              onPageChange={handlePreviewPageChange}
+              isLoadingPage={isLoadingPage}
+              onRequestPageRange={fetchPreviewPageChunk}
               pdfPageCount={pdfPageCount}
               isLoadingThumb={isLoadingThumb}
               replaceInputRef={replaceInputRef}
@@ -555,6 +808,12 @@ const FileToolPage: React.FC<FileToolPageProps> = ({
               canvasContext={{
                 file,
                 preview,
+                pdfPageCount,
+                pdfThumb,
+                pdfPages,
+                currentPage: currentPreviewPage,
+                onPageChange: handlePreviewPageChange,
+                isLoadingThumb,
                 result,
                 uploading,
                 uploadPercent,
@@ -566,24 +825,36 @@ const FileToolPage: React.FC<FileToolPageProps> = ({
                 RIGHT COLUMN (CONTROL DECK & ACTION CONSOLE) — Equal 50% Width on Desktop
             ══════════════════════════════════════════════════════════════════════ */}
             <div className="lg:col-span-6 xl:col-span-6">
-              <div className="sticky top-24 space-y-5">
+              <div className="sticky top-20 space-y-4">
 
                 {/* Tool Parameters & Action Card */}
-                <div className="rounded-3xl bg-white border border-slate-200/90 shadow-xl p-6 sm:p-7 space-y-6">
+                <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 shadow-xl p-4 sm:p-5 space-y-3">
 
                   {/* 1. Tool Identity Header */}
-                  <div className="flex items-start gap-3.5 pb-4 border-b border-slate-100">
-                    <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-brand-50 to-indigo-50 border border-brand-100 flex items-center justify-center text-2xl flex-shrink-0 shadow-2xs">
+                  <div className="flex items-start gap-3">
+                    <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-brand-50 to-indigo-50 dark:from-brand-950/60 dark:to-indigo-950/40 border border-brand-100 dark:border-slate-700 flex items-center justify-center text-2xl flex-shrink-0 shadow-2xs">
                       {icon}
                     </div>
                     <div className="min-w-0">
-                      <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight leading-tight">{title}</h1>
-                      <p className="text-slate-500 text-xs mt-0.5 line-clamp-2">{description}</p>
+                      <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight leading-tight">{displayTitle}</h1>
+                      <p className="text-slate-500 dark:text-slate-400 text-xs mt-0.5 line-clamp-2">{displayDescription}</p>
                     </div>
                   </div>
 
                   {/* 2. Tool Options & Settings (extraFields) */}
                   {!result && renderExtraFields()}
+
+                  {/* 2B. Custom Output Filename */}
+                  {!result && (
+                    <CustomOutputNameField
+                      value={customFilename}
+                      onChange={setCustomFilename}
+                      extension={targetExt}
+                      defaultName={defaultOutputName}
+                      placeholder={defaultOutputName}
+                      onResetDefault={() => setCustomFilename(defaultOutputName)}
+                    />
+                  )}
 
                   {/* 3. Primary Execution Controls & State */}
                   {!result && (
@@ -592,7 +863,7 @@ const FileToolPage: React.FC<FileToolPageProps> = ({
                       uploading={uploading}
                       uploadPercent={uploadPercent}
                       processButtonText={processButtonText}
-                      defaultButtonText={title.replace(/Studio|Tool|Engine/gi, '').trim() || 'Execute'}
+                      defaultButtonText={displayTitle.replace(/Studio|Tool|Engine/gi, '').trim() || t('common.convertNow', 'Convert Now')}
                       onProcess={handleProcess}
                       error={error}
                     />
@@ -606,16 +877,23 @@ const FileToolPage: React.FC<FileToolPageProps> = ({
                       onCopyLink={handleCopyLink}
                       isCopied={isCopied}
                       onReset={reset}
+                      customFilename={customFilename}
+                      targetExtension={targetExt}
+                      showSecurityFooter={false}
+                      toolId={resolvedToolId}
+                      toolName={displayTitle}
                     />
                   )}
 
-                  {/* Footer Security Guarantee */}
-                  <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400 font-mono">
+                  {/* Footer Security Guarantee (single unified footer) */}
+                  <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 flex-wrap text-[11px] text-slate-400 font-mono">
                     <span className="flex items-center gap-1">
-                      <Lock className="w-3 h-3 text-slate-400" />
-                      <span>256-bit SSL Encrypted</span>
+                      <Lock className="w-3 h-3 text-slate-400 shrink-0" />
+                      <span>
+                        {t('toolDetails.ssl256Encrypted', '256-bit SSL Encrypted')} • {t('common.autoDeletes', 'Auto-deletes in 2 hours')}
+                      </span>
                     </span>
-                    <span>Zero-Retention Policy</span>
+                    <span>{t('toolDetails.zeroRetentionPolicy', 'Zero-Retention Policy')}</span>
                   </div>
                 </div>
 

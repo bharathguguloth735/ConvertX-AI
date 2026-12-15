@@ -2,6 +2,7 @@ import React from 'react';
 import { RefreshCw } from 'lucide-react';
 import BackToToolsButton from '@/components/BackToToolsButton';
 import { ToolDropZone } from '../common/ToolDropZone';
+import { GuestModeBanner } from '../common/GuestModeBanner';
 import { ActiveToolMode } from './types';
 
 export interface StudioDropZoneProps {
@@ -20,14 +21,16 @@ export const StudioDropZone: React.FC<StudioDropZoneProps> = ({
   isProcessing,
 }) => {
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col pt-16 sm:pt-20 pb-16 px-4">
-      <div className="max-w-7xl mx-auto w-full mb-6">
+    <div className="bg-transparent relative z-10 text-slate-900 dark:text-slate-100 flex flex-col pt-[66px] sm:pt-[72px] pb-4 sm:pb-6 px-3 sm:px-4">
+      <div className="max-w-7xl mx-auto w-full mb-3">
         <BackToToolsButton
           defaultCategory="pdf"
           label="Back to PDF Tools"
-          className="text-xs font-semibold text-slate-600 hover:text-slate-900 bg-white hover:bg-slate-100 px-3 py-1.5 rounded-xl border border-slate-200/90 shadow-2xs inline-flex items-center gap-1.5 transition"
+          className="text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 px-3 py-1.5 rounded-xl border border-slate-200/80 dark:border-slate-700/80 shadow-2xs inline-flex items-center gap-1.5 transition"
         />
       </div>
+
+      <GuestModeBanner className="max-w-7xl mx-auto w-full mb-3.5 sm:mb-4" />
 
       <ToolDropZone
         title={

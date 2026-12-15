@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { render, screen } from '@testing-library/react';
 import { routesConfig } from '../routesConfig';
 
 describe('Routes Configuration', () => {
@@ -43,11 +44,11 @@ describe('Routes Configuration', () => {
     }
   });
 
-  it('should have all AI tool routes', () => {
+  it('should have all AI tool routes excluding removed Document Summarizer', () => {
     const aiPaths = [
       '/tools/ai/analyzer',
-      '/tools/ai/summarize',
       '/tools/ai/ask-document',
+      '/tools/ai/ask',
       '/tools/ai/invoice',
       '/tools/ai/resume',
       '/tools/ai/translate',
@@ -56,6 +57,8 @@ describe('Routes Configuration', () => {
       const route = routesConfig.find((r) => r.path === path);
       expect(route, `Missing AI route: ${path}`).toBeDefined();
     }
+    expect(routesConfig.find((r) => r.path === '/tools/ai/summarize')).toBeUndefined();
+    expect(routesConfig.find((r) => r.path === '/tools/ai/summarize-image')).toBeUndefined();
   });
 
   it('should have media tool routes (image, audio, video)', () => {
@@ -75,7 +78,7 @@ describe('Routes Configuration', () => {
   });
 
   it('should have legal pages', () => {
-    const legalPaths = ['/privacy', '/terms', '/refund', '/cookies', '/accessibility'];
+    const legalPaths = ['/privacy', '/terms', '/cancellation', '/refund', '/cookies', '/accessibility'];
     for (const path of legalPaths) {
       const route = routesConfig.find((r) => r.path === path);
       expect(route, `Missing legal route: ${path}`).toBeDefined();
@@ -87,6 +90,16 @@ describe('Routes Configuration', () => {
     for (const path of mobilePaths) {
       const route = routesConfig.find((r) => r.path === path);
       expect(route, `Missing mobile route: ${path}`).toBeDefined();
+    }
+  });
+
+  it('should expose public /careers portal while keeping internal employee routes private', () => {
+    const careersRoute = routesConfig.find((r) => r.path === '/careers');
+    expect(careersRoute).toBeDefined();
+
+    for (const path of ['/join', '/employees/join', '/employees/validate', '/validate-employee']) {
+      const route = routesConfig.find((r) => r.path === path);
+      expect(route, `Public employee route should not exist: ${path}`).toBeUndefined();
     }
   });
 
@@ -114,5 +127,27 @@ describe('Routes Configuration', () => {
       const route = routesConfig.find((r) => r.path === path);
       expect(route, `Missing legacy redirect: ${path}`).toBeDefined();
     }
+  });
+
+  it('should wrap lazy tool and dashboard routes with ErrorBoundary and Suspense recovery', () => {
+    const guardedPaths = ['/', '/tools', '/tools/pdf/merge', '/tools/ocr', '/tools/ai/analyzer', '/pricing', '/dashboard'];
+    for (const path of guardedPaths) {
+      const route = routesConfig.find((r) => r.path === path);
+      expect(route, `Missing route: ${path}`).toBeDefined();
+      const element = route?.element as { props?: { section?: string; sectionName?: string } } | undefined;
+      expect(
+        element?.props?.section || element?.props?.sectionName,
+        `Expected ErrorBoundary wrapper on ${path}`,
+      ).toBeTruthy();
+    }
+
+    const dashboardRoute = routesConfig.find((r) => r.path === '/dashboard');
+    const filesChild = dashboardRoute?.children?.find((c) => c.path === 'files');
+    const filesEl = filesChild?.element as { props?: { section?: string } } | undefined;
+    expect(filesEl?.props?.section).toBe('My Files');
+
+    const toolsRoute = routesConfig.find((r) => r.path === '/tools');
+    render(toolsRoute?.element as React.ReactElement);
+    expect(screen.getByRole('status', { name: /loading convertx ai workspace/i })).toBeInTheDocument();
   });
 });

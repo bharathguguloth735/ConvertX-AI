@@ -1,5 +1,5 @@
 /**
- * DocuFlow AI — Client-Side PDF Engine
+ * ConvertXAI — Client-Side PDF Engine
  * Zero-upload in-browser PDF manipulation powered by pdf-lib.
  * All processing stays in device memory — no files leave the browser.
  */
@@ -281,6 +281,76 @@ export function downloadLocalPDF(result: LocalPDFResult): void {
   a.download = result.filename;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+/**
+ * Combine multiple image files into a single PDF document entirely within the browser.
+ */
+export async function imagesToPDFLocally(
+  files: File[],
+  pageSize: 'fit' | 'a4' | 'letter' = 'a4',
+  margin: 'none' | 'small' | 'large' = 'small'
+): Promise<LocalPDFResult> {
+  const pdfDoc = await PDFDocument.create();
+
+  const PAGE_SIZES: Record<string, [number, number]> = {
+    a4: [595.28, 841.89],
+    letter: [612, 792],
+  };
+
+  const MARGINS: Record<string, number> = {
+    none: 0,
+    small: 20,
+    large: 40,
+  };
+
+  const marginPt = MARGINS[margin] ?? 20;
+
+  for (const file of files) {
+    const buffer = await file.arrayBuffer();
+    let image;
+    if (file.type === 'image/jpeg' || /\.jpe?g$/i.test(file.name)) {
+      image = await pdfDoc.embedJpg(buffer);
+    } else if (file.type === 'image/png' || /\.png$/i.test(file.name)) {
+      image = await pdfDoc.embedPng(buffer);
+    } else {
+      continue;
+    }
+
+    if (!image) continue;
+
+    let pageWidth: number;
+    let pageHeight: number;
+
+    if (pageSize === 'fit') {
+      pageWidth = image.width + marginPt * 2;
+      pageHeight = image.height + marginPt * 2;
+    } else {
+      const dims = PAGE_SIZES[pageSize] || PAGE_SIZES.a4;
+      pageWidth = dims[0];
+      pageHeight = dims[1];
+    }
+
+    const page = pdfDoc.addPage([pageWidth, pageHeight]);
+
+    const maxWidth = pageWidth - marginPt * 2;
+    const maxHeight = pageHeight - marginPt * 2;
+    const scale = Math.min(maxWidth / image.width, maxHeight / image.height, 1);
+    const scaledWidth = image.width * scale;
+    const scaledHeight = image.height * scale;
+
+    const x = marginPt + (maxWidth - scaledWidth) / 2;
+    const y = marginPt + (maxHeight - scaledHeight) / 2;
+
+    page.drawImage(image, {
+      x,
+      y,
+      width: scaledWidth,
+      height: scaledHeight,
+    });
+  }
+
+  return serializePDF(pdfDoc, 'images_document.pdf');
 }
 
 

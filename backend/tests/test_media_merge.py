@@ -1,16 +1,16 @@
 """
-Unit and integration tests for DocuFlow AI Audio & Video Merge & Convert Suite.
+Unit and integration tests for ConvertXAI Audio & Video Merge & Convert Suite.
 Tests Audio Merger, Video Merger, and Video Format Converter endpoints.
 """
+
 import io
 import subprocess
-import pytest
-from httpx import AsyncClient, ASGITransport
 
+import pytest
 from app.main import app
 from app.services.audio.audio_service import AudioService
 from app.services.video.video_service import VideoService
-from app.services.storage.storage_service import storage
+from httpx import ASGITransport, AsyncClient
 
 
 @pytest.fixture(scope="module")
@@ -18,11 +18,16 @@ def sample_audio_bytes():
     """Generate a valid 2-second test MP3 file using FFmpeg."""
     ffmpeg = AudioService._get_ffmpeg()
     cmd = [
-        ffmpeg, "-y",
-        "-f", "lavfi",
-        "-i", "sine=frequency=440:duration=2",
-        "-c:a", "libmp3lame",
-        "-f", "mp3",
+        ffmpeg,
+        "-y",
+        "-f",
+        "lavfi",
+        "-i",
+        "sine=frequency=440:duration=2",
+        "-c:a",
+        "libmp3lame",
+        "-f",
+        "mp3",
         "pipe:1",
     ]
     proc = subprocess.run(cmd, capture_output=True, check=True)
@@ -34,11 +39,26 @@ def sample_video_bytes():
     """Generate a valid 2-second test MP4 video with lavfi."""
     ffmpeg = AudioService._get_ffmpeg()
     cmd = [
-        ffmpeg, "-y",
-        "-f", "lavfi", "-i", "testsrc=duration=2:size=320x240:rate=10",
-        "-f", "lavfi", "-i", "sine=frequency=1000:duration=2",
-        "-c:v", "libx264", "-c:a", "aac", "-pix_fmt", "yuv420p",
-        "-f", "mp4", "-movflags", "+frag_keyframe+empty_moov",
+        ffmpeg,
+        "-y",
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc=duration=2:size=320x240:rate=10",
+        "-f",
+        "lavfi",
+        "-i",
+        "sine=frequency=1000:duration=2",
+        "-c:v",
+        "libx264",
+        "-c:a",
+        "aac",
+        "-pix_fmt",
+        "yuv420p",
+        "-f",
+        "mp4",
+        "-movflags",
+        "+frag_keyframe+empty_moov",
         "pipe:1",
     ]
     proc = subprocess.run(cmd, capture_output=True, check=True)

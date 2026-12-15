@@ -8,7 +8,7 @@ if hasattr(sys.stdout, "reconfigure"):
 
 def test_endpoints():
     print("--- Running AI Endpoints Tests ---")
-    boundary = "----DocuFlowTestBoundary"
+    boundary = "----convertxaiTestBoundary"
 
     # 1. Test Classify
     body_classify = (

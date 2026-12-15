@@ -1,4 +1,4 @@
-FROM python:3.11-slim
+FROM python:3.13-slim
 
 WORKDIR /app
 
@@ -45,8 +45,9 @@ EXPOSE 8000
 
 # Healthcheck: poll /health every 30s, fail after 3 consecutive misses
 HEALTHCHECK --interval=30s --timeout=10s --retries=3 --start-period=40s \
-    CMD curl -f http://localhost:8000/health || exit 1
+    CMD curl -f http://127.0.0.1:${PORT:-8000}/health || exit 1
 
 # Default: production uvicorn (no --reload)
+# Honor Railway/platform dynamic PORT and forwarded TLS headers from edge proxies.
 # Override CMD in docker-compose.yml for development reload behaviour
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "2"]
+CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --workers 2 --proxy-headers --forwarded-allow-ips='*'"]

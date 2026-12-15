@@ -1,0 +1,127 @@
+# Helm Values — Staging Environment Override
+# Usage: helm upgrade --install convertxai-staging ./deploy/helm/convertxai -f ./deploy/helm/convertxai/values-staging.yaml
+
+global:
+  environment: staging
+  domain: staging.convertxai.com
+
+replicaCount:
+  api: 2
+  worker: 2
+  frontend: 1
+
+image:
+  api:
+    repository: ghcr.io/convertxai/api
+    pullPolicy: Always
+    tag: "staging"
+  frontend:
+    repository: ghcr.io/convertxai/frontend
+    pullPolicy: Always
+    tag: "staging"
+  worker:
+    repository: ghcr.io/convertxai/worker
+    pullPolicy: Always
+    tag: "staging"
+
+ingress:
+  enabled: true
+  className: "nginx"
+  annotations:
+    kubernetes.io/ingress.class: nginx
+    cert-manager.io/cluster-issuer: letsencrypt-staging
+    nginx.ingress.kubernetes.io/proxy-body-size: "250m"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "300"
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+  hosts:
+    - host: staging.convertxai.com
+      paths:
+        - path: /api
+          pathType: Prefix
+          service: api
+        - path: /health
+          pathType: Prefix
+          service: api
+        - path: /
+          pathType: Prefix
+          service: frontend
+  tls:
+    - secretName: convertxai-staging-tls
+      hosts:
+        - staging.convertxai.com
+
+resources:
+  api:
+    limits:
+      cpu: 1000m
+      memory: 1024Mi
+    requests:
+      cpu: 250m
+      memory: 256Mi
+  worker:
+    limits:
+      cpu: 2000m
+      memory: 2048Mi
+    requests:
+      cpu: 500m
+      memory: 512Mi
+  frontend:
+    limits:
+      cpu: 250m
+      memory: 256Mi
+    requests:
+      cpu: 50m
+      memory: 64Mi
+
+autoscaling:
+  enabled: true
+  api:
+    minReplicas: 2
+    maxReplicas: 6
+    targetCPUUtilizationPercentage: 80
+  worker:
+    minReplicas: 2
+    maxReplicas: 8
+    targetCPUUtilizationPercentage: 80
+
+env:
+  APP_ENV: staging
+  DEBUG: "false"
+  CORS_ORIGINS: "https://staging.convertxai.com"
+
+deploymentStrategy:
+  type: "RollingUpdate"
+  canary:
+    enabled: false
+  blueGreen:
+    enabled: false
+
+# Staging Secrets Configuration — Injected via ExternalSecrets or CI/CD parameters
+secrets:
+  secretName: convertxai-staging-secrets
+  sealedSecrets:
+    enabled: false
+  externalSecrets:
+    enabled: true
+    refreshInterval: "1h"
+    secretStoreRef:
+      name: convertxai-staging-secretstore
+      kind: SecretStore
+    remoteKey: "staging/convertxai"
+    keys:
+      - secretKey: APP_SECRET_KEY
+        property: APP_SECRET_KEY
+      - secretKey: JWT_SECRET
+        property: JWT_SECRET
+      - secretKey: DATABASE_URL
+        property: DATABASE_URL
+      - secretKey: REDIS_URL
+        property: REDIS_URL
+      - secretKey: CELERY_BROKER_URL
+        property: CELERY_BROKER_URL
+      - secretKey: CELERY_RESULT_BACKEND
+        property: CELERY_RESULT_BACKEND
+  standardSecret:
+    enabled: false
+    data: {}
+

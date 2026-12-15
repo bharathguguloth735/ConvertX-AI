@@ -1,4 +1,4 @@
-// DocuFlow AI — InvoiceAIPage
+// ConvertXAI — InvoiceAIPage
 import React, { useState, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { useDropzone } from 'react-dropzone';
@@ -6,13 +6,11 @@ import {
   Upload,
   Loader2,
   Download,
-  Sparkles,
   AlertCircle,
   Copy,
   Check,
   FileSpreadsheet,
   Receipt,
-  Info,
   CheckCircle2,
   RefreshCw,
   ZoomIn,
@@ -25,11 +23,20 @@ import { useAuthStore } from '@/store/authStore';
 import toast from 'react-hot-toast';
 import { Link } from 'react-router-dom';
 import { BackToToolsButton } from '@/components/BackToToolsButton';
+import { GuestModeBanner } from '@/tools/common/GuestModeBanner';
 import { ToolDropZone } from '@/tools/common/ToolDropZone';
+import { useAICredits } from '@/hooks/useAICredits';
+import { AICreditTrackerBanner } from '@/components/ai/AICreditTracker';
+import { AICreditGateModal } from '@/components/ai/AICreditGateModal';
+import { useToolKeyboardAndPaste } from '@/hooks/useToolKeyboardAndPaste';
 
 // ─── Invoice AI ───────────────────────────────────────────────────────────────
 
 export const InvoiceAIPage: React.FC = () => {
+  const aiCredits = useAICredits({
+    primaryProcess: 'extract_invoice',
+    processLabel: 'Invoice Extract',
+  });
   const [result, setResult] = useState<Record<string, unknown> | null>(null);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -57,6 +64,7 @@ export const InvoiceAIPage: React.FC = () => {
   const onDrop = async (files: File[]) => {
     const f = files[0];
     if (!f) return;
+    if (!aiCredits.ensureCanRun('extract_invoice', 'Invoice Extract')) return;
     setSelectedFile(f);
     setUploading(true);
     setUploadedFileName(f.name);
@@ -68,12 +76,19 @@ export const InvoiceAIPage: React.FC = () => {
       const { data } = await uploadWithProgress('/ai/extract-invoice', fd, () => {});
       setResult(data);
       setError(null);
+      aiCredits.syncCredits(data?.credits);
       toast.success('Invoice data successfully extracted!');
     } catch (err: any) {
       console.error('Invoice analysis error:', err);
       const msg = err?.response?.data?.detail || err?.message || 'Failed to extract invoice data. Please try again.';
-      setError(typeof msg === 'string' ? msg : JSON.stringify(msg));
-      toast.error('Invoice extraction failed');
+      const msgText = typeof msg === 'string' ? msg : JSON.stringify(msg);
+      if (aiCredits.handleAIError(err, 'Invoice extraction failed')) {
+        setSelectedFile(null);
+        setUploadedFileName(null);
+        setError(null);
+      } else {
+        setError(msgText);
+      }
     } finally {
       setUploading(false);
     }
@@ -158,6 +173,19 @@ export const InvoiceAIPage: React.FC = () => {
     maxFiles: 1,
   });
 
+  useToolKeyboardAndPaste({
+    acceptExtensions: ['pdf', 'jpg', 'jpeg', 'png', 'webp'],
+    multiple: false,
+    onPasteFiles: onDrop,
+    pasteToastLabel: 'Invoice AI',
+    unsupportedPasteMessage: 'Please paste a PDF or image (JPG, PNG, WebP) invoice.',
+    onSubmit: () => retryExtraction(),
+    canSubmit: Boolean(selectedFile && !uploading && !result && !aiCredits.gateReason),
+    onEscape: () => handleClear(),
+    canEscape: Boolean((selectedFile || result) && !uploading),
+    disabled: Boolean(aiCredits.gateReason),
+  });
+
   const extracted = (result as { extracted?: Record<string, any> })?.extracted;
   const validation = (result as {
     validation?: { flags: { type: string; message: string; field?: string }[]; flag_count: number };
@@ -185,39 +213,49 @@ export const InvoiceAIPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen pt-20 pb-16 px-3 sm:px-4 lg:px-8 relative z-10 text-slate-900 overflow-x-hidden">
-      <div className="max-w-7xl mx-auto space-y-6">
+    <div className="pt-[62px] sm:pt-[64px] lg:pt-[70px] pb-4 sm:pb-6 px-3 sm:px-4 lg:px-8 relative z-10 text-slate-900 overflow-x-hidden">
+      <div className="max-w-7xl mx-auto space-y-1.5 sm:space-y-2">
         {/* Navigation & Header Status */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200/80">
-          <div className="flex items-center gap-3">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
             <BackToToolsButton defaultCategory="ai" />
-            <div className="h-5 w-px bg-slate-200 hidden sm:block" />
-            <div className="flex items-center gap-2 text-xs font-mono text-slate-500">
-              <span className="font-semibold text-slate-700">Invoice AI</span>
-              <span>•</span>
-              <span className="text-slate-400">Financial Intelligence</span>
+            <div className="hidden md:flex items-center gap-2 text-xs text-slate-500 font-medium whitespace-nowrap">
+              <span className="font-bold text-slate-800">Invoice AI</span>
+              <span className="text-slate-300">•</span>
+              <span className="text-slate-500">Financial Intelligence</span>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 text-xs font-semibold px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 shadow-2xs">
-            <Receipt className="w-3.5 h-3.5 text-emerald-600" />
-            <span>AI Invoice Extractor</span>
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 sm:gap-2 text-xs font-semibold px-2.5 sm:px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 shadow-2xs whitespace-nowrap">
+              <Receipt className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+              <span>AI Invoice Extractor</span>
+            </div>
           </div>
         </div>
 
-        {/* Guest Mode Banner */}
-        {!isAuthenticated && (
-          <div className="rounded-xl px-4 py-2.5 bg-gradient-to-r from-emerald-50/90 via-teal-50/70 to-slate-50 border border-emerald-200/80 flex items-center justify-between gap-3 text-xs sm:text-sm text-slate-700 shadow-2xs">
-            <div className="flex items-center gap-2 min-w-0">
-              <Info className="w-4 h-4 text-emerald-600 flex-shrink-0" />
-              <p className="truncate">
-                <span className="font-semibold text-slate-900">Guest Mode:</span> Files are processed privately.{' '}
-                <Link to="/login" className="font-bold text-emerald-600 hover:underline">Login</Link> or{' '}
-                <Link to="/register" className="font-bold text-emerald-600 hover:underline">Create Account</Link> to save invoices to your dashboard.
-              </p>
-            </div>
-          </div>
-        )}
+        <GuestModeBanner />
+
+        {/* AI Credit Tracker Ticket */}
+        <AICreditTrackerBanner
+          isGuest={aiCredits.isGuest}
+          planName={aiCredits.planName}
+          isUnlimited={aiCredits.isUnlimited}
+          creditsUsed={aiCredits.creditsUsed}
+          creditsLimit={aiCredits.creditsLimit}
+          creditsRemaining={aiCredits.creditsRemaining}
+          primaryCost={aiCredits.primaryCost}
+          processLabel={aiCredits.processLabel}
+          freeCreditsOnSignup={aiCredits.freeCreditsOnSignup}
+          guestTrial={aiCredits.guestTrial}
+          onTriggerLoginGate={() =>
+            aiCredits.setGateReason({
+              kind: 'guest_login_required',
+              message: 'Your 1-time free guest AI trial is complete. Log in or sign up free to claim 20 AI Credits.',
+              freeCreditsOnSignup: 20,
+            })
+          }
+        />
 
         {/* ── STATE 1: INITIAL CLEAN CENTERED DROPZONE (No side cards / options beside it) ── */}
         {!selectedFile && !result ? (
@@ -228,7 +266,7 @@ export const InvoiceAIPage: React.FC = () => {
             acceptedFormats={['PDF', 'JPG', 'PNG', 'WEBP']}
             maxSizeMB={50}
             limitText="Max 50MB • Line-Item Precision"
-            engineName="ConvertX AI Neural"
+            engineName="ConvertXAI Neural"
             buttonText="Browse From Computer"
             workflowSteps={[
               { step: 1, title: 'Upload Document', desc: 'Drop PDF or photo receipt on left canvas' },
@@ -414,8 +452,8 @@ export const InvoiceAIPage: React.FC = () => {
             <div className="lg:col-span-6 xl:col-span-6">
               {uploading ? (
                 /* Processing State on Right Side: Single Clean AI Progress Pipeline */
-                <div className="rounded-3xl bg-white border border-slate-200/90 shadow-xl p-6 sm:p-7 space-y-6">
-                  <div className="flex items-start gap-3.5 pb-4 border-b border-slate-100">
+                <div className="rounded-3xl bg-white border border-slate-200/90 shadow-xl p-4 sm:p-5 space-y-3.5">
+                  <div className="flex items-start gap-3">
                     <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-50 to-teal-50 border border-emerald-200/80 flex items-center justify-center text-emerald-600 shrink-0 shadow-2xs">
                       <Receipt className="w-6 h-6" />
                     </div>
@@ -469,8 +507,8 @@ export const InvoiceAIPage: React.FC = () => {
                 </div>
               ) : error ? (
                 /* Error State on Right Side: Clear message with Retry & Replace buttons */
-                <div className="rounded-3xl bg-white border-2 border-rose-200 shadow-xl p-6 sm:p-7 space-y-5 animate-fadeIn">
-                  <div className="flex items-start gap-3.5 pb-4 border-b border-rose-100">
+                <div className="rounded-3xl bg-white border-2 border-rose-200 shadow-xl p-4 sm:p-5 space-y-3.5 animate-fadeIn">
+                  <div className="flex items-start gap-3">
                     <div className="w-12 h-12 rounded-2xl bg-rose-50 border border-rose-200 flex items-center justify-center text-rose-600 shrink-0 shadow-2xs">
                       <AlertCircle className="w-6 h-6" />
                     </div>
@@ -800,7 +838,7 @@ export const InvoiceAIPage: React.FC = () => {
                     onClick={retryExtraction}
                     className="py-3 px-6 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-md shadow-emerald-500/20 inline-flex items-center gap-2 cursor-pointer transition-all"
                   >
-                    <Sparkles className="w-4 h-4" />
+                    <Receipt className="w-4 h-4" />
                     <span>Run AI Financial Extraction</span>
                   </button>
                 </div>
@@ -809,6 +847,7 @@ export const InvoiceAIPage: React.FC = () => {
           </div>
         )}
       </div>
+      <AICreditGateModal reason={aiCredits.gateReason} onClose={aiCredits.clearGateReason} />
     </div>
   );
 };

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# DocuFlow AI / ConvertX AI — Production Zero-Downtime Deployment Script
+# ConvertXAI / ConvertX AI — Production Zero-Downtime Deployment Script
 # ==============================================================================
 set -euo pipefail
 

@@ -3,7 +3,6 @@ import {
   Scissors,
   Crop,
   RotateCcw,
-  Sparkles,
   Loader2,
   Sliders,
   Check,
@@ -479,7 +478,6 @@ export const CropPreviewControls: React.FC<CropPreviewControlsProps> = ({
         {file && (
           <div className="flex items-center gap-2">
             <span className="text-xs px-2.5 py-1 rounded-full font-mono bg-blue-50 text-blue-700 border border-blue-200 flex items-center gap-1.5 shadow-2xs font-semibold">
-              <Sparkles className="w-3 h-3 text-blue-600" />
               Retained: {keptPct}%
             </span>
             <button

@@ -2,32 +2,260 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png" />
+    <link rel="icon" type="image/x-icon" href="/favicon.ico" />
+    <link rel="shortcut icon" type="image/x-icon" href="/favicon.ico" />
+    <link rel="apple-touch-icon" sizes="192x192" href="/favicon-192.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="description" content="DocuFlow AI — Convert, Edit and Understand Any File with AI. Process PDFs, documents, images, audio and videos in one powerful workspace." />
-    <meta name="keywords" content="PDF converter, file converter, AI document processing, OCR, audio converter, video converter, document AI" />
-    <meta name="theme-color" content="#3b5bfc" />
+    <meta name="description" content="ConvertXAI - Free online file converter. Convert PDF, Word, images, audio, video with AI-powered tools." />
+    <meta name="keywords" content="PDF converter, file converter, AI document processing, OCR, audio converter, video converter, document AI, ConvertXAI" />
+    <meta name="theme-color" content="#dc2626" />
+
+    <!-- Open Graph / Social -->
+    <meta property="og:title" content="ConvertXAI - Convert • Edit • Cut • Compress • Understand" />
+    <meta property="og:description" content="All-in-one AI-powered file conversion platform. PDF, Word, Image, Audio, Video tools." />
+    <meta property="og:type" content="website" />
+
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="ConvertXAI" />
+
+    <!-- Canonical -->
+    <link rel="canonical" href="https://convertxai.com/" />
 
     <!-- PWA Manifest -->
     <link rel="manifest" href="/manifest.json" />
 
-    <!-- Apple Mobile Web App (iOS PWA) -->
+    <!-- Mobile Web App (PWA) -->
+    <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="DocuFlow AI" />
-    <link rel="apple-touch-icon" href="/favicon.svg" />
+    <meta name="apple-mobile-web-app-title" content="ConvertXAI" />
+    <link rel="apple-touch-icon" href="/logo.png" />
 
     <!-- Microsoft Tiles -->
-    <meta name="msapplication-TileColor" content="#3b5bfc" />
+    <meta name="msapplication-TileColor" content="#dc2626" />
     <meta name="msapplication-tap-highlight" content="no" />
 
-    <title>DocuFlow AI — Convert • Edit • Understand</title>
+    <title>ConvertXAI - Convert • Edit • Cut • Compress • Understand</title>
+    <!-- Non-render-blocking font loading -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+    <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500&display=swap" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500&display=swap" media="print" onload="this.media='all'" />
+    <noscript>
+      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500&display=swap" />
+    </noscript>
+
+    <!-- Dark Mode Initial Detection to Prevent Flash -->
+    <script>
+      (function() {
+        try {
+          var t = localStorage.getItem('convertx_theme');
+          var isDark = t === 'dark' || (!t && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) || (t === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          if (isDark) {
+            document.documentElement.classList.add('dark');
+          }
+        } catch (e) {}
+      })();
+    </script>
+
+    <!-- Critical Path Styling for Adobe-Grade ConvertX AI Branded Skeleton -->
+    <link rel="stylesheet" href="/src/preloader.css" />
   </head>
-  <body class="bg-[#f8fafc] text-slate-900 antialiased min-h-screen">
-    <div id="root"></div>
+  <body class="antialiased min-h-screen">
+    <div id="root">
+      <div class="cx-preloader" aria-label="ConvertX AI workspace is loading...">
+        <!-- Navbar Skeleton -->
+        <div class="cx-topbar">
+          <div style="display: flex; align-items: center; gap: 10px;">
+            <img src="/logo.png" alt="ConvertXAI Logo" width="36" height="36" style="width: 36px; height: 36px; object-fit: contain; display: block;" />
+            <span style="font-weight: 900; font-size: 1.2rem; letter-spacing: -0.025em;">ConvertX<span style="color: #dc2626;">AI</span></span>
+          </div>
+          <div style="display: flex; align-items: center; gap: 10px;">
+            <div class="cx-shimmer" style="width: 32px; height: 32px; border-radius: 10px;"></div>
+            <div class="cx-shimmer" style="width: 90px; height: 34px; border-radius: 10px; background: rgba(220, 38, 38, 0.3);"></div>
+          </div>
+        </div>
+
+        <div class="cx-container">
+          <!-- Featured Gradient Banner (ConvertX Crimson Red) -->
+          <div class="cx-hero-card">
+            <div style="text-align: center; margin-bottom: 24px;">
+              <div class="cx-shimmer" style="width: 160px; height: 16px; border-radius: 9999px; margin: 0 auto 12px; background: rgba(255,255,255,0.3);"></div>
+              <div class="cx-shimmer" style="width: 65%; height: 32px; border-radius: 9999px; margin: 0 auto 12px; background: rgba(255,255,255,0.4);"></div>
+              <div class="cx-shimmer" style="width: 80%; height: 14px; border-radius: 9999px; margin: 0 auto; background: rgba(255,255,255,0.25);"></div>
+            </div>
+
+            <div class="cx-hero-dropzone">
+              <img src="/logo.png" alt="ConvertXAI Logo" width="72" height="72" style="width: 72px; height: 72px; object-fit: contain; display: block; filter: drop-shadow(0 6px 18px rgba(0,0,0,0.35));" />
+              <div class="cx-shimmer" style="width: 180px; height: 14px; border-radius: 9999px; background: rgba(255,255,255,0.3);"></div>
+              <div class="cx-shimmer" style="width: 120px; height: 10px; border-radius: 9999px; background: rgba(255,255,255,0.2);"></div>
+            </div>
+          </div>
+
+          <!-- 5 Tool Capsules (Adobe Inspired) -->
+          <div class="cx-tools-row">
+            <div class="cx-tool-capsule">
+              <div class="cx-shimmer" style="width: 36px; height: 36px; border-radius: 12px;"></div>
+              <div class="cx-shimmer" style="width: 44px; height: 10px;"></div>
+            </div>
+            <div class="cx-tool-capsule">
+              <div class="cx-shimmer" style="width: 36px; height: 36px; border-radius: 12px;"></div>
+              <div class="cx-shimmer" style="width: 44px; height: 10px;"></div>
+            </div>
+            <div class="cx-tool-capsule">
+              <div class="cx-shimmer" style="width: 36px; height: 36px; border-radius: 12px;"></div>
+              <div class="cx-shimmer" style="width: 44px; height: 10px;"></div>
+            </div>
+            <div class="cx-tool-capsule">
+              <div class="cx-shimmer" style="width: 36px; height: 36px; border-radius: 12px;"></div>
+              <div class="cx-shimmer" style="width: 44px; height: 10px;"></div>
+            </div>
+            <div class="cx-tool-capsule">
+              <div class="cx-shimmer" style="width: 36px; height: 36px; border-radius: 12px;"></div>
+              <div class="cx-shimmer" style="width: 44px; height: 10px;"></div>
+            </div>
+          </div>
+
+          <!-- Search & Filter Strip -->
+          <div class="cx-search-box">
+            <div style="display: flex; gap: 8px; margin-bottom: 12px; overflow: hidden;">
+              <div class="cx-shimmer" style="width: 70px; height: 28px; border-radius: 10px; background: rgba(220,38,38,0.25);"></div>
+              <div class="cx-shimmer" style="width: 60px; height: 28px; border-radius: 10px;"></div>
+              <div class="cx-shimmer" style="width: 75px; height: 28px; border-radius: 10px;"></div>
+              <div class="cx-shimmer" style="width: 65px; height: 28px; border-radius: 10px;"></div>
+              <div class="cx-shimmer" style="width: 60px; height: 28px; border-radius: 10px;"></div>
+            </div>
+            <div class="cx-shimmer" style="width: 100%; height: 38px; border-radius: 12px;"></div>
+          </div>
+
+          <!-- Tool Cards Grid (8 Cards Filling All Columns to the Edge) -->
+          <div class="cx-grid">
+            <div class="cx-card">
+              <div style="display: flex; justify-content: space-between;">
+                <div class="cx-shimmer" style="width: 38px; height: 38px; border-radius: 12px;"></div>
+                <div class="cx-shimmer" style="width: 34px; height: 18px; border-radius: 6px;"></div>
+              </div>
+              <div style="display: flex; flex-direction: column; gap: 8px;">
+                <div class="cx-shimmer" style="width: 60px; height: 10px; margin-bottom: 6px;"></div>
+                <div class="cx-shimmer" style="width: 85%; height: 16px; margin-bottom: 6px;"></div>
+                <div class="cx-shimmer" style="width: 100%; height: 12px;"></div>
+              </div>
+              <div style="display: flex; justify-content: space-between; padding-top: 10px; border-top: 1px solid rgba(226,232,240,0.5);">
+                <div class="cx-shimmer" style="width: 45px; height: 14px;"></div>
+                <div class="cx-shimmer" style="width: 40px; height: 14px;"></div>
+              </div>
+            </div>
+            <div class="cx-card">
+              <div style="display: flex; justify-content: space-between;">
+                <div class="cx-shimmer" style="width: 38px; height: 38px; border-radius: 12px;"></div>
+                <div class="cx-shimmer" style="width: 34px; height: 18px; border-radius: 6px;"></div>
+              </div>
+              <div style="display: flex; flex-direction: column; gap: 8px;">
+                <div class="cx-shimmer" style="width: 60px; height: 10px; margin-bottom: 6px;"></div>
+                <div class="cx-shimmer" style="width: 85%; height: 16px; margin-bottom: 6px;"></div>
+                <div class="cx-shimmer" style="width: 100%; height: 12px;"></div>
+              </div>
+              <div style="display: flex; justify-content: space-between; padding-top: 10px; border-top: 1px solid rgba(226,232,240,0.5);">
+                <div class="cx-shimmer" style="width: 45px; height: 14px;"></div>
+                <div class="cx-shimmer" style="width: 40px; height: 14px;"></div>
+              </div>
+            </div>
+            <div class="cx-card">
+              <div style="display: flex; justify-content: space-between;">
+                <div class="cx-shimmer" style="width: 38px; height: 38px; border-radius: 12px;"></div>
+                <div class="cx-shimmer" style="width: 34px; height: 18px; border-radius: 6px;"></div>
+              </div>
+              <div style="display: flex; flex-direction: column; gap: 8px;">
+                <div class="cx-shimmer" style="width: 60px; height: 10px; margin-bottom: 6px;"></div>
+                <div class="cx-shimmer" style="width: 85%; height: 16px; margin-bottom: 6px;"></div>
+                <div class="cx-shimmer" style="width: 100%; height: 12px;"></div>
+              </div>
+              <div style="display: flex; justify-content: space-between; padding-top: 10px; border-top: 1px solid rgba(226,232,240,0.5);">
+                <div class="cx-shimmer" style="width: 45px; height: 14px;"></div>
+                <div class="cx-shimmer" style="width: 40px; height: 14px;"></div>
+              </div>
+            </div>
+            <div class="cx-card">
+              <div style="display: flex; justify-content: space-between;">
+                <div class="cx-shimmer" style="width: 38px; height: 38px; border-radius: 12px;"></div>
+                <div class="cx-shimmer" style="width: 34px; height: 18px; border-radius: 6px;"></div>
+              </div>
+              <div style="display: flex; flex-direction: column; gap: 8px;">
+                <div class="cx-shimmer" style="width: 60px; height: 10px; margin-bottom: 6px;"></div>
+                <div class="cx-shimmer" style="width: 85%; height: 16px; margin-bottom: 6px;"></div>
+                <div class="cx-shimmer" style="width: 100%; height: 12px;"></div>
+              </div>
+              <div style="display: flex; justify-content: space-between; padding-top: 10px; border-top: 1px solid rgba(226,232,240,0.5);">
+                <div class="cx-shimmer" style="width: 45px; height: 14px;"></div>
+                <div class="cx-shimmer" style="width: 40px; height: 14px;"></div>
+              </div>
+            </div>
+            <div class="cx-card">
+              <div style="display: flex; justify-content: space-between;">
+                <div class="cx-shimmer" style="width: 38px; height: 38px; border-radius: 12px;"></div>
+                <div class="cx-shimmer" style="width: 34px; height: 18px; border-radius: 6px;"></div>
+              </div>
+              <div style="display: flex; flex-direction: column; gap: 8px;">
+                <div class="cx-shimmer" style="width: 60px; height: 10px; margin-bottom: 6px;"></div>
+                <div class="cx-shimmer" style="width: 85%; height: 16px; margin-bottom: 6px;"></div>
+                <div class="cx-shimmer" style="width: 100%; height: 12px;"></div>
+              </div>
+              <div style="display: flex; justify-content: space-between; padding-top: 10px; border-top: 1px solid rgba(226,232,240,0.5);">
+                <div class="cx-shimmer" style="width: 45px; height: 14px;"></div>
+                <div class="cx-shimmer" style="width: 40px; height: 14px;"></div>
+              </div>
+            </div>
+            <div class="cx-card">
+              <div style="display: flex; justify-content: space-between;">
+                <div class="cx-shimmer" style="width: 38px; height: 38px; border-radius: 12px;"></div>
+                <div class="cx-shimmer" style="width: 34px; height: 18px; border-radius: 6px;"></div>
+              </div>
+              <div style="display: flex; flex-direction: column; gap: 8px;">
+                <div class="cx-shimmer" style="width: 60px; height: 10px; margin-bottom: 6px;"></div>
+                <div class="cx-shimmer" style="width: 85%; height: 16px; margin-bottom: 6px;"></div>
+                <div class="cx-shimmer" style="width: 100%; height: 12px;"></div>
+              </div>
+              <div style="display: flex; justify-content: space-between; padding-top: 10px; border-top: 1px solid rgba(226,232,240,0.5);">
+                <div class="cx-shimmer" style="width: 45px; height: 14px;"></div>
+                <div class="cx-shimmer" style="width: 40px; height: 14px;"></div>
+              </div>
+            </div>
+            <div class="cx-card">
+              <div style="display: flex; justify-content: space-between;">
+                <div class="cx-shimmer" style="width: 38px; height: 38px; border-radius: 12px;"></div>
+                <div class="cx-shimmer" style="width: 34px; height: 18px; border-radius: 6px;"></div>
+              </div>
+              <div style="display: flex; flex-direction: column; gap: 8px;">
+                <div class="cx-shimmer" style="width: 60px; height: 10px; margin-bottom: 6px;"></div>
+                <div class="cx-shimmer" style="width: 85%; height: 16px; margin-bottom: 6px;"></div>
+                <div class="cx-shimmer" style="width: 100%; height: 12px;"></div>
+              </div>
+              <div style="display: flex; justify-content: space-between; padding-top: 10px; border-top: 1px solid rgba(226,232,240,0.5);">
+                <div class="cx-shimmer" style="width: 45px; height: 14px;"></div>
+                <div class="cx-shimmer" style="width: 40px; height: 14px;"></div>
+              </div>
+            </div>
+            <div class="cx-card">
+              <div style="display: flex; justify-content: space-between;">
+                <div class="cx-shimmer" style="width: 38px; height: 38px; border-radius: 12px;"></div>
+                <div class="cx-shimmer" style="width: 34px; height: 18px; border-radius: 6px;"></div>
+              </div>
+              <div style="display: flex; flex-direction: column; gap: 8px;">
+                <div class="cx-shimmer" style="width: 60px; height: 10px; margin-bottom: 6px;"></div>
+                <div class="cx-shimmer" style="width: 85%; height: 16px; margin-bottom: 6px;"></div>
+                <div class="cx-shimmer" style="width: 100%; height: 12px;"></div>
+              </div>
+              <div style="display: flex; justify-content: space-between; padding-top: 10px; border-top: 1px solid rgba(226,232,240,0.5);">
+                <div class="cx-shimmer" style="width: 45px; height: 14px;"></div>
+                <div class="cx-shimmer" style="width: 40px; height: 14px;"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

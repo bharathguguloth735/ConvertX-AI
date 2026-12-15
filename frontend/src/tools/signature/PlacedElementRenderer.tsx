@@ -1,5 +1,5 @@
 import React from 'react';
-import { Check, X } from 'lucide-react';
+import { Check, GripHorizontal, X } from 'lucide-react';
 import { PlacedElement } from './types';
 
 export interface PlacedElementRendererProps {
@@ -12,8 +12,8 @@ export interface PlacedElementRendererProps {
     isBold?: boolean,
     fontFamily?: string
   ) => number;
-  handleElementMouseDown: (
-    e: React.MouseEvent,
+  handleElementPointerDown: (
+    e: React.PointerEvent,
     elId: string,
     action?: 'drag' | 'resize'
   ) => void;
@@ -28,7 +28,7 @@ export const PlacedElementRenderer: React.FC<PlacedElementRendererProps> = ({
   zoom,
   isSelected,
   measureTextWidth,
-  handleElementMouseDown,
+  handleElementPointerDown,
   setSelectedElementId,
   setElements,
   pushHistory,
@@ -76,8 +76,18 @@ export const PlacedElementRenderer: React.FC<PlacedElementRendererProps> = ({
         height: `${autoH * zoom}px`,
         zIndex: isSelected ? 40 : 25,
       }}
-      onMouseDown={(e) => handleElementMouseDown(e, el.id, 'drag')}
+      onPointerDown={(e) => {
+        if (isText && (e.target as HTMLElement).tagName === 'INPUT') {
+          e.stopPropagation();
+          setSelectedElementId(el.id);
+          return;
+        }
+        handleElementPointerDown(e, el.id, 'drag');
+      }}
+      onClick={(e) => e.stopPropagation()}
       className={`group absolute cursor-move transition-shadow rounded-xs ${
+        !isText ? 'touch-none' : ''
+      } ${
         isSelected
           ? 'border border-blue-600 ring-2 ring-blue-500/30 shadow-xs'
           : 'hover:border hover:border-blue-400/70'
@@ -218,9 +228,19 @@ export const PlacedElementRenderer: React.FC<PlacedElementRendererProps> = ({
           <div className="absolute -bottom-1 -left-1 w-2 h-2 bg-white border border-blue-600 rounded-2xs pointer-events-none z-30" />
           <div className="absolute -bottom-1 -right-1 w-2 h-2 bg-white border border-blue-600 rounded-2xs pointer-events-none z-30" />
 
+          {/* Drag handle on top left for touch and text-box dragging */}
+          <div
+            onPointerDown={(e) => handleElementPointerDown(e, el.id, 'drag')}
+            className="absolute -top-3.5 left-0 px-1.5 h-3.5 bg-blue-600 text-white rounded-t-md flex items-center justify-center cursor-move touch-none shadow-xs z-40"
+            title="Drag to move"
+          >
+            <GripHorizontal className="w-3 h-3" />
+          </div>
+
           {/* Delete button on top right */}
           <button
             type="button"
+            onPointerDown={(e) => e.stopPropagation()}
             onClick={(e) => {
               e.stopPropagation();
               pushHistory(elements.filter((item) => item.id !== el.id));
@@ -235,8 +255,8 @@ export const PlacedElementRenderer: React.FC<PlacedElementRendererProps> = ({
           {/* Resize Corner Handle on bottom right (only for annotations) */}
           {!el.is_edit && (
             <div
-              onMouseDown={(e) => handleElementMouseDown(e, el.id, 'resize')}
-              className="absolute -bottom-1.5 -right-1.5 w-3.5 h-3.5 bg-blue-600 border border-white rounded-2xs cursor-nwse-resize shadow-xs z-35"
+              onPointerDown={(e) => handleElementPointerDown(e, el.id, 'resize')}
+              className="absolute -bottom-1.5 -right-1.5 w-4 h-4 sm:w-3.5 sm:h-3.5 bg-blue-600 border border-white rounded-2xs cursor-nwse-resize touch-none shadow-xs z-35"
               title="Drag to resize"
             />
           )}

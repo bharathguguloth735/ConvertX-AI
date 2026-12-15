@@ -61,10 +61,10 @@ export const PlanComparisonMatrix: React.FC<PlanComparisonMatrixProps> = ({ acti
               <td className={`py-3.5 text-center font-semibold ${activePlanId === 'enterprise' ? 'bg-indigo-100/50 text-indigo-900 font-black' : 'text-indigo-600'}`}>1 GB+</td>
             </tr>
             <tr>
-              <td className="py-3.5 font-bold text-slate-900">AI Requests/month</td>
-              <td className={`py-3.5 text-center font-medium ${activePlanId === 'free' ? 'bg-blue-50/40 text-blue-900 font-bold' : 'text-slate-600'}`}>20</td>
-              <td className={`py-3.5 text-center font-semibold ${activePlanId === 'student' ? 'bg-amber-50/40 text-amber-900 font-bold' : 'text-amber-600'}`}>50</td>
-              <td className={`py-3.5 text-center font-bold ${activePlanId === 'pro' ? 'bg-blue-100/50 text-blue-900 font-black' : 'text-blue-600'}`}>500</td>
+              <td className="py-3.5 font-bold text-slate-900">AI Credits / month</td>
+              <td className={`py-3.5 text-center font-medium ${activePlanId === 'free' ? 'bg-blue-50/40 text-blue-900 font-bold' : 'text-slate-600'}`}>20 Credits</td>
+              <td className={`py-3.5 text-center font-semibold ${activePlanId === 'student' ? 'bg-amber-50/40 text-amber-900 font-bold' : 'text-amber-600'}`}>100 Credits</td>
+              <td className={`py-3.5 text-center font-bold ${activePlanId === 'pro' ? 'bg-blue-100/50 text-blue-900 font-black' : 'text-blue-600'}`}>500 Credits</td>
               <td className={`py-3.5 text-center font-semibold ${activePlanId === 'business' ? 'bg-purple-50/40 text-purple-900 font-bold' : 'text-purple-600'}`}>Unlimited</td>
               <td className={`py-3.5 text-center font-bold ${activePlanId === 'enterprise' ? 'bg-indigo-100/50 text-indigo-900 font-black' : 'text-indigo-600'}`}>Unlimited VIP</td>
             </tr>
@@ -82,7 +82,7 @@ export const PlanComparisonMatrix: React.FC<PlanComparisonMatrixProps> = ({ acti
               <td className={`py-3.5 text-center text-slate-300 font-bold ${activePlanId === 'student' ? 'bg-amber-50/40' : ''}`}>—</td>
               <td className={`py-3.5 text-center text-emerald-600 font-bold text-base ${activePlanId === 'pro' ? 'bg-blue-100/50' : ''}`}>✓</td>
               <td className={`py-3.5 text-center text-emerald-600 font-bold text-base ${activePlanId === 'business' ? 'bg-purple-50/40' : ''}`}>✓</td>
-              <td className={`py-3.5 text-center text-emerald-600 font-bold text-base ${activePlanId === 'enterprise' ? 'bg-indigo-100/50' : ''}`}>✓ Dedicated</td>
+              <td className={`py-3.5 text-center text-emerald-600 font-bold text-base ${activePlanId === 'enterprise' ? 'bg-indigo-100/50' : ''}`}>Dedicated</td>
             </tr>
           </tbody>
         </table>

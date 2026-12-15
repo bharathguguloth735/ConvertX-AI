@@ -1,0 +1,155 @@
+# ConvertXAI — Staging Environment Compose
+# Usage: docker compose -f docker-compose.staging.yml up -d
+# Mirrors production architecture with isolated staging services, test credentials, and staging domain routing.
+
+version: '3.8'
+
+services:
+  db_staging:
+    image: pgvector/pgvector:pg16
+    container_name: convertxai_db_staging
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-convertxai_staging}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.staging}
+      POSTGRES_DB: ${POSTGRES_DB:-convertxai_db_staging}
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_staging_data:/var/lib/postgresql/data
+    networks:
+      - staging_network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-convertxai_staging} -d ${POSTGRES_DB:-convertxai_db_staging}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  redis_staging:
+    image: redis:7-alpine
+    container_name: convertxai_redis_staging
+    restart: unless-stopped
+    command: >
+      redis-server
+      --save 60 1
+      --loglevel notice
+      --maxmemory 256mb
+      --maxmemory-policy allkeys-lru
+    ports:
+      - "6380:6379"
+    volumes:
+      - redis_staging_data:/data
+    networks:
+      - staging_network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+
+  api_staging:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: convertxai_api_staging
+    restart: unless-stopped
+    environment:
+      - APP_ENV=staging
+      - DEBUG=false
+      - APP_SECRET_KEY=${APP_SECRET_KEY:?Set APP_SECRET_KEY in .env.staging}
+      - JWT_SECRET=${JWT_SECRET:?Set JWT_SECRET in .env.staging}
+      - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-convertxai_staging}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.staging}@db_staging:5432/${POSTGRES_DB:-convertxai_db_staging}
+      - SYNC_DATABASE_URL=postgresql://${POSTGRES_USER:-convertxai_staging}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.staging}@db_staging:5432/${POSTGRES_DB:-convertxai_db_staging}
+      - REDIS_URL=redis://redis_staging:6379/0
+      - CELERY_BROKER_URL=redis://redis_staging:6379/1
+      - CELERY_RESULT_BACKEND=redis://redis_staging:6379/2
+      - STORAGE_PROVIDER=local
+      - STORAGE_LOCAL_PATH=/app/storage
+      - CORS_ORIGINS=${CORS_ORIGINS:-https://staging.convertxai.com,http://localhost:5176}
+      - FIRST_ADMIN_EMAIL=${FIRST_ADMIN_EMAIL:-staging-admin@convertxai.com}
+      - FIRST_ADMIN_PASSWORD=${FIRST_ADMIN_PASSWORD:?Set FIRST_ADMIN_PASSWORD in .env.staging}
+      - RAZORPAY_KEY_ID=${RAZORPAY_KEY_ID:-}
+      - RAZORPAY_KEY_SECRET=${RAZORPAY_KEY_SECRET:-}
+      - RAZORPAY_WEBHOOK_SECRET=${RAZORPAY_WEBHOOK_SECRET:-}
+    ports:
+      - "8001:8000"
+    volumes:
+      - storage_staging_data:/app/storage
+    depends_on:
+      db_staging:
+        condition: service_healthy
+      redis_staging:
+        condition: service_healthy
+    networks:
+      - staging_network
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8000/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          memory: 1g
+        reservations:
+          memory: 256m
+
+  worker_staging:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: convertxai_worker_staging
+    restart: unless-stopped
+    command: celery -A app.workers.celery_app.celery worker --loglevel=INFO --concurrency=3
+    environment:
+      - APP_ENV=staging
+      - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-convertxai_staging}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.staging}@db_staging:5432/${POSTGRES_DB:-convertxai_db_staging}
+      - SYNC_DATABASE_URL=postgresql://${POSTGRES_USER:-convertxai_staging}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.staging}@db_staging:5432/${POSTGRES_DB:-convertxai_db_staging}
+      - REDIS_URL=redis://redis_staging:6379/0
+      - CELERY_BROKER_URL=redis://redis_staging:6379/1
+      - CELERY_RESULT_BACKEND=redis://redis_staging:6379/2
+      - STORAGE_LOCAL_PATH=/app/storage
+    volumes:
+      - storage_staging_data:/app/storage
+    depends_on:
+      db_staging:
+        condition: service_healthy
+      redis_staging:
+        condition: service_healthy
+    networks:
+      - staging_network
+    deploy:
+      resources:
+        limits:
+          memory: 2g
+        reservations:
+          memory: 512m
+
+  frontend_staging:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: convertxai_frontend_staging
+    restart: unless-stopped
+    environment:
+      - VITE_API_URL=https://staging.convertxai.com/api
+      - VITE_APP_ENV=staging
+    ports:
+      - "5176:80"
+    networks:
+      - staging_network
+    depends_on:
+      api_staging:
+        condition: service_healthy
+
+networks:
+  staging_network:
+    driver: bridge
+
+volumes:
+  postgres_staging_data:
+  redis_staging_data:
+  storage_staging_data:

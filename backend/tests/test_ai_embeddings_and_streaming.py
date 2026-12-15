@@ -1,16 +1,17 @@
 """
-DocuFlow AI — Tests for Dense Embeddings, Hybrid RAG, and SSE Streaming
+ConvertXAI — Tests for Dense Embeddings, Hybrid RAG, and SSE Streaming
 """
-import pytest
+
 import math
+
+import pytest
+from app.api.ai import retrieve_top_chunks
+from app.models.core import DocumentChunk
 from app.services.ai.ai_provider import (
+    MockAIProvider,
     compute_dense_embedding,
     cosine_similarity,
-    MockAIProvider,
-    ai_provider,
 )
-from app.models.core import DocumentChunk
-from app.api.ai import retrieve_top_chunks
 
 
 def test_compute_dense_embedding_and_cosine_similarity():
@@ -58,7 +59,7 @@ async def test_ai_provider_streaming():
     # Answer question stream
     chunks = [
         "Order ID: LD20260724-00123. Customer Name: Bharath G. Total amount: ₹276.44.",
-        "Delivery Partner Name: Bhanuchandar Routh (ID: DP784512)."
+        "Delivery Partner Name: Bhanuchandar Routh (ID: DP784512).",
     ]
     answer_tokens = []
     async for token in provider.answer_question_stream("Who is the customer?", chunks):
@@ -67,6 +68,14 @@ async def test_ai_provider_streaming():
     full_answer = "".join(answer_tokens)
     assert len(answer_tokens) > 1
     assert "Bharath G" in full_answer
+
+    # Translate stream
+    translate_tokens = []
+    async for token in provider.translate_stream("Hello, how are you today?", "Spanish"):
+        translate_tokens.append(token)
+
+    assert len(translate_tokens) > 1
+    assert len("".join(translate_tokens)) > 5
 
 
 @pytest.mark.asyncio

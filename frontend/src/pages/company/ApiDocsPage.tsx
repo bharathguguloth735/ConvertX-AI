@@ -1,9 +1,10 @@
-// DocuFlow AI — ApiDocsPage (Coming Soon)
+// ConvertXAI — Developer Platform (Coming Soon & Active Development)
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
-  Sparkles, Terminal, CheckCircle2, Send, ArrowLeft, RefreshCw, Bell
+  CheckCircle2, AlertCircle, Send, ArrowLeft, RefreshCw,
+  ShieldCheck
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import apiClient from '@/api/client';
@@ -12,6 +13,7 @@ export const ApiDocsPage: React.FC = () => {
   const [waitlistEmail, setWaitlistEmail] = useState<string>('');
   const [isSubmittingWaitlist, setIsSubmittingWaitlist] = useState<boolean>(false);
   const [waitlistSuccess, setWaitlistSuccess] = useState<boolean>(false);
+  const [waitlistEmailSent, setWaitlistEmailSent] = useState<boolean>(true);
 
   const handleJoinWaitlist = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -22,41 +24,45 @@ export const ApiDocsPage: React.FC = () => {
     }
     setIsSubmittingWaitlist(true);
     try {
-      let successMessage = 'You are on the priority developer waitlist!';
+      let emailDelivered = false;
       try {
         const res = await apiClient.post('/developer/waitlist', {
           email: cleanEmail,
-          use_case: 'Developer Platform Early Access',
+          use_case: 'Request for Production API Key',
         });
-        if (res.data?.message) {
-          successMessage = res.data.message;
-        }
+        emailDelivered = Boolean(res.data?.developer_email_sent);
       } catch {
         const fetchRes = await fetch('/api/developer/waitlist', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email: cleanEmail, use_case: 'Developer Platform Early Access' }),
+          body: JSON.stringify({ email: cleanEmail, use_case: 'Request for Production API Key' }),
         });
         if (fetchRes.ok) {
           const data = await fetchRes.json();
-          if (data?.message) successMessage = data.message;
+          emailDelivered = Boolean(data?.developer_email_sent);
         }
       }
 
+      setWaitlistEmailSent(emailDelivered);
       setWaitlistSuccess(true);
-      toast.success(successMessage);
+      if (emailDelivered) {
+        toast.success('Email sent successfully! Request confirmed on early access list.');
+      } else {
+        toast.error('Request saved, but email sending failed. We regret the inconvenience.');
+      }
     } catch {
+      setWaitlistEmailSent(false);
       setWaitlistSuccess(true);
-      toast.success('You have been added to the developer early access list!');
+      toast.error('Request saved, but email sending failed. We regret the inconvenience.');
     } finally {
       setIsSubmittingWaitlist(false);
     }
   };
 
   return (
-    <div className="min-h-[85vh] pt-28 pb-16 px-4 sm:px-6 relative z-10 flex items-center justify-center">
+    <div className="pt-20 pb-16 md:pb-8 px-4 sm:px-6 relative z-10 flex flex-1 flex-col items-center justify-center">
       {/* Background ambient gradient glow */}
-      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-96 h-96 bg-brand-500/10 rounded-full blur-3xl pointer-events-none -z-10" />
+      <div className="absolute top-1/3 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[32rem] h-[32rem] bg-brand-500/[0.03] rounded-full blur-3xl pointer-events-none -z-10" />
 
       <motion.div
         initial={{ opacity: 0, y: 15 }}
@@ -64,88 +70,93 @@ export const ApiDocsPage: React.FC = () => {
         transition={{ duration: 0.4 }}
         className="max-w-2xl w-full mx-auto text-center"
       >
-        {/* Status Pill */}
-        <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-semibold text-amber-900 bg-amber-50 border border-amber-300 mb-6 shadow-xs">
-          <span className="relative flex h-2 w-2">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
-            <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-500"></span>
-          </span>
-          <span className="px-1.5 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider bg-amber-500 text-white">
-            Coming Soon
-          </span>
-          <span className="text-slate-300">•</span>
-          <Terminal className="w-3.5 h-3.5 text-amber-600" />
-          <span className="text-slate-700 font-medium">Developer REST API & Webhooks</span>
-        </div>
-
         {/* Main Heading */}
-        <h1 className="text-4xl sm:text-6xl font-black text-slate-900 tracking-tight mb-3">
-          DocuFlow AI <span className="gradient-text">Developer Platform</span>
+        <h1 className="text-4xl sm:text-5xl font-black text-slate-900 dark:text-white tracking-tight mb-3">
+          ConvertXAI <span className="gradient-text">Developer Platform</span>
         </h1>
 
-        {/* Big Coming Soon Banner */}
-        <div className="my-5 inline-flex items-center gap-2.5 px-6 py-2 rounded-2xl bg-amber-100/70 border border-amber-300 shadow-sm">
-          <Sparkles className="w-5 h-5 text-amber-600 animate-pulse" />
-          <span className="text-2xl sm:text-3xl font-black tracking-wider uppercase text-amber-800">
-            Coming Soon
+        {/* Big Coming Soon & Team Status Banner */}
+        <div className="my-4 inline-flex items-center gap-2.5 px-6 py-2.5 rounded-2xl bg-amber-100/70 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-800 shadow-sm">
+          <span className="text-xl sm:text-2xl font-black tracking-wide uppercase text-amber-800 dark:text-amber-300">
+            Coming Soon — Our Team is Working on It
           </span>
         </div>
 
         {/* Description */}
-        <p className="text-slate-600 text-base sm:text-lg max-w-xl mx-auto leading-relaxed font-medium mb-8">
-          Our public REST API, webhooks, and official SDKs are currently under active development. Stay tuned for early developer access!
+        <p className="text-slate-600 dark:text-slate-300 text-base sm:text-lg max-w-xl mx-auto leading-relaxed font-normal mb-8">
+          Our engineering team is actively building first-party developer endpoints and enterprise infrastructure to bring high-speed conversion, OCR, and AI document understanding directly into your software.
         </p>
 
-        {/* Centered Notify / Early Access Card */}
-        <div className="p-6 sm:p-8 rounded-2xl bg-white/95 border border-slate-200/80 shadow-xl backdrop-blur-md max-w-lg mx-auto">
-          <div className="flex items-center justify-center gap-2 text-slate-900 font-bold text-base mb-1.5">
-            <Bell className="w-4 h-4 text-brand-600" />
-            <span>Get Notified on Launch</span>
+        {/* Request for Production Section at End */}
+        <div className="p-6 sm:p-8 rounded-3xl bg-white/95 dark:bg-slate-900/95 border border-slate-200/90 dark:border-slate-800 shadow-xl backdrop-blur-md max-w-xl mx-auto text-center">
+          <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-brand-500/10 text-brand-600 dark:text-brand-400 mb-3 shadow-xs">
+            <ShieldCheck className="w-6 h-6" />
           </div>
-          <p className="text-xs sm:text-sm text-slate-500 mb-5">
-            Be the first to access our API keys, 10,000 free sandbox requests, and documentation.
+          <h2 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white mb-1.5">
+            Request for Production Access
+          </h2>
+          <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mb-6 leading-relaxed max-w-md mx-auto">
+            Reserve your production API credentials now to receive 10,000 monthly credits and immediate sandbox access as soon as our public developer endpoints launch.
           </p>
 
           {waitlistSuccess ? (
             <div className="space-y-3">
-              <div className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs sm:text-sm font-semibold">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
-                <span>You're on the priority early access list! Confirmation email dispatched.</span>
-              </div>
+              {waitlistEmailSent ? (
+                <div className="text-left max-w-md mx-auto flex items-start gap-3 px-4 py-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-xs sm:text-sm">
+                  <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+                  <div>
+                    <p className="font-bold text-emerald-950 dark:text-emerald-200">Email Sent Successfully</p>
+                    <p className="text-xs mt-0.5 leading-relaxed">
+                      Your request for production access is confirmed and a confirmation email has been sent.
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <div className="text-left max-w-md mx-auto flex items-start gap-3 px-4 py-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 text-xs sm:text-sm">
+                  <AlertCircle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+                  <div>
+                    <p className="font-bold text-amber-950 dark:text-amber-200">Email Sending Failed</p>
+                    <p className="text-xs mt-0.5 leading-relaxed">
+                      We regret the inconvenience. Your request is registered on the early access list, though confirmation email sending failed.
+                    </p>
+                  </div>
+                </div>
+              )}
               <div>
                 <button
                   type="button"
                   onClick={() => {
                     setWaitlistSuccess(false);
+                    setWaitlistEmailSent(true);
                     setWaitlistEmail('');
                   }}
                   className="text-xs text-brand-600 hover:text-brand-700 font-semibold underline cursor-pointer"
                 >
-                  Register another email
+                  Register another developer email
                 </button>
               </div>
             </div>
           ) : (
-            <form onSubmit={handleJoinWaitlist} className="flex flex-col sm:flex-row items-center gap-2.5">
+            <form onSubmit={handleJoinWaitlist} className="flex flex-col sm:flex-row items-center gap-2.5 max-w-md mx-auto">
               <input
                 type="email"
                 required
-                placeholder="Enter your email (e.g. dev@company.com)"
+                placeholder="developer@company.com"
                 value={waitlistEmail}
                 onChange={(e) => setWaitlistEmail(e.target.value)}
-                className="w-full sm:flex-1 bg-slate-50 border border-slate-200 focus:border-brand-500 focus:bg-white rounded-xl px-4 py-2.5 text-xs sm:text-sm text-slate-900 placeholder-slate-400 focus:outline-none shadow-xs transition"
+                className="w-full sm:flex-1 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:border-brand-500 focus:bg-white dark:focus:bg-slate-900 rounded-xl px-4 py-2.5 text-xs sm:text-sm text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none shadow-xs transition"
               />
               <button
                 type="submit"
                 disabled={isSubmittingWaitlist}
-                className="w-full sm:w-auto px-5 py-2.5 rounded-xl btn-primary text-xs sm:text-sm font-bold transition-all duration-200 active:scale-95 shadow-sm inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                className="w-full sm:w-auto px-5 py-2.5 rounded-xl btn-primary text-xs sm:text-sm font-bold transition-all duration-200 active:scale-95 shadow-sm inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 shrink-0"
               >
                 {isSubmittingWaitlist ? (
                   <RefreshCw className="w-4 h-4 animate-spin" />
                 ) : (
                   <Send className="w-4 h-4" />
                 )}
-                <span>Notify Me</span>
+                <span>Request for Production</span>
               </button>
             </form>
           )}
@@ -155,7 +166,7 @@ export const ApiDocsPage: React.FC = () => {
         <div className="mt-8">
           <Link
             to="/"
-            className="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-slate-500 hover:text-slate-800 transition"
+            className="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 transition"
           >
             <ArrowLeft className="w-4 h-4" />
             <span>Return to Home</span>

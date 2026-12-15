@@ -1,9 +1,10 @@
 """
-Tests for DocuFlow AI Ephemeral Envelope Encryption (AES-256-GCM).
+Tests for ConvertXAI Ephemeral Envelope Encryption (AES-256-GCM).
 Covers: round-trip, large payloads, tamper detection, HKDF KEK derivation.
 """
+
 import pytest
-from app.security.envelope_crypto import encrypt_envelope, decrypt_envelope, _derive_kek
+from app.security.envelope_crypto import _derive_kek, decrypt_envelope, encrypt_envelope
 
 
 def test_envelope_roundtrip_normal():
@@ -94,8 +95,8 @@ def test_envelope_minimum_length():
 
 def test_wrong_master_secret_cannot_decrypt():
     """Decrypting with a different master secret (different KEK) must fail."""
-    import os
     from unittest.mock import patch
+
     from app.security import envelope_crypto
 
     payload = b"Sensitive data encrypted with secret-A"

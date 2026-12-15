@@ -1,14 +1,16 @@
 """
-DocuFlow AI — Unit and Integration Tests for User Profile, Password Change & Usage APIs
+ConvertXAI — Unit and Integration Tests for User Profile, Password Change & Usage APIs
 """
-import pytest
+
 import uuid
-from fastapi import HTTPException
-from app.database import create_tables, AsyncSessionLocal
-from app.models.core import User, UserRole, SubscriptionPlan, File, FileStatus
+
+import pytest
+from app.api.auth import PLAN_LIMITS, change_password, get_user_usage, update_profile
+from app.database import AsyncSessionLocal, create_tables
+from app.models.core import File, FileStatus, SubscriptionPlan, User, UserRole
+from app.schemas.auth import ChangePasswordRequest, UpdateProfileRequest
 from app.security.auth import hash_password, verify_password
-from app.schemas.auth import UpdateProfileRequest, ChangePasswordRequest
-from app.api.auth import update_profile, change_password, get_user_usage, PLAN_LIMITS
+from fastapi import HTTPException
 
 
 @pytest.mark.asyncio
@@ -20,7 +22,7 @@ async def test_update_profile():
     async with AsyncSessionLocal() as session:
         user = User(
             id=user_id,
-            email=f"user_{uuid.uuid4().hex[:6]}@docuflow.ai",
+            email=f"user_{uuid.uuid4().hex[:6]}@convertxai.com",
             username=f"user_{uuid.uuid4().hex[:6]}",
             hashed_password=hash_password(raw_password),
             full_name="Original Name",
@@ -53,7 +55,7 @@ async def test_change_password_success_and_failure():
     async with AsyncSessionLocal() as session:
         user = User(
             id=user_id,
-            email=f"pwd_{uuid.uuid4().hex[:6]}@docuflow.ai",
+            email=f"pwd_{uuid.uuid4().hex[:6]}@convertxai.com",
             username=f"pwd_{uuid.uuid4().hex[:6]}",
             hashed_password=hash_password(initial_password),
             role=UserRole.USER.value,
@@ -93,7 +95,7 @@ async def test_get_user_usage_calculation():
     async with AsyncSessionLocal() as session:
         user = User(
             id=user_id,
-            email=f"usage_{uuid.uuid4().hex[:6]}@docuflow.ai",
+            email=f"usage_{uuid.uuid4().hex[:6]}@convertxai.com",
             username=f"usage_{uuid.uuid4().hex[:6]}",
             hashed_password=hash_password("Pass123456!"),
             role=UserRole.USER.value,
@@ -143,3 +145,5 @@ async def test_get_user_usage_calculation():
         assert usage.total_files == 2
         assert usage.files_by_type.get("pdf") == 1
         assert usage.files_by_type.get("image") == 1
+        assert usage.files_by_type_bytes.get("pdf") == 1024 * 500
+        assert usage.files_by_type_bytes.get("image") == 1024 * 300

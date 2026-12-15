@@ -1,5 +1,5 @@
 """
-DocuFlow AI — Advanced Authentication, JWT Rotation & RBAC Test Suite
+ConvertXAI — Advanced Authentication, JWT Rotation & RBAC Test Suite
 Tests:
 1. Cryptographic password hashing, unique salting, and constant-time verification.
 2. Strict JWT claim type separation (access token vs refresh token).
@@ -8,24 +8,25 @@ Tests:
 5. Role-Based Access Control (RBAC) matrix (Anonymous -> User -> Admin).
 6. Brute-force login lockout defense.
 """
-from datetime import timedelta
-import uuid
-import pytest
-from jose import jwt, JWTError
 
+import uuid
+from datetime import timedelta
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
+from app.api.auth import _MAX_FAILED_ATTEMPTS, _check_and_record_login_failure
 from app.config import settings
-from app.models.core import User, Session, UserRole, SubscriptionPlan
+from app.models.core import SubscriptionPlan, UserRole
 from app.security.auth import (
-    hash_password,
-    verify_password,
     create_access_token,
     create_refresh_token,
     decode_token,
+    hash_password,
+    verify_password,
 )
 from app.security.dependencies import get_current_user
-from app.api.auth import _check_and_record_login_failure, _MAX_FAILED_ATTEMPTS
 from fastapi import HTTPException
-from unittest.mock import AsyncMock, patch, MagicMock
+from jose import JWTError, jwt
 
 
 def test_password_hashing_and_verification_cryptography():
@@ -189,8 +190,8 @@ async def test_brute_force_lockout_threshold():
 @pytest.mark.asyncio
 async def test_jwt_access_token_blacklist_revocation():
     """Verify JWT access token blacklisting (revocation) invalidates tokens on get_current_user."""
+
     from app.security.auth import blacklist_token, is_token_blacklisted
-    from unittest.mock import MagicMock
 
     token = create_access_token({"sub": "test_revoked_user"})
     payload = decode_token(token)
@@ -231,4 +232,3 @@ async def test_guest_user_isolation():
     assert g2.role == UserRole.USER
     assert g1.plan == SubscriptionPlan.FREE
     assert g1.is_email_verified is False
-

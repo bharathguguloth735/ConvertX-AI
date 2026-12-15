@@ -1,24 +1,26 @@
 """
-DocuFlow AI — High-Performance Batch Processing & Bulk File Converter API
+ConvertXAI — High-Performance Batch Processing & Bulk File Converter API
 Enables users to upload multiple files at once, convert them in parallel, and export as a ZIP bundle.
 """
+
 import io
-import os
 import json
-import zipfile
-import uuid
 import time
-from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
+import uuid
+import zipfile
+from typing import List
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
-from app.models import User, File as FileModel, FileStatus, ToolCategory
+from app.models import File as FileModel
+from app.models import FileStatus, ToolCategory, User
 from app.security.dependencies import get_current_user_or_guest
-from app.services.storage.storage_service import storage, generate_storage_path
-from app.security.file_validation import sanitize_filename, detect_mime_type
+from app.security.file_validation import sanitize_filename
 from app.services.pdf.pdf_service import PDFService
+from app.services.storage.storage_service import generate_storage_path, storage
 
 router = APIRouter(prefix="/api/batch", tags=["Batch Processing"])
 
@@ -26,7 +28,9 @@ router = APIRouter(prefix="/api/batch", tags=["Batch Processing"])
 @router.post("/convert")
 async def batch_convert(
     files: List[UploadFile] = File(...),
-    operation: str = Form("pdf_to_docx"),  # pdf_to_docx | pdf_to_jpg | pdf_to_txt | docx_to_pdf | images_to_pdf | image_compress
+    operation: str = Form(
+        "pdf_to_docx"
+    ),  # pdf_to_docx | pdf_to_jpg | pdf_to_txt | docx_to_pdf | images_to_pdf | image_compress
     quality: int = Form(80),
     current_user: User = Depends(get_current_user_or_guest),
     db: AsyncSession = Depends(get_db),
@@ -39,14 +43,15 @@ async def batch_convert(
     if len(files) > 50:
         raise HTTPException(400, "Maximum batch limit is 50 files at once")
 
-    # Enforce plan permissions: Free plan does not have Batch Zip Processing (Student, Pro, Business, Enterprise required)
+    # Verify tool availability while letting all users process and gating .ZIP download by plan
     from app.security.plan_limits import (
-        check_batch_zip_access,
         check_conversion_quota,
         check_max_file_size,
+        check_tool_operational,
         increment_conversions_used,
     )
-    check_batch_zip_access(current_user)
+
+    check_tool_operational(current_user, "batch-converter")
     check_conversion_quota(current_user)
 
     batch_id = str(uuid.uuid4())
@@ -57,17 +62,19 @@ async def batch_convert(
 
     with zipfile.ZipFile(zip_buffer, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
         for idx, upload in enumerate(files):
-            orig_name = sanitize_filename(upload.filename or f"file_{idx+1}")
+            orig_name = sanitize_filename(upload.filename or f"file_{idx + 1}")
             try:
                 content = await upload.read()
                 check_max_file_size(current_user, len(content))
                 if not content:
                     fail_count += 1
-                    results.append({
-                        "filename": orig_name,
-                        "status": "failed",
-                        "error": "Empty file",
-                    })
+                    results.append(
+                        {
+                            "filename": orig_name,
+                            "status": "failed",
+                            "error": "Empty file",
+                        }
+                    )
                     continue
 
                 output_bytes = None
@@ -93,21 +100,24 @@ async def batch_convert(
                     if imgs:
                         # Write images into subfolder inside zip
                         for page_idx, img in enumerate(imgs):
-                            page_filename = f"{base}/page_{page_idx+1}.jpg"
+                            page_filename = f"{base}/page_{page_idx + 1}.jpg"
                             zf.writestr(page_filename, img)
                         success_count += 1
-                        results.append({
-                            "filename": orig_name,
-                            "output_name": f"{base} (pages 1-{len(imgs)})",
-                            "status": "completed",
-                            "pages": len(imgs),
-                        })
+                        results.append(
+                            {
+                                "filename": orig_name,
+                                "output_name": f"{base} (pages 1-{len(imgs)})",
+                                "status": "completed",
+                                "pages": len(imgs),
+                            }
+                        )
                         continue
                     else:
                         raise ValueError("No pages converted")
 
                 elif operation == "image_compress":
                     from app.services.image.image_service import ImageService
+
                     output_bytes = ImageService.compress(content, quality=quality)
                     ext = orig_name.rsplit(".", 1)[-1].lower() if "." in orig_name else "jpg"
                     output_name = f"{base}_compressed.{ext}"
@@ -120,27 +130,33 @@ async def batch_convert(
                 if output_bytes and output_name:
                     zf.writestr(output_name, output_bytes)
                     success_count += 1
-                    results.append({
-                        "filename": orig_name,
-                        "output_name": output_name,
-                        "status": "completed",
-                        "size": len(output_bytes),
-                    })
+                    results.append(
+                        {
+                            "filename": orig_name,
+                            "output_name": output_name,
+                            "status": "completed",
+                            "size": len(output_bytes),
+                        }
+                    )
                 else:
                     fail_count += 1
-                    results.append({
-                        "filename": orig_name,
-                        "status": "failed",
-                        "error": "Conversion produced empty output",
-                    })
+                    results.append(
+                        {
+                            "filename": orig_name,
+                            "status": "failed",
+                            "error": "Conversion produced empty output",
+                        }
+                    )
 
             except Exception as e:
                 fail_count += 1
-                results.append({
-                    "filename": orig_name,
-                    "status": "failed",
-                    "error": str(e)[:150],
-                })
+                results.append(
+                    {
+                        "filename": orig_name,
+                        "status": "failed",
+                        "error": str(e)[:150],
+                    }
+                )
 
     zip_data = zip_buffer.getvalue()
     zip_filename = f"ConvertX_Batch_{int(time.time())}.zip"
@@ -196,26 +212,28 @@ async def batch_convert_stream(
     if len(files) > 50:
         raise HTTPException(400, "Maximum batch limit is 50 files at once")
 
-    # Enforce plan permissions: Free plan does not have Batch Zip Processing
+    # Verify tool availability while letting all users process and gating .ZIP download by plan
     from app.security.plan_limits import (
-        check_batch_zip_access,
         check_conversion_quota,
         check_max_file_size,
+        check_tool_operational,
         increment_conversions_used,
     )
-    check_batch_zip_access(current_user)
+
+    check_tool_operational(current_user, "batch-converter")
     check_conversion_quota(current_user)
 
     # Read uploaded bytes into memory prior to yielding stream
     uploaded_payloads = []
     for idx, upload in enumerate(files):
-        orig_name = sanitize_filename(upload.filename or f"file_{idx+1}")
+        orig_name = sanitize_filename(upload.filename or f"file_{idx + 1}")
         content = await upload.read()
         check_max_file_size(current_user, len(content))
         uploaded_payloads.append((orig_name, content))
 
     async def event_generator():
         from app.database import AsyncSessionLocal
+
         batch_id = str(uuid.uuid4())
         zip_buffer = io.BytesIO()
         results = []
@@ -256,7 +274,7 @@ async def batch_convert_stream(
                         imgs = PDFService.pdf_to_images(content, dpi=150, fmt="JPEG")
                         if imgs:
                             for page_idx, img in enumerate(imgs):
-                                zf.writestr(f"{base}/page_{page_idx+1}.jpg", img)
+                                zf.writestr(f"{base}/page_{page_idx + 1}.jpg", img)
                             success_count += 1
                             item_res = {
                                 "filename": orig_name,
@@ -271,6 +289,7 @@ async def batch_convert_stream(
                             raise ValueError("No pages converted")
                     elif operation == "image_compress":
                         from app.services.image.image_service import ImageService
+
                         output_bytes = ImageService.compress(content, quality=quality)
                         ext = orig_name.rsplit(".", 1)[-1].lower() if "." in orig_name else "jpg"
                         output_name = f"{base}_compressed.{ext}"
@@ -350,4 +369,3 @@ async def batch_convert_stream(
         yield f"data: {json.dumps({'type': 'complete', 'result': final_summary})}\n\n"
 
     return StreamingResponse(event_generator(), media_type="text/event-stream")
-

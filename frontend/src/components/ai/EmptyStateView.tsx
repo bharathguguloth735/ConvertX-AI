@@ -1,5 +1,5 @@
 import React from 'react';
-import { Sparkles, Zap, HelpCircle, Upload, ArrowUp, Check, Cpu } from 'lucide-react';
+import { Zap, HelpCircle, Upload, ArrowUp, Check, Cpu } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 export interface AIModel {
@@ -14,7 +14,7 @@ export interface AIModel {
 
 interface EmptyStateViewProps {
   theme: 'dark' | 'light';
-  fileInputRef: React.RefObject<HTMLInputElement>;
+  fileInputRef: React.RefObject<HTMLInputElement | null>;
   processUploadedFile: (file: File) => void;
   selectedModel?: string;
   setSelectedModel?: (id: string) => void;
@@ -33,7 +33,7 @@ export const EmptyStateView: React.FC<EmptyStateViewProps> = ({
     <div className="flex-1 flex flex-col justify-between p-4 sm:p-8 overflow-y-auto">
       <div className="my-auto max-w-xl mx-auto text-center space-y-5">
         <div className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold ${theme === 'dark' ? 'bg-blue-500/20 text-blue-300 border border-blue-500/30' : 'bg-blue-50 text-blue-700 border border-blue-200'}`}>
-          <Sparkles className="w-4 h-4 text-blue-600" />
+          <Cpu className="w-4 h-4 text-blue-600" />
           <span>AI Document Intelligence</span>
         </div>
 

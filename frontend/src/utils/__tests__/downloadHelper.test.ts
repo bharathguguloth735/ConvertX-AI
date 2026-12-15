@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
-import { sanitizeDownloadFilename, getDownloadUrlWithToken } from '../downloadHelper';
+import toast from 'react-hot-toast';
+import { sanitizeDownloadFilename, getDownloadUrlWithToken, openFile } from '../downloadHelper';
 
 describe('downloadHelper utility', () => {
   it('sanitizes filenames correctly', () => {
@@ -12,7 +13,7 @@ describe('downloadHelper utility', () => {
   it('applies fallback extension when missing', () => {
     expect(sanitizeDownloadFilename('report', 'pdf')).toBe('report.pdf');
     expect(sanitizeDownloadFilename('image', '.png')).toBe('image.png');
-    expect(sanitizeDownloadFilename('', 'pdf')).toBe('docuflow_download.pdf');
+    expect(sanitizeDownloadFilename('', 'pdf')).toBe('convertxai_download.pdf');
   });
 
   it('generates download URL with safe filename and token query parameter', () => {
@@ -39,5 +40,57 @@ describe('downloadHelper utility', () => {
 
     appendChildSpy.mockRestore();
     clickSpy.mockRestore();
+  });
+
+  it('triggers local blob/data download and attaches access token when authenticated', async () => {
+    const { downloadFile } = await import('../downloadHelper');
+    const { useAuthStore } = await import('@/store/authStore');
+    useAuthStore.getState().setTokens('jwt_tok_123', 'ref_123');
+
+    const tokenized = getDownloadUrlWithToken('/api/files/download/abc-123', 'report.pdf');
+    expect(tokenized).toContain('token=jwt_tok_123');
+
+    const tokenizedWithQuery = getDownloadUrlWithToken('/api/files/download/abc-123?token=hmac_sig', 'report.pdf');
+    expect(tokenizedWithQuery).toContain('auth_token=jwt_tok_123');
+
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    downloadFile('blob:https://convertxai.com/1234', 'local_out.pdf');
+    expect(clickSpy).toHaveBeenCalled();
+    clickSpy.mockRestore();
+    useAuthStore.getState().logout();
+  });
+
+  it('opens file inline via window.open without noopener returning null, and falls back to anchor click when window.open returns null', () => {
+    const fakeWin = { opener: window } as unknown as Window;
+    const openSpy = vi.spyOn(window, 'open').mockReturnValue(fakeWin);
+    const toastErrSpy = vi.spyOn(toast, 'error').mockImplementation(() => '');
+
+    openFile('/api/files/download/abc-123/doc.pdf', 'doc.pdf');
+
+    expect(openSpy).toHaveBeenCalledWith('/api/files/download/abc-123/doc.pdf?inline=1', '_blank');
+    expect(fakeWin.opener).toBeNull();
+    expect(toastErrSpy).not.toHaveBeenCalled();
+
+    // Simulate spec/webview case where window.open returns null -> fallback anchor opens target=_blank without false popup error
+    openSpy.mockReturnValueOnce(null);
+    let anchorTarget = '';
+    let anchorRel = '';
+    let anchorHref = '';
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      anchorTarget = this.target;
+      anchorRel = this.rel;
+      anchorHref = this.href;
+    });
+
+    openFile('/api/files/download/abc-123/doc.pdf', 'doc.pdf');
+    expect(clickSpy).toHaveBeenCalledTimes(1);
+    expect(anchorTarget).toBe('_blank');
+    expect(anchorRel).toBe('noopener noreferrer');
+    expect(anchorHref).toContain('inline=1');
+    expect(toastErrSpy).not.toHaveBeenCalled();
+
+    clickSpy.mockRestore();
+    openSpy.mockRestore();
+    toastErrSpy.mockRestore();
   });
 });

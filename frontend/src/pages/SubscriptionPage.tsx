@@ -1,8 +1,8 @@
-// DocuFlow AI — Dedicated Subscription & Billing Management Page
+// ConvertXAI — Dedicated Subscription & Billing Management Page
 import React, { useState, useEffect } from 'react';
 import { Crown } from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
-import { SUBSCRIPTION_PLANS, getNextPlan, isLastSubscription, getPlanTierIndex } from '@/utils/tools';
+import { SUBSCRIPTION_PLANS, getNextPlan, isLastSubscription, getPlanTierIndex, getStudentPlanEligibility } from '@/utils/tools';
 import { PaymentModal, PaymentPlan } from '@/components/payment/PaymentModal';
 import { StudentProgramModal } from '@/components/student/StudentProgramModal';
 import { PlanComparisonMatrix } from '@/components/subscription/PlanComparisonMatrix';
@@ -35,7 +35,7 @@ export const SubscriptionPage: React.FC = () => {
 
   // Fetch student verification status
   const { data: studentStatus, refetch: refetchStudentStatus } = useQuery({
-    queryKey: ['student-status'],
+    queryKey: ['student-status', user?.id ?? 'anonymous'],
     queryFn: async () => {
       try {
         const { data } = await apiClient.get('/student/status');
@@ -44,7 +44,10 @@ export const SubscriptionPage: React.FC = () => {
         return { verified: false, is_eligible_for_9_rupees: false };
       }
     },
+    enabled: !!user,
   });
+
+  const studentEligibility = getStudentPlanEligibility(studentStatus);
 
   // Fetch past transactions & invoices
   const { data: historyData, refetch: refetchHistory } = useQuery({
@@ -59,20 +62,24 @@ export const SubscriptionPage: React.FC = () => {
     },
   });
 
-  const activePlanId = (user?.plan || localStorage.getItem('docuflow_active_plan') || 'free').toLowerCase();
+  const activePlanId = (user?.plan || localStorage.getItem('convertxai_active_plan') || 'free').toLowerCase();
   const currentPlan = SUBSCRIPTION_PLANS.find((p) => p.id === activePlanId) || SUBSCRIPTION_PLANS[0];
   const nextPlan = getNextPlan(activePlanId);
   const isEnterprise = isLastSubscription(activePlanId);
   const activeTierIndex = getPlanTierIndex(activePlanId);
 
   const handleSelectPlan = (plan: any) => {
+    const targetIdx = getPlanTierIndex(plan.id);
+    if (plan.id === activePlanId || isEnterprise || targetIdx < activeTierIndex) {
+      return;
+    }
     if (plan.id === 'free') {
       toast.success('You are already on the standard Free tier.');
       return;
     }
     if (plan.id === 'student') {
-      if (studentStatus?.is_eligible_for_9_rupees) {
-        setSelectedPlan({ ...plan, price: 9 });
+      if (studentEligibility.isVerified) {
+        setSelectedPlan({ ...plan, price: 99 });
         setIsPaymentModalOpen(true);
       } else {
         setIsStudentModalOpen(true);
@@ -91,7 +98,7 @@ export const SubscriptionPage: React.FC = () => {
       }
     } catch {
       if (transactionData?.plan) {
-        localStorage.setItem('docuflow_active_plan', transactionData.plan);
+        localStorage.setItem('convertxai_active_plan', transactionData.plan);
       }
     }
     refetchStudentStatus();
@@ -113,35 +120,41 @@ export const SubscriptionPage: React.FC = () => {
   const storagePct = storageMaxGb > 0 ? Math.min(100, Math.round((storageUsedGb / storageMaxGb) * 100)) : 0;
 
   return (
-    <div className="space-y-8 animate-fade-in max-w-7xl mx-auto pb-12">
+    <div className="space-y-6 sm:space-y-8 animate-fade-in w-full pb-12 overflow-x-hidden">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2 mb-1">
-            <h1 className="text-2xl sm:text-3xl font-black text-slate-900">Subscription & Plan</h1>
-            <span className={`text-xs font-black px-2.5 py-0.5 rounded-full uppercase tracking-wider ${activePlanId === 'enterprise'
-              ? 'bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 text-white shadow-md'
-              : activePlanId !== 'free'
-                ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-sm'
-                : 'bg-slate-100 text-slate-700 border border-slate-200'
-              }`}>
-              {currentPlan.name} Active
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 mb-1.5">
+            <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white leading-tight">
+              Subscription & Plan
+            </h1>
+            <span
+              className={`shrink-0 flex-shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 text-xs font-black px-3 py-1 rounded-full uppercase tracking-wider shadow-sm ${
+                activePlanId === 'enterprise'
+                  ? 'bg-slate-900 text-white shadow-slate-900/25 ring-1 ring-slate-800'
+                  : activePlanId !== 'free'
+                    ? 'bg-brand-600 text-white shadow-brand-500/25 ring-1 ring-brand-700'
+                    : 'bg-slate-100 text-slate-700 border border-slate-200'
+              }`}
+            >
+              <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+              <span>{currentPlan.name} Active</span>
             </span>
           </div>
-          <p className="text-slate-600 text-sm font-medium">
-            Manage your plan limits, billing details, and download official GST tax invoices.
+          <p className="text-slate-600 dark:text-slate-300 text-xs sm:text-sm font-medium">
+            Manage your plan limits, billing details, and download official invoices.
           </p>
         </div>
 
         {isEnterprise ? (
-          <div className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500/10 via-purple-500/10 to-pink-500/10 border border-indigo-200 text-indigo-900 font-bold text-xs sm:text-sm shadow-2xs">
-            <Crown className="w-4 h-4 text-amber-500" />
+          <div className="w-full sm:w-fit flex items-center gap-2 px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-xl bg-gradient-to-r from-slate-900/5 via-brand-500/10 to-brand-600/10 dark:from-slate-800/80 dark:to-brand-950/50 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 font-bold text-[11px] sm:text-sm shadow-2xs leading-snug">
+            <Crown className="w-4 h-4 text-amber-500 shrink-0" />
             <span>Highest Tier Active • VIP Enterprise (Final Plan)</span>
           </div>
         ) : nextPlan ? (
           <button
             onClick={() => handleSelectPlan(nextPlan)}
-            className="btn-primary flex items-center gap-2 text-sm py-2.5 px-5 shadow-md shadow-blue-500/20 rounded-xl whitespace-nowrap cursor-pointer"
+            className="btn-primary w-fit self-start sm:self-auto flex items-center gap-2 text-sm py-2.5 px-5 shadow-md shadow-brand-500/20 rounded-xl whitespace-nowrap cursor-pointer"
           >
             <Crown className="w-4 h-4 text-amber-300" />
             <span>Upgrade to {nextPlan.name} (₹{nextPlan.price})</span>
@@ -194,7 +207,7 @@ export const SubscriptionPage: React.FC = () => {
         activePlanId={activePlanId}
       />
 
-      {/* Official GST Invoices & Billing History */}
+      {/* Official Invoices & Billing History */}
       <BillingHistoryTable
         transactions={historyData?.transactions}
         selectedTxId={selectedTxId}
@@ -215,12 +228,17 @@ export const SubscriptionPage: React.FC = () => {
       <StudentProgramModal
         isOpen={isStudentModalOpen}
         onClose={() => setIsStudentModalOpen(false)}
+        studentStatus={studentStatus}
+        onVerificationSubmitted={() => {
+          refetchStudentStatus();
+        }}
         onVerificationApproved={() => {
           refetchStudentStatus();
-          handleSelectPlan({ ...SUBSCRIPTION_PLANS.find((p) => p.id === 'student'), price: 99 });
         }}
         onProceedToPayment={(studentPlan) => {
-          handleSelectPlan(studentPlan);
+          const canonicalStudentPlan = SUBSCRIPTION_PLANS.find((p) => p.id === 'student');
+          setSelectedPlan({ ...(canonicalStudentPlan || studentPlan), ...studentPlan, price: 99 });
+          setIsPaymentModalOpen(true);
         }}
       />
     </div>

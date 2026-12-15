@@ -1,4 +1,4 @@
-// DocuFlow AI — Smart PII Masking & AI Document Redaction Studio
+// ConvertXAI — Smart PII Masking & AI Document Redaction Studio
 import React, { useState, useRef, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import {
@@ -19,6 +19,7 @@ import apiClient from '@/api/client';
 import toast from 'react-hot-toast';
 import { getDownloadUrlWithToken, downloadFile } from '@/utils/downloadHelper';
 import { BackToToolsButton } from '@/components/BackToToolsButton';
+import { GuestModeBanner } from './common/GuestModeBanner';
 
 interface PIIEntity {
   id: string;
@@ -132,7 +133,7 @@ export const PDFRedactStudioPage: React.FC = () => {
       // Footer
       ctx.font = '9px system-ui, sans-serif';
       ctx.fillStyle = '#94a3b8';
-      ctx.fillText('Page 1 of 1 • ConvertX AI Enterprise Compliance Engine', 40, 810);
+      ctx.fillText('Page 1 of 1 • ConvertXAI Enterprise Compliance Engine', 40, 810);
     }
 
     setPages([
@@ -338,7 +339,9 @@ export const PDFRedactStudioPage: React.FC = () => {
       </div>
 
       {/* Main Workspace Layout */}
-      <div className="max-w-7xl mx-auto w-full px-4 py-6 flex-1 flex flex-col md:flex-row gap-6">
+      <div className="max-w-7xl mx-auto w-full px-4 py-6 flex-1 flex flex-col gap-5">
+        <GuestModeBanner />
+        <div className="w-full flex-1 flex flex-col md:flex-row gap-6">
         {/* Left Sidebar: Detected PII Entities */}
         <div className="w-full md:w-80 shrink-0 space-y-4">
           <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3">
@@ -553,6 +556,7 @@ export const PDFRedactStudioPage: React.FC = () => {
               </a>
             </motion.div>
           )}
+        </div>
         </div>
       </div>
     </div>

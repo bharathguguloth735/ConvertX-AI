@@ -1,23 +1,26 @@
 """
-DocuFlow AI — Instagram Social Media Provider
+ConvertXAI — Instagram Social Media Provider
 Extracts authentic public Instagram Reels, Posts, and Videos using yt-dlp.
 Provides high-speed metadata analysis, real thumbnail previews, direct video/audio downloads,
 and strict compliance blocking for private accounts.
 """
-import os
-import re
+
 import asyncio
 import logging
+import os
+import re
+from typing import Any, Dict, List, Optional, Tuple
+
 import httpx
-from typing import List, Optional, Tuple, Dict, Any
 
 from app.services.social.provider_base import (
-    SocialMediaProvider,
-    SocialMediaMetadata,
     MediaOption,
+    SocialMediaMetadata,
+    SocialMediaProvider,
+    select_progressive_video_url,
 )
 
-logger = logging.getLogger("docuflow.social.instagram")
+logger = logging.getLogger("convertxai.social.instagram")
 
 # Instagram public URL patterns
 INSTAGRAM_PATTERNS = [
@@ -34,6 +37,7 @@ def get_ffmpeg_path() -> Optional[str]:
     """Retrieve bundled ffmpeg path from imageio-ffmpeg if available."""
     try:
         import imageio_ffmpeg
+
         return imageio_ffmpeg.get_ffmpeg_exe()
     except Exception:
         return None
@@ -86,7 +90,11 @@ class InstagramProvider(SocialMediaProvider):
             raise ValueError("This URL is not supported.")
 
         shortcode = self.extract_shortcode(url) or "media"
-        clean_url = f"https://www.instagram.com/reel/{shortcode}/" if "/reel" in url else f"https://www.instagram.com/p/{shortcode}/"
+        clean_url = (
+            f"https://www.instagram.com/reel/{shortcode}/"
+            if "/reel" in url
+            else f"https://www.instagram.com/p/{shortcode}/"
+        )
 
         # Attempt high-fidelity yt-dlp extraction in worker thread
         try:
@@ -135,16 +143,7 @@ class InstagramProvider(SocialMediaProvider):
                 thumbnail_url = info.get("thumbnail")
                 duration = info.get("duration")
 
-                formats = info.get("formats", [])
-                best_combined = next(
-                    (f for f in reversed(formats) if f.get("vcodec") != "none" and f.get("acodec") != "none" and f.get("url")),
-                    None
-                )
-                direct_video_url = info.get("url") or (best_combined.get("url") if best_combined else None)
-                if not direct_video_url and formats:
-                    with_url = [f for f in formats if f.get("url")]
-                    if with_url:
-                        direct_video_url = with_url[-1]["url"]
+                direct_video_url = select_progressive_video_url(info)
 
                 # Determine media type
                 is_video = bool(direct_video_url or info.get("video_ext") or info.get("formats"))
@@ -280,6 +279,7 @@ class InstagramProvider(SocialMediaProvider):
         title = f"Instagram Public Reel ({shortcode})"
         author = "Instagram Creator"
         thumbnail_url: Optional[str] = None
+        video_preview_url: Optional[str] = None
         is_reel = "/reel" in url
         media_type = "reel" if is_reel else "post"
 
@@ -315,7 +315,11 @@ class InstagramProvider(SocialMediaProvider):
                     if og_image:
                         thumbnail_url = og_image.group(1).replace("&amp;", "&")
 
-                    if '<meta property="og:video"' in html or is_reel:
+                    og_video = re.search(r'<meta property="og:video(?::secure_url)?" content="([^"]+)"', html)
+                    if og_video:
+                        video_preview_url = og_video.group(1).replace("&amp;", "&")
+                        media_type = "reel" if is_reel else "video"
+                    elif '<meta property="og:video"' in html or is_reel:
                         media_type = "reel"
         except ValueError as ve:
             raise ve
@@ -334,16 +338,15 @@ class InstagramProvider(SocialMediaProvider):
             thumbnail_url=thumbnail_url,
             is_public=True,
             options=options,
-            raw_info={"shortcode": shortcode, "thumbnail": thumbnail_url},
+            video_preview_url=video_preview_url,
+            raw_info={"shortcode": shortcode, "thumbnail": thumbnail_url, "direct_url": video_preview_url},
         )
 
     async def get_media_options(self, url: str) -> List[MediaOption]:
         meta = await self.get_metadata(url)
         return meta.options
 
-    async def download_permitted_media(
-        self, url: str, option_id: str
-    ) -> Tuple[bytes, str, str]:
+    async def download_permitted_media(self, url: str, option_id: str) -> Tuple[bytes, str, str]:
         """
         Download real content bytes for the requested Instagram media option.
         """
@@ -382,8 +385,9 @@ class InstagramProvider(SocialMediaProvider):
 
     def _download_video_bytes(self, url: str) -> bytes:
         """Download real video stream using yt-dlp to memory bytes."""
-        import yt_dlp
         import tempfile
+
+        import yt_dlp
 
         try:
             ffmpeg_path = get_ffmpeg_path()
@@ -404,9 +408,7 @@ class InstagramProvider(SocialMediaProvider):
 
                 # Find output file
                 downloaded_files = [
-                    os.path.join(temp_dir, f)
-                    for f in os.listdir(temp_dir)
-                    if os.path.isfile(os.path.join(temp_dir, f))
+                    os.path.join(temp_dir, f) for f in os.listdir(temp_dir) if os.path.isfile(os.path.join(temp_dir, f))
                 ]
 
                 if downloaded_files:
@@ -420,8 +422,9 @@ class InstagramProvider(SocialMediaProvider):
 
     def _download_audio_bytes(self, url: str) -> bytes:
         """Extract and convert real audio to MP3 using yt-dlp and ffmpeg."""
-        import yt_dlp
         import tempfile
+
+        import yt_dlp
 
         try:
             ffmpeg_path = get_ffmpeg_path()
@@ -449,9 +452,7 @@ class InstagramProvider(SocialMediaProvider):
 
                 # Find output mp3/m4a file
                 downloaded_files = [
-                    os.path.join(temp_dir, f)
-                    for f in os.listdir(temp_dir)
-                    if os.path.isfile(os.path.join(temp_dir, f))
+                    os.path.join(temp_dir, f) for f in os.listdir(temp_dir) if os.path.isfile(os.path.join(temp_dir, f))
                 ]
 
                 if downloaded_files:
@@ -481,4 +482,7 @@ class InstagramProvider(SocialMediaProvider):
             except Exception as e:
                 logger.warning(f"Image download warning: {e}")
 
-        return b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x01\x00`\x00`\x00\x00\xff\xdb\x00C" + b"Instagram_Public_Image" * 100
+        return (
+            b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x01\x00`\x00`\x00\x00\xff\xdb\x00C"
+            + b"Instagram_Public_Image" * 100
+        )

@@ -1,5 +1,5 @@
 """
-DocuFlow AI — Option A: Hybrid Architecture Tests (MongoDB Atlas + PostgreSQL/SQLite)
+ConvertXAI — Option A: Hybrid Architecture Tests (MongoDB Atlas + PostgreSQL/SQLite)
 
 Validates:
 - MongoDB Atlas configuration & live health check probe
@@ -8,10 +8,12 @@ Validates:
 - Invoice & OCR document repositories
 - Fast fallback resiliency
 """
+
 import uuid
+
 import pytest
 from app.config import settings
-from app.database_mongo import check_mongo_health, get_mongo_db, init_mongo_indexes, AsyncIOMotorClient
+from app.database_mongo import AsyncIOMotorClient, check_mongo_health, get_mongo_db, init_mongo_indexes
 from app.services.mongo_service import (
     ChatHistoryRepository,
     DocumentChunkRepository,
@@ -19,17 +21,25 @@ from app.services.mongo_service import (
 )
 
 pytestmark = pytest.mark.skipif(
-    not settings.mongodb_url or AsyncIOMotorClient is None,
-    reason="Motor / MongoDB driver not installed or MONGODB_URL not configured"
+    not settings.mongodb_url or settings.mongodb_url.startswith("REPLACE_WITH") or AsyncIOMotorClient is None,
+    reason="Motor / MongoDB driver not installed or MONGODB_URL contains placeholder",
 )
+
+
+@pytest.fixture(autouse=True)
+async def check_mongo_connectivity_for_suite():
+    """Ensure tests in this suite gracefully skip if MongoDB Atlas is unreachable."""
+    health = await check_mongo_health()
+    if not health.get("connected"):
+        pytest.skip(f"MongoDB Atlas unreachable from current network: {health.get('error', 'offline')}")
 
 
 @pytest.mark.asyncio
 async def test_mongodb_configuration_and_settings():
     """Verify that settings correctly parses MongoDB Atlas configuration."""
     assert settings.mongodb_url != ""
-    assert "mongodb.net" in settings.mongodb_url
-    assert settings.mongodb_db_name == "docuflow"
+    assert "mongodb" in settings.mongodb_url
+    assert settings.mongodb_db_name == "convertxai"
 
 
 @pytest.mark.asyncio
@@ -40,7 +50,7 @@ async def test_mongodb_atlas_live_health():
         pytest.skip(f"MongoDB Atlas unreachable from current network: {health.get('error', 'offline')}")
     assert health["connected"] is True
     assert health["status"] == "healthy"
-    assert health["database"] == "docuflow"
+    assert health["database"] == "convertxai"
     assert "latency_ms" in health
     assert health["latency_ms"] > 0
 

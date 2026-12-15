@@ -13,11 +13,11 @@ Adds composite indexes on frequently queried combinations:
   - sessions(user_id, expires_at)
   - support_tickets(status, created_at)
 """
+
 from typing import Sequence, Union
 
 from alembic import op
 from sqlalchemy.exc import OperationalError, ProgrammingError
-
 
 # revision identifiers, used by Alembic.
 revision: str = "c3d4e5f6a7b8"
