@@ -21,6 +21,9 @@ export GRAFANA_PASSWORD="${GRAFANA_PASSWORD:-SmokeTestGrafana!2026}"
 export APP_SECRET_KEY="${APP_SECRET_KEY:-$(python3 -c 'import secrets; print(secrets.token_hex(32))' 2>/dev/null || echo 'smoke-test-secret-key-at-least-32-chars-long')}"
 export JWT_SECRET="${JWT_SECRET:-$(python3 -c 'import secrets; print(secrets.token_hex(32))' 2>/dev/null || echo 'smoke-test-jwt-secret-at-least-32-chars-long')}"
 
+# Non-root container user (docuflow) writes to bind-mounted ./storage on Linux
+mkdir -p storage && chmod -R a+rwx storage || true
+
 echo "Booting full Docker Compose stack ($COMPOSE_FILE)..."
 docker compose -f "$COMPOSE_FILE" up -d --build db redis api worker beat frontend nginx
 

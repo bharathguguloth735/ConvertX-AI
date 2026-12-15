@@ -260,6 +260,7 @@ async def test_audio_transcriber_fallback_when_segments_empty():
         patch(
             "app.services.audio.audio_transcriber.prepare_audio_chunks", return_value=(5.0, [(0.0, b"fake_mp3_data")])
         ),
+        patch("app.config.settings.ai_provider", "openai"),
         patch("app.config.settings.ai_api_key", "test-api-key"),
         patch("httpx.AsyncClient", return_value=mock_http_client),
         patch("openai.AsyncOpenAI", return_value=mock_client),
