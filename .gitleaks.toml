@@ -3,23 +3,37 @@ title = "ConvertXAI Gitleaks Configuration"
 [extend]
 useDefault = true
 
-[allowlist]
-description = "Allowlist synthetic test fixtures, template examples, and removed historical test keys"
-
+[[allowlists]]
+description = "Documentation and template examples"
 paths = [
   '''^\.env\.example$''',
   '''^\.env\.staging\.example$''',
   '''^API_SPECIFICATION\.md$''',
   '''^DEPLOYMENT_RUNBOOK\.md$''',
+  '''^docs/API_GUIDE\.md$''',
+  '''^frontend/src/pages/company/ApiDocsPage\.tsx$''',
+  '''^frontend/src/pages/CompanyPages\.tsx$''',
+]
+
+[[allowlists]]
+description = "Synthetic security redaction patterns and test fixtures"
+paths = [
   '''^backend/app/security/ai_safety\.py$''',
   '''^backend/tests/test_ai_safety\.py$''',
   '''^backend/tests/test_audit_and_abuse_detection\.py$''',
+  '''^backend/tests/test_security_hardening_regression\.py$''',
 ]
 
+[[allowlists]]
+description = "Known non-secret test fixtures and removed historical placeholder keys"
 regexes = [
   '''rzp_test_TmiAX8Of6rGJlI''',
   '''rzp_test_xxxxxxxxxxxx''',
   '''rzp_live_xxx''',
+  '''GOCSPX-test-secret-123456''',
+  '''test-key-uuid-12345''',
+  '''df_live_0123456789abcdef0123456789abcdef''',
+  '''whsec_test_secret_key_12345''',
   '''CHANGE_ME_[A-Z0-9_]+''',
   '''REPLACE_WITH_[A-Z0-9_]+''',
 ]
