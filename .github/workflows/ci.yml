@@ -354,14 +354,14 @@ jobs:
         uses: actions/checkout@v4.2.2
 
       - name: Generate Backend Python SBOM (SPDX via Syft)
-        uses: anchore/sbom-action@v0.18.0
+        uses: anchore/sbom-action@v0.24.4
         with:
           path: ./backend
           format: spdx-json
           output-file: sbom-backend.spdx.json
 
       - name: Generate Frontend Node SBOM (SPDX via Syft)
-        uses: anchore/sbom-action@v0.18.0
+        uses: anchore/sbom-action@v0.24.4
         with:
           path: ./frontend
           format: spdx-json
