@@ -56,8 +56,8 @@ def upgrade() -> None:
         sa.Column("avatar_url", sa.Text, nullable=True),
         sa.Column("role", sa.String(50), nullable=False, server_default="user"),
         sa.Column("plan", sa.String(50), nullable=False, server_default="free"),
-        sa.Column("is_active", sa.Boolean, nullable=False, server_default=sa.text("1")),
-        sa.Column("is_email_verified", sa.Boolean, nullable=False, server_default=sa.text("0")),
+        sa.Column("is_active", sa.Boolean, nullable=False, server_default=sa.true()),
+        sa.Column("is_email_verified", sa.Boolean, nullable=False, server_default=sa.false()),
         sa.Column("storage_used_bytes", sa.Integer, nullable=True, server_default="0"),
         sa.Column("ai_requests_used", sa.Integer, nullable=True, server_default="0"),
         sa.Column("conversions_used", sa.Integer, nullable=True, server_default="0"),
@@ -96,7 +96,7 @@ def upgrade() -> None:
         sa.Column("status", sa.String(50), nullable=False, server_default="completed"),
         sa.Column("tool_type", sa.String(50), nullable=True),
         sa.Column("category", sa.String(50), nullable=True),
-        sa.Column("is_output", sa.Boolean, nullable=True, server_default=sa.text("0")),
+        sa.Column("is_output", sa.Boolean, nullable=True, server_default=sa.false()),
         sa.Column("parent_file_id", sa.String(36), sa.ForeignKey("files.id", ondelete="SET NULL"), nullable=True),
         sa.Column("created_at", sa.DateTime, nullable=True),
     )
@@ -248,7 +248,7 @@ def upgrade() -> None:
         sa.Column("key_prefix", sa.String(16), nullable=False),
         sa.Column("key_hash", sa.String(128), nullable=False),
         sa.Column("rate_limit_per_min", sa.Integer, nullable=True, server_default="60"),
-        sa.Column("is_active", sa.Boolean, nullable=True, server_default=sa.text("1")),
+        sa.Column("is_active", sa.Boolean, nullable=True, server_default=sa.true()),
         sa.Column("last_used_at", sa.DateTime, nullable=True),
         sa.Column("created_at", sa.DateTime, nullable=True),
     )
@@ -264,7 +264,7 @@ def upgrade() -> None:
         sa.Column("url", sa.String(500), nullable=False),
         sa.Column("secret", sa.String(64), nullable=False),
         sa.Column("events", sa.String(255), nullable=True, server_default="job.completed,job.failed"),
-        sa.Column("is_active", sa.Boolean, nullable=True, server_default=sa.text("1")),
+        sa.Column("is_active", sa.Boolean, nullable=True, server_default=sa.true()),
         sa.Column("created_at", sa.DateTime, nullable=True),
     )
     op.create_index("ix_webhook_endpoints_id", "webhook_endpoints", ["id"])

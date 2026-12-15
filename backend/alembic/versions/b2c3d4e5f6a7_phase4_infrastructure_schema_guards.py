@@ -25,7 +25,6 @@ from typing import Sequence, Union
 
 import sqlalchemy as sa
 from alembic import op
-from sqlalchemy.exc import OperationalError
 
 # revision identifiers, used by Alembic.
 revision: str = "b2c3d4e5f6a7"
@@ -35,16 +34,15 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def _add_column_if_not_exists(table: str, column: sa.Column) -> None:
-    """Attempt to add a column; silently skip if it already exists."""
-    try:
-        with op.batch_alter_table(table) as batch_op:
-            batch_op.add_column(column)
-    except (OperationalError, Exception) as exc:
-        msg = str(exc).lower()
-        if "already exists" in msg or "duplicate column" in msg:
-            pass  # Column was already created — safe to continue
-        else:
-            raise
+    """Attempt to add a column safely without aborting PostgreSQL transactions."""
+    inspector = sa.inspect(op.get_bind())
+    if not inspector.has_table(table):
+        return
+    existing = {c["name"] for c in inspector.get_columns(table)}
+    if column.name in existing:
+        return
+    with op.batch_alter_table(table) as batch_op:
+        batch_op.add_column(column)
 
 
 def upgrade() -> None:
@@ -73,8 +71,7 @@ def downgrade() -> None:
     Note: SQLite requires batch mode for column removal, which is already
     handled by render_as_batch=True in alembic/env.py.
     """
-    with op.batch_alter_table("jobs") as batch_op:
-        try:
+    inspector = sa.inspect(op.get_bind())
+    if inspector.has_table("jobs") and any(c["name"] == "completed_at" for c in inspector.get_columns("jobs")):
+        with op.batch_alter_table("jobs") as batch_op:
             batch_op.drop_column("completed_at")
-        except Exception:
-            pass  # Column may not exist on this database

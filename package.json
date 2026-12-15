@@ -11,7 +11,7 @@
     "docs:api": "node scripts/generate_api_sdk_docs.mjs",
     "docs:api:check": "node scripts/generate_api_sdk_docs.mjs --check",
     "docs:redocly": "npx @redocly/cli build-docs docs/openapi.json -o docs/api-reference.html",
-    "prepare": "husky"
+    "prepare": "node -e \"try{require.resolve('husky')&&require('child_process').execSync('npx husky',{stdio:'inherit'})}catch{}\""
   },
   "devDependencies": {
     "@commitlint/cli": "^19.6.1",

@@ -1,6 +1,31 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, it, expect } from 'vitest';
-import pactContract from '../../../pacts/convertxai_frontend-convertxai_backend.json';
 import type { JobDto, JobProgressUpdate, JobStatus } from '@convertxai/shared-types';
+
+interface PactInteraction {
+  request: {
+    method: string;
+    path: string;
+  };
+  response: {
+    status: number;
+  };
+}
+
+interface PactContract {
+  consumer: { name: string };
+  provider: { name: string };
+  interactions: PactInteraction[];
+}
+
+const pactContractPath = path.resolve(
+  __dirname,
+  '../../../pacts/convertxai_frontend-convertxai_backend.json',
+);
+const pactContract: PactContract = JSON.parse(
+  fs.readFileSync(pactContractPath, 'utf-8'),
+);
 
 describe('Pact Consumer-Driven Contract Specification', () => {
   it('defines valid consumer and provider names', () => {

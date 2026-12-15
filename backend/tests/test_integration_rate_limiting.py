@@ -21,13 +21,13 @@ class TestAuthBoundaries:
     async def test_expired_token_rejected(self, client):
         """Should reject an expired JWT token."""
         headers = {"Authorization": "Bearer expired.jwt.token"}
-        response = await client.get("/api/files/list", headers=headers)
+        response = await client.get("/api/files", headers=headers)
         assert response.status_code in (401, 403, 422)
 
     async def test_malformed_token_rejected(self, client):
         """Should reject a malformed Authorization header."""
         headers = {"Authorization": "not-a-valid-token"}
-        response = await client.get("/api/files/list", headers=headers)
+        response = await client.get("/api/files", headers=headers)
         assert response.status_code in (401, 403, 422)
 
     async def test_admin_endpoint_requires_admin_role(self, client, auth_headers):

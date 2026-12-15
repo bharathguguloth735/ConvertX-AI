@@ -79,21 +79,32 @@ async def test_duplicate_student_id_detection():
 
 
 @pytest.mark.asyncio
-async def test_image_student_id_ocr_auto_approval_and_status(mock_user, auth_headers, async_client):
+async def test_image_student_id_ocr_auto_approval_and_status(mock_user, auth_headers, async_client, monkeypatch):
     """Uploading a readable PNG student ID card extracts text via OCR and unlocks ₹99 pricing."""
     import io
+    import shutil
+    import uuid
 
+    from app.api.ocr import get_rapid_ocr
     from PIL import Image, ImageDraw
 
+    roll_no = f"22BCE{uuid.uuid4().hex[:6].upper()}"
     img = Image.new("RGB", (900, 420), "white")
     draw = ImageDraw.Draw(img)
     draw.text(
         (40, 40),
-        "NATIONAL UNIVERSITY\nSTUDENT IDENTITY CARD\nName: Mock Student\nRoll No: 22BCE0412\nValid 2026",
+        f"NATIONAL UNIVERSITY\nSTUDENT IDENTITY CARD\nName: Mock Student\nRoll No: {roll_no}\nValid 2026",
         fill="black",
     )
     buf = io.BytesIO()
     img.save(buf, format="PNG")
+
+    if get_rapid_ocr() is None and shutil.which("tesseract") is None:
+        mock_text = f"NATIONAL UNIVERSITY\nSTUDENT IDENTITY CARD\nName: Mock Student\nRoll No: {roll_no}\nValid 2026"
+        monkeypatch.setattr(
+            "app.api.ocr._perform_ocr_on_image_bytes",
+            lambda _bytes: (mock_text, mock_text, 0.92, []),
+        )
 
     res = await async_client.post(
         "/api/student/verify-id",
@@ -101,7 +112,7 @@ async def test_image_student_id_ocr_auto_approval_and_status(mock_user, auth_hea
         data={
             "student_name": "Mock Student",
             "college_name": "National University",
-            "student_id_number": "22BCE0412",
+            "student_id_number": roll_no,
             "graduation_year": "2027",
             "dpdp_consent": "true",
         },

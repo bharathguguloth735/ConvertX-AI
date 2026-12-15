@@ -36,7 +36,7 @@ class TestAudioEndpoints:
     async def test_audio_upload_valid(self, client, auth_headers):
         """Should accept valid audio file upload."""
         files = {"file": ("test.wav", io.BytesIO(MINIMAL_WAV), "audio/wav")}
-        response = await client.post("/api/files/upload", files=files, headers=auth_headers)
+        response = await client.post("/api/files/upload?category=audio", files=files, headers=auth_headers)
         assert response.status_code in (200, 201, 202, 400)
 
 

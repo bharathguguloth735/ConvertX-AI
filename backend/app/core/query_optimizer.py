@@ -82,7 +82,7 @@ def on_after_cursor_execute(conn, cursor, statement, parameters, context, execut
     duration_ms = (time.perf_counter() - start_time) * 1000.0
 
     # Retrieve current context stats
-    stats = _request_query_context.get()
+    stats = get_query_stats()
     # Shallow copy to trigger context update
     ctx = {
         "total_queries": stats["total_queries"] + 1,

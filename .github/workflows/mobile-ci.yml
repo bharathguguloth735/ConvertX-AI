@@ -15,7 +15,6 @@ on:
 jobs:
   mobile-ci:
     name: Flutter Lint, Test & Web/Android Build
-    if: hashFiles('docuflow_mobile/pubspec.yaml') != ''
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
@@ -23,13 +22,24 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4.2.2
 
+      - name: Check Flutter project presence
+        id: check
+        run: |
+          if [ -f docuflow_mobile/pubspec.yaml ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Set up Java 17 (JDK)
+        if: steps.check.outputs.exists == 'true'
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
 
       - name: Set up Flutter Environment
+        if: steps.check.outputs.exists == 'true'
         uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.24.x'
@@ -38,26 +48,32 @@ jobs:
           cache-key: "flutter-:os:-:channel:-:version:-:arch:-:hash:"
 
       - name: Verify Flutter Installation
+        if: steps.check.outputs.exists == 'true'
         run: flutter doctor -v
         working-directory: docuflow_mobile
 
       - name: Install Dart/Flutter Dependencies
+        if: steps.check.outputs.exists == 'true'
         run: flutter pub get
         working-directory: docuflow_mobile
 
       - name: Analyze Flutter Code (Linting)
+        if: steps.check.outputs.exists == 'true'
         run: flutter analyze --fatal-infos
         working-directory: docuflow_mobile
         continue-on-error: true
 
       - name: Run Flutter Unit & Widget Tests
+        if: steps.check.outputs.exists == 'true'
         run: flutter test --coverage
         working-directory: docuflow_mobile
 
       - name: Build Web Application Bundle
+        if: steps.check.outputs.exists == 'true'
         run: flutter build web --release --no-tree-shake-icons
         working-directory: docuflow_mobile
 
       - name: Build Android APK (Debug)
+        if: steps.check.outputs.exists == 'true'
         run: flutter build apk --debug
         working-directory: docuflow_mobile

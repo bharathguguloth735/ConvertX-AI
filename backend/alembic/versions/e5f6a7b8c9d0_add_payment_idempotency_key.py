@@ -12,7 +12,6 @@ from typing import Sequence, Union
 
 import sqlalchemy as sa
 from alembic import op
-from sqlalchemy.exc import OperationalError, ProgrammingError
 
 # revision identifiers, used by Alembic.
 revision: str = "e5f6a7b8c9d0"
@@ -22,37 +21,32 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    # 1. Safely add idempotency_key column to payment_transactions
-    try:
+    inspector = sa.inspect(op.get_bind())
+    if not inspector.has_table("payment_transactions"):
+        return
+    cols = {c["name"] for c in inspector.get_columns("payment_transactions")}
+    if "idempotency_key" not in cols:
         op.add_column(
             "payment_transactions",
             sa.Column("idempotency_key", sa.String(length=255), nullable=True),
         )
-    except (OperationalError, ProgrammingError):
-        pass
-
-    # 2. Add unique index on idempotency_key
-    try:
+    indexes = {i["name"] for i in inspector.get_indexes("payment_transactions")}
+    if "ix_payment_transactions_idempotency_key" not in indexes:
         op.create_index(
             "ix_payment_transactions_idempotency_key",
             "payment_transactions",
             ["idempotency_key"],
             unique=True,
         )
-    except (OperationalError, ProgrammingError):
-        pass
 
 
 def downgrade() -> None:
-    try:
-        op.drop_index(
-            "ix_payment_transactions_idempotency_key",
-            table_name="payment_transactions",
-        )
-    except (OperationalError, ProgrammingError):
-        pass
-
-    try:
+    inspector = sa.inspect(op.get_bind())
+    if not inspector.has_table("payment_transactions"):
+        return
+    indexes = {i["name"] for i in inspector.get_indexes("payment_transactions")}
+    if "ix_payment_transactions_idempotency_key" in indexes:
+        op.drop_index("ix_payment_transactions_idempotency_key", table_name="payment_transactions")
+    cols = {c["name"] for c in inspector.get_columns("payment_transactions")}
+    if "idempotency_key" in cols:
         op.drop_column("payment_transactions", "idempotency_key")
-    except (OperationalError, ProgrammingError):
-        pass

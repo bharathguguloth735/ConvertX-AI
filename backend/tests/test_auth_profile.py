@@ -5,11 +5,12 @@ ConvertXAI — Unit and Integration Tests for User Profile, Password Change & Us
 import uuid
 
 import pytest
-from app.api.auth import PLAN_LIMITS, change_password, get_user_usage, update_profile
+from app.api.auth import change_password, get_user_usage, update_profile
 from app.database import AsyncSessionLocal, create_tables
 from app.models.core import File, FileStatus, SubscriptionPlan, User, UserRole
 from app.schemas.auth import ChangePasswordRequest, UpdateProfileRequest
 from app.security.auth import hash_password, verify_password
+from app.security.plan_limits import PLAN_LIMITS
 from fastapi import HTTPException
 
 

@@ -69,11 +69,27 @@ def get_rapid_ocr():
 
 def _perform_ocr_on_image_bytes(image_bytes: bytes) -> tuple[str, str, float, list]:
     """
-    Runs neural OCR on raw image bytes.
+    Runs neural OCR on raw image bytes, with Tesseract fallback when RapidOCR is unavailable.
     Returns (plain_text, markdown_text, confidence, raw_boxes).
     """
     engine = get_rapid_ocr()
     if not engine:
+        try:
+            import pytesseract
+
+            img = Image.open(io.BytesIO(image_bytes))
+            if img.mode not in ("RGB", "L"):
+                img = img.convert("RGB")
+            plain_text = pytesseract.image_to_string(img).strip()
+            if plain_text:
+                md_lines = [
+                    f"- {line.strip()}" if len(line.strip()) < 40 else line.strip()
+                    for line in plain_text.splitlines()
+                    if line.strip()
+                ]
+                return plain_text, "\n\n".join(md_lines), 0.85, []
+        except Exception as e:
+            logger.warning(f"Tesseract OCR fallback failed: {e}")
         return "", "", 0.5, []
 
     try:

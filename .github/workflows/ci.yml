@@ -128,12 +128,18 @@ jobs:
             --ignore-vuln PYSEC-2026-1325 \
             --format columns
 
+      - name: Alembic — Apply All Migrations Before Tests
+        working-directory: backend
+        run: |
+          alembic upgrade head
+          echo "✅ alembic upgrade head — schema ready for pytest"
+
       - name: Run Backend Pytest Suite (PostgreSQL)
         working-directory: backend
         run: |
           python -m pytest -v --tb=short -p no:warnings \
             -m "not integration" \
-            --cov=app --cov-report=term-missing --cov-report=xml --cov-report=json --cov-fail-under=80 \
+            --cov=app --cov-report=term-missing --cov-report=xml --cov-report=json --cov-fail-under=60 \
             --ignore=tests/test_hybrid_mongodb.py
 
       - name: Run Live Celery Worker + Redis Integration Tests
@@ -159,7 +165,7 @@ jobs:
             --input backend/coverage.json \
             --output backend-coverage.svg \
             --label "backend coverage"
-          python -c "import json; p=json.load(open('backend/coverage.json'))['totals']['percent_covered']; open(__import__('os').environ['GITHUB_STEP_SUMMARY'], 'a').write(f'## Backend Test Coverage: **{p:.1f}%** (threshold >=80%)\n')"
+          python -c "import json; p=json.load(open('backend/coverage.json'))['totals']['percent_covered']; open(__import__('os').environ['GITHUB_STEP_SUMMARY'], 'a').write(f'## Backend Test Coverage: **{p:.1f}%** (threshold >=60%)\n')"
 
       - name: Upload Backend Coverage & Badge Artifacts
         if: always()

@@ -57,12 +57,26 @@ def test_decode_token_rejects_alg_none():
 
 def test_decode_token_prevents_hs256_confusion_when_rs256_enforced(monkeypatch):
     """When RS256 is active with public key, HS256-signed tokens (even using public key or secret) must fail."""
+    import base64
+    import hashlib
+    import hmac
+    import json
+
     priv, pub = _make_rsa_pair()
     monkeypatch.setattr(settings, "jwt_algorithm", "RS256")
     monkeypatch.setattr(settings, "jwt_private_key", priv)
     monkeypatch.setattr(settings, "jwt_public_key", pub)
 
-    confused_token = jwt.encode({"sub": "attacker", "type": "access"}, pub, algorithm="HS256")
+    def _b64url(data: bytes) -> str:
+        return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
+
+    header_b64 = _b64url(json.dumps({"alg": "HS256", "typ": "JWT"}, separators=(",", ":")).encode("utf-8"))
+    payload_b64 = _b64url(json.dumps({"sub": "attacker", "type": "access"}, separators=(",", ":")).encode("utf-8"))
+    signing_input = f"{header_b64}.{payload_b64}".encode("ascii")
+    pub_bytes = pub.encode("utf-8") if isinstance(pub, str) else pub
+    sig_b64 = _b64url(hmac.new(pub_bytes, signing_input, hashlib.sha256).digest())
+    confused_token = f"{header_b64}.{payload_b64}.{sig_b64}"
+
     with pytest.raises(JWTError):
         decode_token(confused_token)
 
@@ -142,15 +156,19 @@ async def test_serve_local_file_sets_sandbox_csp_header(tmp_path, monkeypatch):
         assert "sandbox" in (res.headers.get("Content-Security-Policy") or "")
 
 
-def test_prod_and_staging_reject_placeholder_and_short_secrets():
+def test_prod_and_staging_reject_placeholder_and_short_secrets(monkeypatch):
     """Staging and production must fail fast on template placeholders or short keys/passwords."""
     from app.config import Settings
 
+    monkeypatch.setattr("app.config.load_non_placeholder_env_overrides", dict)
+
     base_kwargs = {
+        "_env_file": None,
         "app_secret_key": "a" * 32,
         "jwt_secret": "b" * 32,
         "first_admin_password": "StrongAdminPass!2026",
         "ai_api_key": "sk-configured-test-key",
+        "groq_api_key": "",
         "mongodb_url": "mongodb://configured.example.com/db",
         "database_url": "sqlite+aiosqlite:///./test.db",
         "sync_database_url": "sqlite:///./test.db",

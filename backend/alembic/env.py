@@ -10,6 +10,7 @@ BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 if BASE_DIR not in sys.path:
     sys.path.insert(0, BASE_DIR)
 
+import app.models  # noqa: F401  # Ensure all ORM models register on Base.metadata
 from app.config import settings
 from app.database import Base
 

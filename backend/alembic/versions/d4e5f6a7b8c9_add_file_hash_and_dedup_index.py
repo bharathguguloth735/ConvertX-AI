@@ -11,7 +11,6 @@ from typing import Sequence, Union
 
 import sqlalchemy as sa
 from alembic import op
-from sqlalchemy.exc import OperationalError, ProgrammingError
 
 # revision identifiers, used by Alembic.
 revision: str = "d4e5f6a7b8c9"
@@ -21,37 +20,29 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    # 1. Add file_hash column safely (if not already present)
-    try:
+    inspector = sa.inspect(op.get_bind())
+    if not inspector.has_table("files"):
+        return
+    cols = {c["name"] for c in inspector.get_columns("files")}
+    if "file_hash" not in cols:
         op.add_column("files", sa.Column("file_hash", sa.String(length=64), nullable=True))
-    except (OperationalError, ProgrammingError):
-        pass
 
-    # 2. Add individual index on file_hash
-    try:
+    indexes = {i["name"] for i in inspector.get_indexes("files")}
+    if "ix_files_file_hash" not in indexes:
         op.create_index("ix_files_file_hash", "files", ["file_hash"], unique=False)
-    except (OperationalError, ProgrammingError):
-        pass
-
-    # 3. Add compound index on (user_id, file_hash)
-    try:
+    if "ix_files_user_hash" not in indexes:
         op.create_index("ix_files_user_hash", "files", ["user_id", "file_hash"], unique=False)
-    except (OperationalError, ProgrammingError):
-        pass
 
 
 def downgrade() -> None:
-    try:
+    inspector = sa.inspect(op.get_bind())
+    if not inspector.has_table("files"):
+        return
+    indexes = {i["name"] for i in inspector.get_indexes("files")}
+    if "ix_files_user_hash" in indexes:
         op.drop_index("ix_files_user_hash", table_name="files")
-    except (OperationalError, ProgrammingError):
-        pass
-
-    try:
+    if "ix_files_file_hash" in indexes:
         op.drop_index("ix_files_file_hash", table_name="files")
-    except (OperationalError, ProgrammingError):
-        pass
-
-    try:
+    cols = {c["name"] for c in inspector.get_columns("files")}
+    if "file_hash" in cols:
         op.drop_column("files", "file_hash")
-    except (OperationalError, ProgrammingError):
-        pass

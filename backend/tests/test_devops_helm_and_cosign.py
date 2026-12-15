@@ -75,9 +75,15 @@ class TestHelmChartAndSecrets:
         assert "secretRef:" in worker_deploy
 
     def test_zero_inline_credentials_in_helm_values(self):
-        from scripts.verify_production_readiness import audit_helm_for_inline_credentials
+        import importlib.util
 
-        assert audit_helm_for_inline_credentials() is True, "Helm values must contain zero inline passwords"
+        script_path = REPO_ROOT / "scripts" / "verify_production_readiness.py"
+        spec = importlib.util.spec_from_file_location("verify_production_readiness", str(script_path))
+        mod = importlib.util.module_from_spec(spec)
+        assert spec.loader is not None
+        spec.loader.exec_module(mod)
+
+        assert mod.audit_helm_for_inline_credentials() is True, "Helm values must contain zero inline passwords"
 
     def test_prometheus_slos_template_and_alerts(self):
         slo_file = HELM_DIR / "templates" / "prometheus-slos.yaml"

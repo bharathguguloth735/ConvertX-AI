@@ -23,7 +23,7 @@ class TestImageProcessing:
     async def test_upload_valid_png(self, client, auth_headers, sample_png_bytes):
         """Should accept a valid PNG upload."""
         files = {"file": ("test.png", io.BytesIO(sample_png_bytes), "image/png")}
-        response = await client.post("/api/files/upload", files=files, headers=auth_headers)
+        response = await client.post("/api/files/upload?category=image", files=files, headers=auth_headers)
         assert response.status_code in (200, 201, 202)
 
     async def test_upload_handles_invalid_image(self, client, auth_headers):
