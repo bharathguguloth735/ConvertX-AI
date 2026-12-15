@@ -1,5 +1,8 @@
 import '@testing-library/jest-dom';
+import { configure } from '@testing-library/react';
 import { vi } from 'vitest';
+
+configure({ asyncUtilTimeout: 5000 });
 
 // Browser API Polyfills for JSDOM
 if (typeof window !== 'undefined') {

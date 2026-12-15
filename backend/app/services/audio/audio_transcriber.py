@@ -269,6 +269,7 @@ async def transcribe_or_translate_audio(
     executes Whisper concurrently with retry, stitches segments with accurate offsets,
     and supports multilingual translation.
     """
+    import httpx
     from openai import AsyncOpenAI
 
     is_translate = (task or "").lower() == "translate"
@@ -349,11 +350,12 @@ async def transcribe_or_translate_audio(
     # 1. Preprocess & Chunk Audio
     total_duration, chunks = prepare_audio_chunks(file_bytes, filename)
 
-    # 2. Async OpenAI Client
+    # 2. Async OpenAI Client (explicit httpx.AsyncClient avoids openai 1.30 vs httpx 0.28 proxies TypeError)
+    http_client = httpx.AsyncClient(timeout=120.0)
     client = AsyncOpenAI(
         api_key=api_key_to_use,
         base_url=base_url_to_use,
-        timeout=120.0,
+        http_client=http_client,
     )
 
     lang_param = None if (not source_language or source_language.lower() == "auto") else source_language
@@ -417,6 +419,10 @@ async def transcribe_or_translate_audio(
     finally:
         try:
             await client.close()
+        except Exception:
+            pass
+        try:
+            await http_client.aclose()
         except Exception:
             pass
 

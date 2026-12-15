@@ -3,27 +3,39 @@ ConvertXAI — Database Configuration
 SQLAlchemy async engine + session factory.
 """
 
+import os
 from typing import Any, AsyncGenerator
 
 from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase
+from sqlalchemy.pool import NullPool
 
 from app.config import settings
 from app.core.logging import get_logger
 
 logger = get_logger("convertxai.database")
 
+_is_testing_env = (
+    "PYTEST_CURRENT_TEST" in os.environ
+    or bool(getattr(settings, "testing", False))
+    or getattr(settings, "app_env", "development") == "testing"
+)
+
 # Engine kwargs
 engine_kwargs: dict[str, Any] = {"echo": False}
 if "sqlite" not in settings.database_url:
-    engine_kwargs.update(
-        {
-            "pool_pre_ping": True,
-            "pool_size": getattr(settings, "db_pool_size", 10),
-            "max_overflow": getattr(settings, "db_max_overflow", 20),
-        }
-    )
+    if _is_testing_env:
+        # Pytest function-scoped loops and TestClient portals must not share asyncpg pool sockets
+        engine_kwargs["poolclass"] = NullPool
+    else:
+        engine_kwargs.update(
+            {
+                "pool_pre_ping": True,
+                "pool_size": getattr(settings, "db_pool_size", 10),
+                "max_overflow": getattr(settings, "db_max_overflow", 20),
+            }
+        )
 else:
     if getattr(settings, "app_env", "development") == "production":
         logger.warning(
@@ -205,6 +217,29 @@ def ensure_sqlite_schema_guard(sync_conn) -> None:
         pass
 
 
+def _inspect_pg_schema_gaps(sync_conn) -> tuple[bool, set[str], set[str]]:
+    """Inspect existing PostgreSQL columns once to skip unnecessary ACCESS EXCLUSIVE ALTER DDL."""
+    from sqlalchemy import inspect as sa_inspect
+
+    inspector = sa_inspect(sync_conn)
+    table_names = set(inspector.get_table_names())
+
+    alter_sessions_expires = False
+    if "sessions" in table_names:
+        for col in inspector.get_columns("sessions"):
+            if col["name"] == "expires_at" and col.get("nullable") is False:
+                alter_sessions_expires = True
+                break
+
+    existing_user_cols = {col["name"] for col in inspector.get_columns("users")} if "users" in table_names else set()
+    existing_career_cols = (
+        {col["name"] for col in inspector.get_columns("career_applications")}
+        if "career_applications" in table_names
+        else set()
+    )
+    return alter_sessions_expires, existing_user_cols, existing_career_cols
+
+
 async def create_tables():
     """Create all database tables (used in startup) and ensure schema compatibility."""
     from sqlalchemy import text
@@ -223,10 +258,15 @@ async def create_tables():
         await conn.run_sync(Base.metadata.create_all)
 
         if "postgresql" in settings.database_url:
-            try:
-                await conn.execute(text("ALTER TABLE sessions ALTER COLUMN expires_at DROP NOT NULL"))
-            except Exception:
-                pass
+            alter_sessions_expires, existing_user_cols, existing_career_cols = await conn.run_sync(
+                _inspect_pg_schema_gaps
+            )
+            if alter_sessions_expires:
+                try:
+                    async with conn.begin_nested():
+                        await conn.execute(text("ALTER TABLE sessions ALTER COLUMN expires_at DROP NOT NULL"))
+                except Exception:
+                    pass
             pg_dpdp_user_cols = {
                 "dpdp_consent_given": "BOOLEAN NOT NULL DEFAULT FALSE",
                 "dpdp_consent_version": "VARCHAR(50)",
@@ -242,10 +282,12 @@ async def create_tables():
                 "guardian_consent_verified": "BOOLEAN NOT NULL DEFAULT FALSE",
             }
             for col_name, col_def in pg_dpdp_user_cols.items():
-                try:
-                    await conn.execute(text(f"ALTER TABLE users ADD COLUMN IF NOT EXISTS {col_name} {col_def}"))
-                except Exception:
-                    pass
+                if col_name not in existing_user_cols:
+                    try:
+                        async with conn.begin_nested():
+                            await conn.execute(text(f"ALTER TABLE users ADD COLUMN IF NOT EXISTS {col_name} {col_def}"))
+                    except Exception:
+                        pass
             pg_dpdp_career_cols = {
                 "dpdp_consent_given": "BOOLEAN NOT NULL DEFAULT TRUE",
                 "dpdp_consent_version": "VARCHAR(50) NOT NULL DEFAULT '2026-DPDP-v1'",
@@ -254,12 +296,14 @@ async def create_tables():
                 "guardian_email": "VARCHAR(255)",
             }
             for col_name, col_def in pg_dpdp_career_cols.items():
-                try:
-                    await conn.execute(
-                        text(f"ALTER TABLE career_applications ADD COLUMN IF NOT EXISTS {col_name} {col_def}")
-                    )
-                except Exception:
-                    pass
+                if col_name not in existing_career_cols:
+                    try:
+                        async with conn.begin_nested():
+                            await conn.execute(
+                                text(f"ALTER TABLE career_applications ADD COLUMN IF NOT EXISTS {col_name} {col_def}")
+                            )
+                    except Exception:
+                        pass
 
         # ──────────────────────────────────────────────────────────────────────
         # SQLite schema guard for column additions (e.g. file_hash & DPDP columns)

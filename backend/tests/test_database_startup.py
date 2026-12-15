@@ -1,5 +1,6 @@
 """
-Tests ensuring database startup tolerates managed PostgreSQL hosts without pgvector.
+Tests ensuring database startup tolerates managed PostgreSQL hosts without pgvector
+and skips redundant ALTER TABLE DDL locks when columns already exist.
 """
 
 from contextlib import asynccontextmanager
@@ -9,8 +10,8 @@ import pytest
 
 
 @pytest.mark.asyncio
-async def test_create_tables_skips_missing_pgvector_extension():
-    """create_tables must not fail when PostgreSQL rejects CREATE EXTENSION vector."""
+async def test_create_tables_skips_missing_pgvector_extension_and_redundant_ddl():
+    """create_tables skips missing pgvector and avoids ALTER TABLE when columns already exist."""
     import app.database as db
 
     ext_conn = AsyncMock()
@@ -18,7 +19,35 @@ async def test_create_tables_skips_missing_pgvector_extension():
 
     main_conn = AsyncMock()
     main_conn.execute.return_value = MagicMock()
-    main_conn.run_sync = AsyncMock()
+
+    existing_user_cols = {
+        "dpdp_consent_given",
+        "dpdp_consent_version",
+        "dpdp_consent_at",
+        "analytics_consent",
+        "marketing_consent",
+        "ai_processing_consent",
+        "consent_withdrawn_at",
+        "age_confirmed_18_plus",
+        "is_minor_account",
+        "guardian_name",
+        "guardian_email",
+        "guardian_consent_verified",
+    }
+    existing_career_cols = {
+        "dpdp_consent_given",
+        "dpdp_consent_version",
+        "dpdp_consent_at",
+        "guardian_name",
+        "guardian_email",
+    }
+
+    async def fake_run_sync(fn, *args, **kwargs):
+        if fn is db._inspect_pg_schema_gaps:
+            return (False, existing_user_cols, existing_career_cols)
+        return None
+
+    main_conn.run_sync = AsyncMock(side_effect=fake_run_sync)
 
     calls = 0
 
@@ -38,4 +67,5 @@ async def test_create_tables_skips_missing_pgvector_extension():
         await db.create_tables()
 
     assert calls == 2
-    main_conn.run_sync.assert_awaited_once()
+    assert main_conn.run_sync.await_count == 2
+    main_conn.execute.assert_not_called()

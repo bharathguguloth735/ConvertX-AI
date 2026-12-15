@@ -38,11 +38,17 @@ def setup_test_environment():
     yield
 
 
+_INITIALIZED_TEST_DBS: set[str] = set()
+
+
 def _ensure_test_schema(db) -> None:
     from app.database import Base, ensure_sqlite_schema_guard
     from sqlalchemy import text
 
     try:
+        bind_key = str(db.get_bind().url)
+        if bind_key in _INITIALIZED_TEST_DBS:
+            return
         conn = db.connection()
         Base.metadata.create_all(bind=conn)
         ensure_sqlite_schema_guard(conn)
@@ -52,6 +58,7 @@ def _ensure_test_schema(db) -> None:
             )
         )
         db.commit()
+        _INITIALIZED_TEST_DBS.add(bind_key)
     except Exception:
         pass
 

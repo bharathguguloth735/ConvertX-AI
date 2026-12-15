@@ -290,5 +290,5 @@ describe('CareersPage & 4-Step Enterprise Application Form', () => {
     fireEvent.click(screen.getByRole('button', { name: /Withdraw & Delete Application Data/i }));
     const withdrawConfirm = await screen.findByTestId('careers-withdraw-confirmation');
     expect(withdrawConfirm).toHaveTextContent('CXAI-APP-001');
-  }, 15000);
+  });
 });

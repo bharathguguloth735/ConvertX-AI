@@ -1,5 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "installCommand": "rm -rf node_modules package-lock.json && npm install --workspaces=false --include=optional --no-audit --no-fund",
   "rewrites": [
     {
       "source": "/(.*)",
