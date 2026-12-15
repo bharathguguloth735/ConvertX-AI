@@ -336,7 +336,7 @@ jobs:
         run: bash scripts/docker_compose_smoke_test.sh
 
       - name: Install Cosign for Container Supply Chain Verification
-        uses: sigstore/cosign-installer@v3.8.1
+        uses: sigstore/cosign-installer@v4.1.4
 
       - name: Verify Cosign Supply Chain Tooling
         run: cosign version
