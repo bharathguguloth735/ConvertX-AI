@@ -48,6 +48,6 @@ HEALTHCHECK --interval=30s --timeout=10s --retries=3 --start-period=40s \
     CMD curl -f http://127.0.0.1:${PORT:-8000}/health || exit 1
 
 # Default: production uvicorn (no --reload)
-# Honor Railway/platform dynamic PORT and forwarded TLS headers from edge proxies.
+# Honor Railway/platform dynamic PORT, WEB_CONCURRENCY (1 worker default fits Railway memory limits), and edge TLS headers.
 # Override CMD in docker-compose.yml for development reload behaviour
-CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --workers 2 --proxy-headers --forwarded-allow-ips='*'"]
+CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --workers ${WEB_CONCURRENCY:-1} --proxy-headers --forwarded-allow-ips='*'"]
