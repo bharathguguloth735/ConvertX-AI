@@ -26,6 +26,7 @@ import {
 import apiClient from '@/api/client';
 import { useAuthStore } from '@/store/authStore';
 import { sanitizeEmailStatusMessage } from '@/utils/formatters';
+import { buildApiWsUrl } from '@/utils/apiUrls';
 import toast from 'react-hot-toast';
 import { Link, useSearchParams } from 'react-router-dom';
 
@@ -276,10 +277,10 @@ export const WorkspacePage: React.FC = () => {
     let pingInterval: any = null;
 
     try {
-      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const host = window.location.host;
       const clientName = user?.email?.split('@')[0] || 'Team Collaborator';
-      ws = new WebSocket(`${protocol}//${host}/api/workspaces/${workspace.id}/ws?client_name=${encodeURIComponent(clientName)}`);
+      ws = new WebSocket(
+        buildApiWsUrl(`/workspaces/${workspace.id}/ws?client_name=${encodeURIComponent(clientName)}`)
+      );
       collabWsRef.current = ws;
 
       ws.onopen = () => {

@@ -9,6 +9,7 @@ import apiClient from '@/api/client';
 import { useLocation } from 'react-router-dom';
 import { useAuthStore } from '@/store/authStore';
 import { getDownloadUrlWithToken } from '@/utils/downloadHelper';
+import { buildApiUrl, buildApiWsUrl } from '@/utils/apiUrls';
 import { useModelTier } from '@/utils/modelTier';
 import RatingModal from '@/components/RatingModal';
 import BackToToolsButton from '@/components/BackToToolsButton';
@@ -199,7 +200,7 @@ const FileToolPage: React.FC<FileToolPageProps> = ({
 
     const fallbackToSSE = () => {
       if (!active || sse) return;
-      const url = `/api/jobs/${activeJobId}/stream-progress${token ? `?token=${encodeURIComponent(token)}` : ''}`;
+      const url = buildApiUrl(`/jobs/${activeJobId}/stream-progress${token ? `?token=${encodeURIComponent(token)}` : ''}`);
       try {
         sse = new EventSource(url);
         sse.onmessage = (evt) => {
@@ -220,8 +221,7 @@ const FileToolPage: React.FC<FileToolPageProps> = ({
 
     // Attempt WebSocket connection for instant zero-latency push updates
     try {
-      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const wsUrl = `${protocol}//${window.location.host}/api/jobs/ws/${activeJobId}${token ? `?token=${encodeURIComponent(token)}` : ''}`;
+      const wsUrl = buildApiWsUrl(`/jobs/ws/${activeJobId}${token ? `?token=${encodeURIComponent(token)}` : ''}`);
       ws = new WebSocket(wsUrl);
       ws.onmessage = (evt) => {
         try {

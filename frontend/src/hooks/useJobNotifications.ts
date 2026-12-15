@@ -3,6 +3,7 @@ import toast from 'react-hot-toast';
 import apiClient from '@/api/client';
 import { useAuthStore } from '@/store/authStore';
 import { PushNotification, useNotificationStore } from '@/store/notificationStore';
+import { buildApiWsUrl } from '@/utils/apiUrls';
 
 /**
  * Establishes real-time WebSocket push notifications with HTTP persistence hydration
@@ -48,10 +49,8 @@ export function useJobNotifications(): void {
     const connect = () => {
       if (cancelled || typeof WebSocket === 'undefined') return;
       try {
-        const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-        const host = window.location.host;
         const query = accessToken ? `?token=${encodeURIComponent(accessToken)}` : '';
-        ws = new WebSocket(`${protocol}//${host}/api/ws/notifications${query}`);
+        ws = new WebSocket(buildApiWsUrl(`/ws/notifications${query}`));
 
         ws.onopen = () => {
           reconnectAttemptRef.current = 0;

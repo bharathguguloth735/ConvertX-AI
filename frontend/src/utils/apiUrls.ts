@@ -1,0 +1,53 @@
+/**
+ * ConvertXAI — API & WebSocket URL Resolution Helpers
+ *
+ * Ensures REST, SSE, and WebSocket endpoints all honor `VITE_API_URL`
+ * (e.g., when the frontend is hosted on Vercel and the backend on Railway),
+ * while preserving same-origin `/api` defaults for local dev and Docker Nginx.
+ */
+
+/**
+ * Returns the normalized HTTP(S) API base URL without trailing slashes.
+ * Defaults to `'/api'` when `VITE_API_URL` is unset or blank.
+ */
+export function getApiBaseUrl(configuredBase: unknown = import.meta.env.VITE_API_URL): string {
+  const raw = typeof configuredBase === 'string' ? configuredBase.trim() : '';
+  if (!raw) return '/api';
+  const normalized = raw.replace(/\/+$/, '');
+  return normalized || '/';
+}
+
+/**
+ * Builds an HTTP(S) API URL (for fetch/axios/EventSource) under the configured API base.
+ */
+export function buildApiUrl(path: string, configuredBase: unknown = import.meta.env.VITE_API_URL): string {
+  const base = getApiBaseUrl(configuredBase);
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+  return base === '/' ? normalizedPath : `${base}${normalizedPath}`;
+}
+
+/**
+ * Builds a WebSocket (`ws:` / `wss:`) URL under the configured API base.
+ * Converts `http://` -> `ws://` and `https://` -> `wss://`, or uses `window.location`
+ * when `VITE_API_URL` is a relative path such as `'/api'`.
+ */
+export function buildApiWsUrl(path: string, configuredBase: unknown = import.meta.env.VITE_API_URL): string {
+  const resolved = buildApiUrl(path, configuredBase);
+
+  if (/^wss?:\/\//i.test(resolved)) {
+    return resolved;
+  }
+
+  if (/^https?:\/\//i.test(resolved)) {
+    return resolved.replace(/^http/i, 'ws');
+  }
+
+  const protocol = typeof window !== 'undefined' && window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+
+  if (resolved.startsWith('//')) {
+    return `${protocol}${resolved}`;
+  }
+
+  const host = typeof window !== 'undefined' && window.location.host ? window.location.host : 'localhost';
+  return `${protocol}//${host}${resolved}`;
+}

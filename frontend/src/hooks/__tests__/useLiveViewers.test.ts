@@ -170,4 +170,25 @@ describe('useLiveViewers hook', () => {
 
     expect(closeSpy).toHaveBeenCalled();
   });
+
+  it('routes REST and WebSocket traffic to configured VITE_API_URL', async () => {
+    vi.stubEnv('VITE_API_URL', 'https://convertx-ai-production.up.railway.app/api');
+    try {
+      renderHook(() => useLiveViewers());
+
+      await waitFor(() => {
+        expect(axios.get).toHaveBeenCalledWith(
+          expect.stringMatching(/^https:\/\/convertx-ai-production\.up\.railway\.app\/api\/stats\/viewers\?client_id=/),
+          expect.any(Object)
+        );
+        expect(MockWebSocket.instances.length).toBeGreaterThan(0);
+      });
+
+      expect(MockWebSocket.instances[0].url).toMatch(
+        /^wss:\/\/convertx-ai-production\.up\.railway\.app\/api\/stats\/ws\?client_id=/
+      );
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
 });

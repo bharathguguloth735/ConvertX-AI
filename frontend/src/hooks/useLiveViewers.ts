@@ -5,6 +5,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
+import { buildApiUrl, buildApiWsUrl } from '@/utils/apiUrls';
 
 /**
  * Real-time viewer statistics and status returned by `useLiveViewers`.
@@ -137,7 +138,7 @@ export const useLiveViewers = (): LiveStats => {
     // REST fetch function (initial load & fallback heartbeat)
     const fetchRestStats = async () => {
       try {
-        const res = await axios.get(`/api/stats/viewers?client_id=${encodeURIComponent(clientId)}`, {
+        const res = await axios.get(buildApiUrl(`/stats/viewers?client_id=${encodeURIComponent(clientId)}`), {
           timeout: 5000,
         });
         if (isMounted && res.data) {
@@ -170,8 +171,7 @@ export const useLiveViewers = (): LiveStats => {
       if (!isMounted) return;
 
       try {
-        const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-        const wsUrl = `${protocol}//${window.location.host}/api/stats/ws?client_id=${encodeURIComponent(clientId)}`;
+        const wsUrl = buildApiWsUrl(`/stats/ws?client_id=${encodeURIComponent(clientId)}`);
         const ws = new WebSocket(wsUrl);
         socketRef.current = ws;
 
