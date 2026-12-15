@@ -209,9 +209,15 @@ async def create_tables():
     """Create all database tables (used in startup) and ensure schema compatibility."""
     from sqlalchemy import text
 
+    if "postgresql" in settings.database_url:
+        # pgvector is optional; standard managed Postgres instances (e.g., Railway) often lack it
+        try:
+            async with engine.begin() as ext_conn:
+                await ext_conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
+        except Exception as ext_err:
+            logger.warning("pgvector_extension_skipped", error=str(ext_err))
+
     async with engine.begin() as conn:
-        if "postgresql" in settings.database_url:
-            await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
         import app.models  # noqa: F401  # Ensure all models are registered
 
         await conn.run_sync(Base.metadata.create_all)
