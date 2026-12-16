@@ -3,6 +3,7 @@
  * Each PDF-specific tool lives here; the base FileToolPage component stays in ../FileToolPage.tsx
  */
 import React, { useState } from 'react';
+import { Eye, EyeOff } from 'lucide-react';
 import FileToolPage from '../FileToolPage';
 import RotatePreviewControls from '@/components/RotatePreviewControls';
 import WatermarkPreviewControls, { WatermarkSettings } from '@/components/WatermarkPreviewControls';
@@ -248,6 +249,57 @@ export const PDFCompressTool: React.FC = () => {
   );
 };
 
+interface PasswordFieldProps {
+  id: string;
+  label: string;
+  placeholder: string;
+  value: string;
+  onChange: (value: string) => void;
+}
+
+/** Password input with an inline show/hide visibility eye toggle. */
+const PasswordFieldWithToggle: React.FC<PasswordFieldProps> = ({
+  id,
+  label,
+  placeholder,
+  value,
+  onChange,
+}) => {
+  const [showPassword, setShowPassword] = useState(false);
+
+  return (
+    <div>
+      <label
+        htmlFor={id}
+        className="block text-xs font-bold text-slate-700 dark:text-slate-200 uppercase tracking-wider mb-1.5"
+      >
+        {label}
+      </label>
+      <div className="relative">
+        <input
+          id={id}
+          type={showPassword ? 'text' : 'password'}
+          className="input w-full pr-11 font-medium text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-700"
+          placeholder={placeholder}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          required
+        />
+        <button
+          type="button"
+          onClick={() => setShowPassword((prev) => !prev)}
+          aria-label={showPassword ? `Hide ${label.toLowerCase()}` : `Show ${label.toLowerCase()}`}
+          aria-pressed={showPassword}
+          title={showPassword ? 'Hide password' : 'Show password'}
+          className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:text-slate-400 dark:hover:text-slate-200 p-1 rounded-md transition-colors cursor-pointer"
+        >
+          {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+        </button>
+      </div>
+    </div>
+  );
+};
+
 // PDF Protect Tool
 export const PDFProtectTool: React.FC = () => {
   const [password, setPassword] = useState('');
@@ -266,18 +318,13 @@ export const PDFProtectTool: React.FC = () => {
         return fd;
       }}
       extraFields={
-        <div>
-          <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Password</label>
-          <input
-            id="pdf-protect-password"
-            type="password"
-            className="input w-full font-medium text-slate-900 bg-white border-slate-300"
-            placeholder="Enter password..."
-            value={password}
-            onChange={e => setPassword(e.target.value)}
-            required
-          />
-        </div>
+        <PasswordFieldWithToggle
+          id="pdf-protect-password"
+          label="Password"
+          placeholder="Enter password..."
+          value={password}
+          onChange={setPassword}
+        />
       }
     />
   );
@@ -301,18 +348,13 @@ export const PDFUnlockTool: React.FC = () => {
         return fd;
       }}
       extraFields={
-        <div>
-          <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Original Password</label>
-          <input
-            id="pdf-unlock-password"
-            type="password"
-            className="input w-full font-medium text-slate-900 bg-white border-slate-300"
-            placeholder="Enter original password..."
-            value={password}
-            onChange={e => setPassword(e.target.value)}
-            required
-          />
-        </div>
+        <PasswordFieldWithToggle
+          id="pdf-unlock-password"
+          label="Original Password"
+          placeholder="Enter original password..."
+          value={password}
+          onChange={setPassword}
+        />
       }
     />
   );
