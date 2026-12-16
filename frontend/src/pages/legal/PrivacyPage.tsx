@@ -39,16 +39,15 @@ export const PrivacyPage: React.FC = () => (
       </ul>
     </LegalSection>
 
-    <LegalSection title="4. Grievance Officer / Contact Person (DPDP Sections 8(10) & 13)">
+    <LegalSection title="4. Data Privacy Contact (DPDP Act 2023)">
       <div className="bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl p-4 space-y-2 text-xs sm:text-sm">
-        <p><strong>Designated Contact Person:</strong> Data Protection &amp; Grievance Officer — ConvertXAI</p>
+        <p><strong>Organization:</strong> ConvertXAI Data Privacy Office, HITEC City, Hyderabad, Telangana 500081, India</p>
         <p>
-          <strong>Grievance Email:</strong>{' '}
-          <a href="mailto:grievance@ConvertXAI.com" className="text-brand-600 font-semibold hover:underline">grievance@ConvertXAI.com</a>
+          <strong>Privacy Support:</strong>{' '}
+          <a href="mailto:support@ConvertXAI.com" className="text-brand-600 font-semibold hover:underline">support@ConvertXAI.com</a>
           {' · '}
-          <Link to="/contact?subject=grievance" className="text-brand-600 font-semibold hover:underline">Submit Grievance Ticket</Link>
+          <Link to="/contact?subject=legal" className="text-brand-600 font-semibold hover:underline">Submit Privacy Inquiry</Link>
         </p>
-        <p><strong>Office Address:</strong> ConvertXAI Data Privacy Office, HITEC City, Hyderabad, Telangana 500081, India</p>
         <p><strong>Response SLA:</strong> Acknowledgement within <strong>48 hours</strong> and statutory resolution within <strong>30 days</strong>. If unresolved, you retain the right to approach the <strong>Data Protection Board of India (DPBI)</strong>.</p>
       </div>
     </LegalSection>
@@ -63,8 +62,8 @@ export const PrivacyPage: React.FC = () => (
       <ul className="list-disc pl-5 space-y-1.5">
         <li><strong>Access &amp; Summary:</strong> Export a machine-readable JSON copy via Dashboard → Settings → Privacy &amp; DPDP Rights (or <code className="text-xs">GET /api/user/export-data</code>).</li>
         <li><strong>Correction &amp; Update:</strong> Update your name, username, and profile details in Dashboard → Settings.</li>
-        <li><strong>Right to Erasure (Data Delete):</strong> Permanently purge your account, uploaded files, student/career documents, API keys, and active sessions via Dashboard → Settings → Delete Account (verified by confirmation phrase) or request manual erasure through our Grievance Officer.</li>
-        <li><strong>Right to Nominate:</strong> Designate a representative to exercise rights on your behalf via written notice to <a href="mailto:grievance@ConvertXAI.com" className="text-brand-600 hover:underline">grievance@ConvertXAI.com</a>.</li>
+        <li><strong>Right to Erasure (Data Delete):</strong> Permanently purge your account, uploaded files, student/career documents, API keys, and active sessions via Dashboard → Settings → Delete Account (verified by confirmation phrase).</li>
+        <li><strong>Right to Nominate:</strong> Designate a representative to exercise rights on your behalf via written notice to <a href="mailto:support@ConvertXAI.com" className="text-brand-600 hover:underline">support@ConvertXAI.com</a>.</li>
       </ul>
     </LegalSection>
 
@@ -88,7 +87,7 @@ export const PrivacyPage: React.FC = () => (
     </LegalSection>
 
     <LegalSection title="10. Policy Updates">
-      <p>We update this notice when processing purposes or legal requirements evolve. Check the &ldquo;Last Updated&rdquo; date above or contact our Grievance Officer for prior versions.</p>
+      <p>We update this notice when processing purposes or legal requirements evolve. Check the &ldquo;Last Updated&rdquo; date above or contact <a href="mailto:support@ConvertXAI.com" className="text-brand-600 hover:underline">support@ConvertXAI.com</a> for prior versions.</p>
     </LegalSection>
   </LegalShell>
 );

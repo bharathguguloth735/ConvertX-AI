@@ -283,11 +283,7 @@ export const LoginPage: React.FC = () => {
             <Link to="/privacy" className="text-brand-600 font-semibold hover:underline">
               DPDP Privacy Notice
             </Link>
-            . Optional analytics cookies stay off until opted in; withdraw consent or delete your account anytime in Settings. Grievance Officer:{' '}
-            <a href="mailto:grievance@ConvertXAI.com" className="text-brand-600 font-semibold hover:underline">
-              grievance@ConvertXAI.com
-            </a>
-            .
+            . Optional analytics cookies stay off until opted in; withdraw consent or delete your account anytime in Settings.
           </p>
         </div>
 

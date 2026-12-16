@@ -45,16 +45,14 @@ class WithdrawConsentRequest(BaseModel):
     reason: Optional[str] = None
 
 
-DPDP_GRIEVANCE_OFFICER = {
-    "name": "Data Protection & Grievance Officer",
-    "designation": "Grievance Officer (Digital Personal Data Protection Act, 2023)",
-    "email": "grievance@ConvertXAI.com",
-    "support_email": "support@ConvertXAI.com",
+DPDP_PRIVACY_CONTACT = {
+    "name": "ConvertXAI Data Privacy Office",
+    "email": "support@ConvertXAI.com",
     "address": "ConvertXAI Data Privacy Office, HITEC City, Hyderabad, Telangana 500081, India",
     "acknowledgement_sla": "48 hours",
     "resolution_sla": "30 days",
     "escalation_authority": "Data Protection Board of India",
-    "grievance_portal_path": "/contact?subject=grievance",
+    "contact_portal_path": "/contact?subject=legal",
 }
 
 
@@ -269,10 +267,10 @@ async def _run_purge_in_background(user_id: str) -> None:
 # ─── Endpoints ────────────────────────────────────────────────────────────────
 
 
-@router.get("/dpdp-notice", summary="Get DPDP Act 2023 itemized Privacy Notice & Grievance Officer")
+@router.get("/dpdp-notice", summary="Get DPDP Act 2023 itemized Privacy Notice")
 async def get_dpdp_notice():
     """
-    DPDP Act Section 5 & Section 13 — Itemized Privacy Notice & Grievance Redressal metadata.
+    DPDP Act Section 5 — Itemized Privacy Notice & Data Principal Rights metadata.
     Accessible publicly before consent or account creation.
     """
     return {
@@ -315,7 +313,7 @@ async def get_dpdp_notice():
             "Automated temporary file deletion, path traversal protection, and malware validation",
             "Rate limiting, strict ownership RBAC checks, and 72-hour breach notification protocol",
         ],
-        "grievance_officer": DPDP_GRIEVANCE_OFFICER,
+        "privacy_contact": DPDP_PRIVACY_CONTACT,
         "rights": {
             "access_export": "/api/user/export-data",
             "consent_manage": "/api/user/consent",
@@ -342,7 +340,7 @@ async def get_my_consent(current_user=Depends(get_current_user)):
         "age_confirmed_18_plus": bool(getattr(current_user, "age_confirmed_18_plus", True)),
         "is_minor_account": is_minor,
         "guardian_consent_verified": bool(getattr(current_user, "guardian_consent_verified", False)),
-        "grievance_officer": DPDP_GRIEVANCE_OFFICER,
+        "privacy_contact": DPDP_PRIVACY_CONTACT,
     }
 
 
@@ -515,7 +513,7 @@ async def export_my_data(
             "cookie_policy": "/cookies",
             "privacy_policy": "/privacy",
             "contact": "support@ConvertXAI.com",
-            "grievance_officer": DPDP_GRIEVANCE_OFFICER,
+            "privacy_contact": DPDP_PRIVACY_CONTACT,
         },
         "dpdp_consent": {
             "consent_given": bool(getattr(current_user, "dpdp_consent_given", True)),

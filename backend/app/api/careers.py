@@ -92,8 +92,8 @@ async def list_public_career_postings(
             "purpose": "Recruitment evaluation, academic eligibility verification, and identity screening only.",
             "retention": "Retained during active hiring cycle; permanently erased on withdrawal via /api/careers/withdraw.",
             "minor_rule": "Applicants under 18 require parent or legal guardian consent under DPDP Act Section 9.",
-            "grievance_officer_email": "grievance@ConvertXAI.com",
-            "grievance_portal": "/contact?subject=grievance",
+            "privacy_contact_email": "support@ConvertXAI.com",
+            "contact_portal": "/contact?subject=legal",
         },
     }
 

@@ -733,10 +733,7 @@ export const CareersPage: React.FC = () => {
 
                 <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
                   <span className="text-slate-500 dark:text-slate-400">
-                    DPDP Data Rights • Grievance Officer:{' '}
-                    <a href="mailto:grievance@ConvertXAI.com" className="text-brand-600 dark:text-brand-400 font-semibold hover:underline">
-                      grievance@ConvertXAI.com
-                    </a>
+                    DPDP Data Rights
                   </span>
                   <button
                     type="button"

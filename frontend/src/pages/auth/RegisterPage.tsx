@@ -340,11 +340,7 @@ export const RegisterPage: React.FC = () => {
             {/* Inline DPDP Privacy Notice Summary */}
             <div className="rounded-xl bg-brand-50/50 border border-brand-200/70 px-3 py-2 text-[11px] text-slate-600 leading-relaxed">
               <strong className="text-slate-800">Privacy Notice (DPDP Act):</strong> We collect your name, username, and email solely for account access &amp; workspace history. Files auto-delete cleanly. Withdraw consent or delete your account anytime in{' '}
-              <span className="font-semibold text-slate-800">Settings</span> · Grievance Officer:{' '}
-              <a href="mailto:grievance@ConvertXAI.com" className="text-brand-600 font-semibold hover:underline">
-                grievance@ConvertXAI.com
-              </a>
-              .
+              <span className="font-semibold text-slate-800">Settings</span>.
             </div>
 
             {/* Primary affirmative DPDP consent checkbox */}

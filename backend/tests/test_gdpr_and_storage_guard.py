@@ -194,15 +194,16 @@ async def test_password_reset_single_use_replay_prevention(async_client: AsyncCl
 
 @pytest.mark.asyncio
 async def test_dpdp_notice_and_consent_withdrawal(async_client: AsyncClient, auth_headers: dict):
-    """Verify DPDP itemized notice, Grievance Officer contact, and granular consent + withdrawal."""
-    # 1. Public DPDP notice & Grievance Officer info
+    """Verify DPDP itemized notice, privacy contact, and granular consent + withdrawal."""
+    # 1. Public DPDP notice & privacy contact info
     notice_res = await async_client.get("/api/user/dpdp-notice")
     assert notice_res.status_code == 200
     notice = notice_res.json()
     assert "Digital Personal Data Protection Act" in notice["act"]
     assert notice["children_protection"]["minimum_self_consent_age"] == 18
-    assert notice["grievance_officer"]["email"] == "grievance@ConvertXAI.com"
-    assert notice["grievance_officer"]["escalation_authority"] == "Data Protection Board of India"
+    assert "grievance_officer" not in notice
+    assert notice["privacy_contact"]["email"] == "support@ConvertXAI.com"
+    assert notice["privacy_contact"]["escalation_authority"] == "Data Protection Board of India"
 
     # 2. Fetch active user consent
     get_res = await async_client.get("/api/user/consent", headers=auth_headers)
@@ -405,7 +406,8 @@ async def test_dpdp_student_careers_stats_and_admin_overview(
     # Careers postings include itemized DPDP notice
     postings_res = await async_client.get("/api/careers/postings")
     assert postings_res.status_code == 200
-    assert postings_res.json()["dpdp_notice"]["grievance_officer_email"] == "grievance@ConvertXAI.com"
+    assert "grievance_officer_email" not in postings_res.json()["dpdp_notice"]
+    assert postings_res.json()["dpdp_notice"]["privacy_contact_email"] == "support@ConvertXAI.com"
     posting_id = postings_res.json()["postings"][0]["id"]
 
     doc = fitz.open()
@@ -496,5 +498,6 @@ async def test_dpdp_student_careers_stats_and_admin_overview(
     assert (await async_client.get("/api/admin/privacy/dpdp-overview", headers=auth_headers)).status_code == 403
     ov_res = await async_client.get("/api/admin/privacy/dpdp-overview", headers=admin_auth_headers)
     assert ov_res.status_code == 200
-    assert ov_res.json()["grievance_officer_email"] == "grievance@ConvertXAI.com"
+    assert "grievance_officer_email" not in ov_res.json()
+    assert ov_res.json()["privacy_contact_email"] == "support@ConvertXAI.com"
     assert "summary" in ov_res.json()

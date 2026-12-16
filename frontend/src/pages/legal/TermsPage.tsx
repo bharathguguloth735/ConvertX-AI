@@ -20,7 +20,7 @@ export const TermsPage: React.FC = () => (
       <ul className="list-disc pl-5 space-y-1.5">
         <li>You must be at least <strong>18 years of age</strong> to register independently, or have verifiable parent/legal guardian consent under Section 9 of India&apos;s DPDP Act, 2023.</li>
         <li>Provide accurate information when registering and keep your password secure.</li>
-        <li>Notify us immediately at <a href="mailto:support@ConvertXAI.com" className="text-brand-600 hover:underline">support@ConvertXAI.com</a> or <a href="mailto:grievance@ConvertXAI.com" className="text-brand-600 hover:underline">grievance@ConvertXAI.com</a> if you suspect unauthorized access.</li>
+        <li>Notify us immediately at <a href="mailto:support@ConvertXAI.com" className="text-brand-600 hover:underline">support@ConvertXAI.com</a> if you suspect unauthorized access.</li>
         <li>One account per person.</li>
       </ul>
     </LegalSection>
@@ -50,8 +50,8 @@ export const TermsPage: React.FC = () => (
     <LegalSection title="9. Limitation of Liability">
       <p>To the fullest extent permitted by law, ConvertXAI shall not be liable for indirect or consequential damages. Our total liability shall not exceed the amount you paid us in the preceding 30 days.</p>
     </LegalSection>
-    <LegalSection title="10. Governing Law & DPDP Grievance Redressal">
-      <p>These Terms are governed by the laws of India, including the Digital Personal Data Protection Act, 2023. Disputes shall be resolved in the courts of <strong>Hyderabad, Telangana</strong>, India. Data privacy grievances may be sent to our Grievance Officer at <a href="mailto:grievance@ConvertXAI.com" className="text-brand-600 hover:underline">grievance@ConvertXAI.com</a> or via <Link to="/contact?subject=grievance" className="text-brand-600 hover:underline">Contact → DPDP Grievance</Link>.</p>
+    <LegalSection title="10. Governing Law &amp; DPDP Compliance">
+      <p>These Terms are governed by the laws of India, including the Digital Personal Data Protection Act, 2023. Disputes shall be resolved in the courts of <strong>Hyderabad, Telangana</strong>, India. Data privacy requests may be sent to <a href="mailto:support@ConvertXAI.com" className="text-brand-600 hover:underline">support@ConvertXAI.com</a> or via <Link to="/contact?subject=legal" className="text-brand-600 hover:underline">Contact → Legal &amp; Privacy</Link>.</p>
     </LegalSection>
     <LegalSection title="11. Changes">
       <p>We may update these Terms. Registered users will be notified of significant changes by email. Continued use constitutes acceptance.</p>

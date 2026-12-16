@@ -574,11 +574,7 @@ export const StudentProgramModal: React.FC<StudentProgramModalProps> = ({
                   DPDP Act Privacy Notice — Student Verification
                 </p>
                 <p className="leading-relaxed text-slate-600">
-                  Your Student ID card, name, roll number, and college are used solely to verify eligibility for the ₹99 Student Plan (valid up to 1 year) and are permanently erased upon account deletion. Grievance Officer:{' '}
-                  <a href="mailto:grievance@ConvertXAI.com" className="text-brand-600 font-semibold hover:underline">
-                    grievance@ConvertXAI.com
-                  </a>{' '}
-                  •{' '}
+                  Your Student ID card, name, roll number, and college are used solely to verify eligibility for the ₹99 Student Plan (valid up to 1 year) and are permanently erased upon account deletion.{' '}
                   <a href="/privacy" className="text-brand-600 font-semibold hover:underline">
                     Privacy Policy
                   </a>

@@ -40,7 +40,7 @@ describe('India DPDP Act 2023 Compliance UI', () => {
     });
   });
 
-  it('PrivacyPage discloses itemized DPDP notice, Grievance Officer contact, 18+ child rule, withdrawal, and erasure rights', () => {
+  it('PrivacyPage discloses itemized DPDP notice, privacy support contact, 18+ child rule, withdrawal, and erasure rights without Grievance Officer', () => {
     render(
       <MemoryRouter>
         <PrivacyPage />
@@ -48,7 +48,9 @@ describe('India DPDP Act 2023 Compliance UI', () => {
     );
 
     expect(screen.getByText(/DPDP Act 2023 Compliant/i)).toBeInTheDocument();
-    expect(screen.getAllByText(/grievance@ConvertXAI\.com/i).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/grievance@ConvertXAI\.com/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Grievance Officer/i)).not.toBeInTheDocument();
+    expect(screen.getAllByText(/support@ConvertXAI\.com/i).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/Data Protection Board of India/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/under 18 years of age/i)).toBeInTheDocument();
     expect(screen.queryByText(/under 13/i)).not.toBeInTheDocument();
@@ -138,18 +140,19 @@ describe('India DPDP Act 2023 Compliance UI', () => {
     );
   }, 15000);
 
-  it('ContactPage exposes DPDP Act Grievance option without standalone Grievance Officer sidebar card', () => {
+  it('ContactPage omits DPDP Grievance option and Grievance Officer card', () => {
     render(
-      <MemoryRouter initialEntries={['/contact?subject=grievance']}>
+      <MemoryRouter initialEntries={['/contact?subject=legal']}>
         <ContactPage />
       </MemoryRouter>
     );
 
     expect(screen.queryByText(/DPDP Act Grievance Officer \(India\)/i)).not.toBeInTheDocument();
-    expect(screen.getByRole('option', { name: /DPDP Act Grievance/i })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /DPDP Act Grievance/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('option', { name: /Legal, Privacy & Policy Inquiry/i })).toBeInTheDocument();
   });
 
-  it('LoginPage displays DPDP Privacy Notice, Terms link, and Grievance Officer contact for login/OAuth', () => {
+  it('LoginPage displays DPDP Privacy Notice and Terms link without Grievance Officer contact', () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={qc}>
@@ -160,7 +163,8 @@ describe('India DPDP Act 2023 Compliance UI', () => {
     );
 
     expect(screen.getByText(/DPDP Privacy Notice/i)).toBeInTheDocument();
-    expect(screen.getByText(/grievance@ConvertXAI\.com/i)).toBeInTheDocument();
+    expect(screen.queryByText(/grievance@ConvertXAI\.com/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Grievance Officer/i)).not.toBeInTheDocument();
   });
 
   it('StudentProgramModal renders DPDP privacy notice, under-18 guardian inputs, and explicit consent checkbox', () => {

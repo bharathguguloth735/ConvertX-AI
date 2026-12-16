@@ -1027,5 +1027,4 @@ async def withdraw_career_application(
             f"Application {code} along with uploaded resume and identity proof has been permanently withdrawn "
             "and erased under the DPDP Act."
         ),
-        "grievance_email": "grievance@ConvertXAI.com",
     }

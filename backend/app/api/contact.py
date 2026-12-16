@@ -106,7 +106,6 @@ async def submit_contact_form(
             "privacy",
             "gdpr",
             "dpdp",
-            "grievance",
             "erasure",
             "consent",
             "compliance",

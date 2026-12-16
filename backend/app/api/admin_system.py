@@ -812,7 +812,7 @@ async def get_dpdp_compliance_overview(
     return {
         "act": "Digital Personal Data Protection Act, 2023 (India)",
         "consent_version": "2026-DPDP-v1",
-        "grievance_officer_email": "grievance@ConvertXAI.com",
+        "privacy_contact_email": "support@ConvertXAI.com",
         "summary": {
             "total_users": total_users,
             "active_users": active_users,

@@ -32,11 +32,10 @@ export const AccessibilityPage: React.FC = () => (
         <li>Some third-party components may not yet be fully accessible — we are working to improve these.</li>
       </ul>
     </LegalSection>
-    <LegalSection title="4. Getting Help &amp; Grievance Contact">
+    <LegalSection title="4. Getting Help &amp; Accessibility Support">
       <p>If you encounter accessibility barriers, contact us:</p>
       <ul className="list-disc pl-5 space-y-1.5">
         <li>Email: <a href="mailto:support@ConvertXAI.com" className="text-indigo-600 hover:underline">support@ConvertXAI.com</a></li>
-        <li>DPDP Data &amp; Grievance Officer: <a href="mailto:grievance@ConvertXAI.com" className="text-indigo-600 hover:underline">grievance@ConvertXAI.com</a></li>
         <li>Subject line: <strong>Accessibility Support</strong></li>
       </ul>
       <p>We will respond within 2 business days.</p>

@@ -1247,47 +1247,30 @@ const PrivacyAndDpdpTab: React.FC = () => {
         </div>
       </div>
 
-      {/* Data Portability (Export My Data) & Grievance Officer Card */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="bg-white dark:bg-slate-900 rounded-2xl p-6 border border-slate-200 dark:border-slate-800 shadow-xs space-y-3">
-          <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-            <Download className="w-4 h-4 text-brand-600" /> Access &amp; Export My Data (DPDP Sec. 11)
-          </h3>
-          <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-            Download a JSON summary of your account profile, consent records, and stored file metadata.
-          </p>
+      {/* Data Portability (Export My Data) Card */}
+      <div className="bg-white dark:bg-slate-900 rounded-2xl p-6 border border-slate-200 dark:border-slate-800 shadow-xs space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+              <Download className="w-4 h-4 text-brand-600" /> Access &amp; Export My Data (DPDP Sec. 11)
+            </h3>
+            <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+              Download a JSON summary of your account profile, consent records, and stored file metadata.{' '}
+              <Link to="/privacy" className="text-brand-600 font-semibold hover:underline">
+                Read DPDP Privacy Notice
+              </Link>
+            </p>
+          </div>
           <button
             type="button"
             id="btn-export-data"
             onClick={handleExportData}
             disabled={exporting}
-            className="btn-secondary inline-flex items-center gap-2 text-xs sm:text-sm px-4 py-2 cursor-pointer disabled:opacity-60"
+            className="btn-secondary inline-flex items-center gap-2 text-xs sm:text-sm px-4 py-2 cursor-pointer disabled:opacity-60 shrink-0 self-start sm:self-auto"
           >
             <Download className="w-4 h-4" />
             {exporting ? 'Preparing Export...' : 'Export My Data (JSON)'}
           </button>
-        </div>
-
-        <div className="bg-white dark:bg-slate-900 rounded-2xl p-6 border border-slate-200 dark:border-slate-800 shadow-xs space-y-2.5">
-          <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-            <Shield className="w-4 h-4 text-brand-600" /> Grievance Officer Contact (DPDP Sec. 13)
-          </h3>
-          <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-            Data Protection &amp; Grievance Officer ·{' '}
-            <a href="mailto:grievance@ConvertXAI.com" className="text-brand-600 font-semibold hover:underline">
-              grievance@ConvertXAI.com
-            </a>
-            <br />
-            Ack within 48 hours · Resolution within 30 days · Escalation right to Data Protection Board of India.
-          </p>
-          <div className="flex flex-wrap gap-3 pt-1 text-xs">
-            <Link to="/contact?subject=grievance" className="text-brand-600 font-bold hover:underline">
-              Submit Privacy Grievance →
-            </Link>
-            <Link to="/privacy" className="text-slate-600 dark:text-slate-300 font-semibold hover:underline">
-              Read DPDP Privacy Notice
-            </Link>
-          </div>
         </div>
       </div>
 

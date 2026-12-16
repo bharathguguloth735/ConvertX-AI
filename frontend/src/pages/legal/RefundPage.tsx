@@ -28,9 +28,9 @@ export const RefundPage: React.FC = () => (
     <LegalSection title="4. Cancellation">
       <p>Cancel anytime from Dashboard → Subscription. You retain access until the end of your billing period. Cancellation alone does not trigger a refund unless within the 7-day window. See our <Link to="/cancellation" className="text-indigo-600 hover:underline">Cancellation Policy</Link> for details.</p>
     </LegalSection>
-    <LegalSection title="5. Billing Disputes &amp; DPDP Privacy Officer">
+    <LegalSection title="5. Billing Disputes &amp; Support">
       <p>
-        Contact us within 30 days of an incorrect charge at <a href="mailto:support@ConvertXAI.com" className="text-indigo-600 hover:underline">support@ConvertXAI.com</a>. Razorpay payment card details are never stored on ConvertXAI servers, and billing PII is scrubbed upon DPDP account deletion; for privacy or data grievance inquiries, contact <a href="mailto:grievance@ConvertXAI.com" className="text-indigo-600 hover:underline">grievance@ConvertXAI.com</a> or review our <Link to="/privacy" className="text-indigo-600 hover:underline">Privacy Policy</Link>.
+        Contact us within 30 days of an incorrect charge at <a href="mailto:support@ConvertXAI.com" className="text-indigo-600 hover:underline">support@ConvertXAI.com</a>. Razorpay payment card details are never stored on ConvertXAI servers, and billing PII is scrubbed upon DPDP account deletion; for privacy or data inquiries, contact <a href="mailto:support@ConvertXAI.com" className="text-indigo-600 hover:underline">support@ConvertXAI.com</a> or review our <Link to="/privacy" className="text-indigo-600 hover:underline">Privacy Policy</Link>.
       </p>
     </LegalSection>
   </LegalShell>

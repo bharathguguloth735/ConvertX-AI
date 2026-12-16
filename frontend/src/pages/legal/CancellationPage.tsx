@@ -89,11 +89,7 @@ export const CancellationPage: React.FC = () => (
         . Canceling stops recurring billing while keeping your access through the active period; to withdraw data-processing consent or permanently delete your account under the DPDP Act 2023, visit{' '}
         <Link to="/dashboard/settings" className="text-indigo-600 dark:text-indigo-400 hover:underline font-semibold">
           Dashboard → Settings
-        </Link>{' '}
-        or contact our Grievance Officer at{' '}
-        <a href="mailto:grievance@ConvertXAI.com" className="text-indigo-600 dark:text-indigo-400 hover:underline font-semibold">
-          grievance@ConvertXAI.com
-        </a>
+        </Link>
         .
       </p>
     </LegalSection>

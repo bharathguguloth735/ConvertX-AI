@@ -579,7 +579,6 @@ def authorize_ai_process(
                 "process": process_type,
                 "process_label": label,
                 "settings_path": "/dashboard/settings",
-                "grievance_email": "grievance@ConvertXAI.com",
             }
         )
 

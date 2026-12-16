@@ -219,7 +219,8 @@ describe('DashboardSettingsPage Profile Saving', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Privacy & DPDP Rights/i }));
     expect(await screen.findByText(/Consent & Tracking Controls/i)).toBeInTheDocument();
-    expect(screen.getByText(/grievance@ConvertXAI\.com/i)).toBeInTheDocument();
+    expect(screen.queryByText(/grievance@ConvertXAI\.com/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Grievance Officer/i)).not.toBeInTheDocument();
 
     // Withdraw all optional consents
     fireEvent.click(screen.getByRole('button', { name: /Withdraw All Optional Consents/i }));

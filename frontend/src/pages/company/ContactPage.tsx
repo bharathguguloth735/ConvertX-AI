@@ -22,7 +22,6 @@ interface TrackedTicket {
 
 const SUBJECT_LABELS: Record<string, string> = {
   support: 'Technical Support & Troubleshooting',
-  grievance: 'DPDP Act Grievance / Data Privacy Request',
   complaint: 'Complaint / Compliance Report',
   legal: 'Legal, Privacy & Policy Inquiry',
   enterprise: 'Enterprise Sales & Custom Quotas',
@@ -34,11 +33,14 @@ export const ContactPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const [activeTab, setActiveTab] = useState<'submit' | 'track'>('submit');
 
+  const rawSubject = searchParams.get('subject') || 'support';
+  const initialSubject = SUBJECT_LABELS[rawSubject] ? rawSubject : 'legal';
+
   // Submit form state
   const [form, setForm] = useState({
     name: '',
     email: '',
-    subject: searchParams.get('subject') || 'support',
+    subject: initialSubject,
     message: '',
   });
 
@@ -459,7 +461,6 @@ export const ContactPage: React.FC = () => {
                         className="w-full bg-slate-50/80 border border-slate-200 rounded-xl px-4 py-2.5 text-sm text-slate-900 focus:bg-white focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none transition-all shadow-2xs font-medium cursor-pointer"
                       >
                         <option value="support">Technical Support & Troubleshooting</option>
-                        <option value="grievance">DPDP Act Grievance / Data Privacy Request</option>
                         <option value="complaint">Complaint / Compliance Report</option>
                         <option value="legal">Legal, Privacy & Policy Inquiry</option>
                         <option value="enterprise">Enterprise Sales & Custom Quotas</option>

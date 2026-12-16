@@ -1178,11 +1178,7 @@ export const CareerApplicationModal: React.FC<CareerApplicationModalProps> = ({
                         DPDP Act 2023 Candidate Privacy Notice &amp; Affirmative Consent
                       </p>
                       <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
-                        Your resume, academic marksheets, and identity proof are collected solely for recruitment evaluation and eligibility verification. You can withdraw consent and permanently erase uploaded files anytime via the Careers status tracker or by emailing{' '}
-                        <a href="mailto:grievance@ConvertXAI.com" className="text-brand-600 dark:text-brand-400 font-semibold hover:underline">
-                          grievance@ConvertXAI.com
-                        </a>
-                        .
+                        Your resume, academic marksheets, and identity proof are collected solely for recruitment evaluation and eligibility verification. You can withdraw consent and permanently erase uploaded files anytime via the Careers status tracker.
                       </p>
                       <label htmlFor="career-dpdp-consent" className="flex items-start gap-2.5 cursor-pointer select-none pt-1">
                         <input
