@@ -158,17 +158,7 @@ export const ToolDropZone: React.FC<ToolDropZoneProps> = ({
 
   return (
     <div className="max-w-7xl mx-auto pt-0.5 sm:pt-2">
-      {/* Mobile & Tablet Header Hero (Icon lives once in the Details Card below to avoid duplicate icons) */}
-      <div className="lg:hidden text-center space-y-1 sm:space-y-2 mb-3 sm:mb-5">
-        <h1 className="text-xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight leading-tight">
-          {title}
-        </h1>
-        <p className="text-slate-600 dark:text-slate-300 text-xs sm:text-sm max-w-xl mx-auto font-medium leading-snug sm:leading-relaxed line-clamp-2 sm:line-clamp-none">
-          {description}
-        </p>
-      </div>
-
-      {/* Responsive Grid: Vertical Stack on Mobile (< lg), Horizontal 2-Column on Laptop/PC (lg:) */}
+      {/* Responsive Grid: Vertical Stack on Mobile/Tablet (< lg), Horizontal 2-Column on Laptop/PC (lg:) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 lg:gap-6 items-start">
 
         {/* ══════════════════════════════════════════════════════════════════════
@@ -484,9 +474,9 @@ export const ToolDropZone: React.FC<ToolDropZoneProps> = ({
                 )}
               </div>
               <div className="min-w-0">
-                <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight leading-tight">
+                <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight leading-tight">
                   {title}
-                </h2>
+                </h1>
                 <p className="text-slate-500 dark:text-slate-400 text-xs mt-1 leading-relaxed">
                   {description}
                 </p>

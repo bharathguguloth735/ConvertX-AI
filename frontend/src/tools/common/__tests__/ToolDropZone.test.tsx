@@ -9,7 +9,7 @@ vi.mock('react-i18next', () => ({
   }),
 }));
 
-describe('ToolDropZone header icon layout', () => {
+describe('ToolDropZone single identity header layout', () => {
   const baseProps = {
     title: 'PDF to WORD',
     description: 'Convert PDF files to editable Word (DOCX) documents',
@@ -20,34 +20,30 @@ describe('ToolDropZone header icon layout', () => {
     isDragActive: false,
   };
 
-  it('renders only one tool identity icon (no upper duplicate above mobile/tablet hero title)', () => {
-    render(
+  it('removes the upper mobile/tablet duplicate hero and renders title, description, and icon once in the details card', () => {
+    const { container } = render(
       <ToolDropZone
         {...baseProps}
         icon={<Layers data-testid="tool-identity-icon" className="w-6 h-6" />}
       />
     );
 
-    const h1 = screen.getByRole('heading', { level: 1, name: 'PDF to WORD' });
-    const upperHero = h1.parentElement;
-    expect(upperHero).toBeTruthy();
-    expect(upperHero?.querySelector('[data-testid="tool-identity-icon"]')).toBeNull();
-
+    expect(container.querySelector('.lg\\:hidden')).toBeNull();
+    expect(screen.getAllByText('PDF to WORD')).toHaveLength(1);
+    expect(screen.getAllByText('Convert PDF files to editable Word (DOCX) documents')).toHaveLength(1);
+    expect(screen.getByRole('heading', { level: 1, name: 'PDF to WORD' })).toBeInTheDocument();
     expect(screen.getAllByTestId('tool-identity-icon')).toHaveLength(1);
-    const h2 = screen.getByRole('heading', { level: 2, name: 'PDF to WORD' });
-    const identityRow = h2.closest('.flex');
-    expect(identityRow?.querySelector('[data-testid="tool-identity-icon"]')).not.toBeNull();
   });
 
-  it('renders string emoji icon once in the details card without duplicating it above h1', () => {
+  it('renders string emoji icon once without upper duplicate hero', () => {
     render(<ToolDropZone {...baseProps} icon="📄" />);
 
-    const h1 = screen.getByRole('heading', { level: 1, name: 'PDF to WORD' });
-    expect(h1.parentElement).not.toHaveTextContent('📄');
+    expect(screen.getAllByText('PDF to WORD')).toHaveLength(1);
+    expect(screen.getAllByText('Convert PDF files to editable Word (DOCX) documents')).toHaveLength(1);
     expect(screen.getAllByText('📄')).toHaveLength(1);
   });
 
-  it('keeps a single tool identity icon when a file is selected', () => {
+  it('keeps single title and icon when a file is selected', () => {
     const file = new File(['hello'], 'sample.pdf', { type: 'application/pdf' });
     render(
       <ToolDropZone
@@ -57,6 +53,7 @@ describe('ToolDropZone header icon layout', () => {
       />
     );
 
+    expect(screen.getAllByText('PDF to WORD')).toHaveLength(1);
     expect(screen.getAllByTestId('tool-identity-icon')).toHaveLength(1);
   });
 });

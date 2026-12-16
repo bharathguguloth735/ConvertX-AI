@@ -8,20 +8,6 @@ exports[`Visual Regression & Storybook Component Snapshots > Viewport: Desktop (
     class="max-w-7xl mx-auto pt-0.5 sm:pt-2"
   >
     <div
-      class="lg:hidden text-center space-y-1 sm:space-y-2 mb-3 sm:mb-5"
-    >
-      <h1
-        class="text-xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight leading-tight"
-      >
-        Merge PDF Files
-      </h1>
-      <p
-        class="text-slate-600 dark:text-slate-300 text-xs sm:text-sm max-w-xl mx-auto font-medium leading-snug sm:leading-relaxed line-clamp-2 sm:line-clamp-none"
-      >
-        Combine multiple PDF documents.
-      </p>
-    </div>
-    <div
       class="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 lg:gap-6 items-start"
     >
       <div
@@ -187,11 +173,11 @@ exports[`Visual Regression & Storybook Component Snapshots > Viewport: Desktop (
             <div
               class="min-w-0"
             >
-              <h2
+              <h1
                 class="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight leading-tight"
               >
                 Merge PDF Files
-              </h2>
+              </h1>
               <p
                 class="text-slate-500 dark:text-slate-400 text-xs mt-1 leading-relaxed"
               >
@@ -631,20 +617,6 @@ exports[`Visual Regression & Storybook Component Snapshots > Viewport: Mobile (3
     class="max-w-7xl mx-auto pt-0.5 sm:pt-2"
   >
     <div
-      class="lg:hidden text-center space-y-1 sm:space-y-2 mb-3 sm:mb-5"
-    >
-      <h1
-        class="text-xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight leading-tight"
-      >
-        Merge PDF Files
-      </h1>
-      <p
-        class="text-slate-600 dark:text-slate-300 text-xs sm:text-sm max-w-xl mx-auto font-medium leading-snug sm:leading-relaxed line-clamp-2 sm:line-clamp-none"
-      >
-        Combine multiple PDF documents.
-      </p>
-    </div>
-    <div
       class="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 lg:gap-6 items-start"
     >
       <div
@@ -810,11 +782,11 @@ exports[`Visual Regression & Storybook Component Snapshots > Viewport: Mobile (3
             <div
               class="min-w-0"
             >
-              <h2
+              <h1
                 class="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight leading-tight"
               >
                 Merge PDF Files
-              </h2>
+              </h1>
               <p
                 class="text-slate-500 dark:text-slate-400 text-xs mt-1 leading-relaxed"
               >
@@ -1254,20 +1226,6 @@ exports[`Visual Regression & Storybook Component Snapshots > Viewport: Tablet (7
     class="max-w-7xl mx-auto pt-0.5 sm:pt-2"
   >
     <div
-      class="lg:hidden text-center space-y-1 sm:space-y-2 mb-3 sm:mb-5"
-    >
-      <h1
-        class="text-xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight leading-tight"
-      >
-        Merge PDF Files
-      </h1>
-      <p
-        class="text-slate-600 dark:text-slate-300 text-xs sm:text-sm max-w-xl mx-auto font-medium leading-snug sm:leading-relaxed line-clamp-2 sm:line-clamp-none"
-      >
-        Combine multiple PDF documents.
-      </p>
-    </div>
-    <div
       class="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 lg:gap-6 items-start"
     >
       <div
@@ -1433,11 +1391,11 @@ exports[`Visual Regression & Storybook Component Snapshots > Viewport: Tablet (7
             <div
               class="min-w-0"
             >
-              <h2
+              <h1
                 class="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight leading-tight"
               >
                 Merge PDF Files
-              </h2>
+              </h1>
               <p
                 class="text-slate-500 dark:text-slate-400 text-xs mt-1 leading-relaxed"
               >
