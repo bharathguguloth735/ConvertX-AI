@@ -68,16 +68,25 @@
       "headers": [
         {
           "key": "Cache-Control",
-          "value": "public, max-age=604800"
+          "value": "public, max-age=31536000, stale-while-revalidate=86400"
         }
       ]
     },
     {
-      "source": "/(logo\\.png|logo\\.jpg|favicon\\.png|favicon\\.ico|favicon-192\\.png|favicon-512\\.png)",
+      "source": "/avatars/(.*)",
       "headers": [
         {
           "key": "Cache-Control",
-          "value": "public, max-age=604800, stale-while-revalidate=86400"
+          "value": "public, max-age=31536000, stale-while-revalidate=86400"
+        }
+      ]
+    },
+    {
+      "source": "/(logo\\.png|logo\\.jpg|all_file_converter\\.png|all_file_converter\\.webp|favicon\\.png|favicon\\.svg|favicon\\.ico|favicon-32\\.png|favicon-192\\.png|favicon-512\\.png)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, stale-while-revalidate=86400"
         }
       ]
     }

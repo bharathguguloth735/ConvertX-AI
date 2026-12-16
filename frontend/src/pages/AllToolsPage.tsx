@@ -217,7 +217,7 @@ const AllToolsPage: React.FC = () => {
 
             {/* Category Pills Row inside Box — Strictly 1 Horizontal Line */}
             <div className="w-full overflow-hidden mb-2.5">
-              <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto flex-nowrap no-scrollbar scroll-smooth py-0.5">
+              <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto flex-nowrap no-scrollbar py-0.5">
                 {TOOL_CATEGORIES.map((cat) => {
                   const isActive = activeCategory === cat.id;
                   return (

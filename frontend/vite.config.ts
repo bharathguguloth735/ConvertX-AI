@@ -1,10 +1,24 @@
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import path from 'path'
 
+function nonBlockingCssPlugin(): Plugin {
+  return {
+    name: 'convertxai-non-blocking-css',
+    enforce: 'post',
+    transformIndexHtml(html) {
+      return html.replace(
+        /<link rel="stylesheet" crossorigin href="([^"]+\.css)">/g,
+        (_match, href: string) =>
+          `<link rel="preload" as="style" crossorigin href="${href}">\n    <link rel="stylesheet" crossorigin href="${href}" media="print" data-async-main-css onload="this.media='all';this.setAttribute('data-loaded','1')">\n    <noscript><link rel="stylesheet" crossorigin href="${href}"></noscript>`
+      )
+    },
+  }
+}
+
 export default defineConfig({
   base: process.env.VITE_CDN_URL || process.env.CDN_URL || '/',
-  plugins: [react()],
+  plugins: [react(), nonBlockingCssPlugin()],
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),

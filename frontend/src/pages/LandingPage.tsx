@@ -438,7 +438,7 @@ const HeroAndToolsSection: React.FC = () => {
 
             {/* Category Pills Row inside Box — Strictly 1 Horizontal Line */}
             <div className="w-full overflow-hidden mb-2.5">
-              <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto flex-nowrap no-scrollbar scroll-smooth py-0.5">
+              <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto flex-nowrap no-scrollbar py-0.5">
                 {TOOL_CATEGORIES.map((cat) => {
                   const isActive = activeCategory === cat.id;
                   const label = getTranslatedCategoryLabel(cat.id, cat.label, t);
@@ -813,7 +813,7 @@ const HowItWorksSection: React.FC = () => {
         </div>
         <div
           data-testid="how-it-works-grid"
-          className="flex md:grid md:grid-cols-3 gap-3 sm:gap-4 lg:gap-6 overflow-x-auto md:overflow-visible snap-x snap-mandatory flex-nowrap -mx-4 px-4 md:mx-0 md:px-0 pb-2 md:pb-0 no-scrollbar scroll-smooth"
+          className="flex md:grid md:grid-cols-3 gap-3 sm:gap-4 lg:gap-6 overflow-x-auto md:overflow-visible flex-nowrap -mx-4 px-4 md:mx-0 md:px-0 pb-2 md:pb-0 no-scrollbar"
         >
           {steps.map((step, idx) => (
             <motion.div
@@ -822,7 +822,7 @@ const HowItWorksSection: React.FC = () => {
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true }}
               transition={{ delay: idx * 0.15 }}
-              className="group relative shrink-0 w-[225px] sm:w-[240px] md:w-auto snap-start flex"
+              className="group relative shrink-0 w-[225px] sm:w-[240px] md:w-auto flex"
             >
               <div className="w-full bg-white dark:bg-slate-900 rounded-2xl overflow-hidden shadow-xs border border-slate-200 dark:border-slate-800 hover:shadow-lg hover:border-brand-300 dark:hover:border-brand-500/50 transition-all duration-300 flex flex-col">
                 <div className="h-28 sm:h-32 lg:h-44 overflow-hidden relative bg-slate-100 dark:bg-slate-800 shrink-0">

@@ -20,13 +20,36 @@ if (typeof window !== 'undefined') {
   }
 }
 
-ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
-    <I18nextProvider i18n={i18n}>
-      <App />
-    </I18nextProvider>
-  </React.StrictMode>,
-)
+function renderApp() {
+  ReactDOM.createRoot(document.getElementById('root')!).render(
+    <React.StrictMode>
+      <I18nextProvider i18n={i18n}>
+        <App />
+      </I18nextProvider>
+    </React.StrictMode>,
+  );
+}
+
+// Keep the inline-CSS preloader mounted until the non-blocking main stylesheet is ready
+// so initial paint is unblocked without causing a post-mount FOUC or layout shift.
+const asyncMainCssLink =
+  typeof document !== 'undefined'
+    ? (document.querySelector('link[data-async-main-css]') as HTMLLinkElement | null)
+    : null;
+
+if (asyncMainCssLink && asyncMainCssLink.media === 'print' && !asyncMainCssLink.sheet) {
+  let hasMounted = false;
+  const mountOnce = () => {
+    if (hasMounted) return;
+    hasMounted = true;
+    renderApp();
+  };
+  asyncMainCssLink.addEventListener('load', mountOnce, { once: true });
+  asyncMainCssLink.addEventListener('error', mountOnce, { once: true });
+  window.setTimeout(mountOnce, 2500);
+} else {
+  renderApp();
+}
 
 // Register Service Worker for offline PWA capabilities in production only.
 // In development, automatically unregister any existing service worker and clear caches to prevent stale caching/blank page issues.

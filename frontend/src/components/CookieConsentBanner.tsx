@@ -89,12 +89,14 @@ export const CookieConsentBanner: React.FC = () => {
                   <p className="text-sm font-bold text-slate-900 leading-snug mb-1">
                     We use cookies
                   </p>
-                  <p className="text-xs text-slate-500 leading-relaxed">
-                    Essential cookies keep ConvertXAI secure. Optional analytics stay off until you opt in (Data Protection Act).{' '}
+                  <p className="text-[11px] sm:text-xs text-slate-500 leading-snug">
+                    Essential cookies keep ConvertXAI secure. Optional analytics stay off until you opt in (Data Protection Act).
+                  </p>
+                  <div className="mt-1 text-[11px] sm:text-xs text-slate-500 leading-snug">
                     <Link to="/cookies" className="font-semibold text-brand-600 hover:underline">Cookie Policy</Link>
                     {' · '}
                     <Link to="/privacy" className="font-semibold text-brand-600 hover:underline">Privacy Notice</Link>
-                  </p>
+                  </div>
                 </div>
 
                 {/* Dismiss */}
