@@ -153,13 +153,13 @@ export const StudentProgramModal: React.FC<StudentProgramModalProps> = ({
       return;
     }
     if (!dpdpConsent) {
-      toast.error('Please accept the DPDP Act Student ID processing consent before continuing.');
+      toast.error('Please accept the Data Protection Act Student ID processing consent before continuing.');
       return;
     }
     const trimmedGuardianEmail = guardianEmail.trim();
     const emailDomain = trimmedGuardianEmail.split('@')[1] || '';
     if (isUnder18 && (guardianName.trim().length < 2 || !trimmedGuardianEmail.includes('@') || !emailDomain.includes('.'))) {
-      toast.error('Under DPDP Act Sec. 9, students under 18 require parent/guardian name and email consent.');
+      toast.error('Under Data Protection Act Sec. 9, students under 18 require parent/guardian name and email consent.');
       return;
     }
 
@@ -568,10 +568,10 @@ export const StudentProgramModal: React.FC<StudentProgramModalProps> = ({
                 </div>
               )}
 
-              {/* DPDP Act 2023 Itemized Notice, Minor Safeguard & Affirmative Consent */}
+              {/* Itemized Privacy Notice, Minor Safeguard & Affirmative Consent */}
               <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5 text-xs text-slate-700">
                 <p className="font-bold text-slate-900">
-                  DPDP Act Privacy Notice — Student Verification
+                  Data Protection Act Privacy Notice — Student Verification
                 </p>
                 <p className="leading-relaxed text-slate-600">
                   Your Student ID card, name, roll number, and college are used solely to verify eligibility for the ₹99 Student Plan (valid up to 1 year) and are permanently erased upon account deletion.{' '}
@@ -589,7 +589,7 @@ export const StudentProgramModal: React.FC<StudentProgramModalProps> = ({
                     className="mt-0.5 w-4 h-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500 cursor-pointer"
                   />
                   <span>
-                    I am <strong>under 18 years of age</strong> (DPDP Act Sec. 9 parent/guardian consent required; analytics &amp; tracking disabled).
+                    I am <strong>under 18 years of age</strong> (Data Protection Act Sec. 9 parent/guardian consent required; analytics &amp; tracking disabled).
                   </span>
                 </label>
 
@@ -623,7 +623,7 @@ export const StudentProgramModal: React.FC<StudentProgramModalProps> = ({
                     className="mt-0.5 w-4 h-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500 cursor-pointer"
                   />
                   <span className="font-medium text-slate-800">
-                    I give explicit affirmative consent under the <strong>DPDP Act 2023</strong> to verify my Student ID for the ₹99 Student Plan, and acknowledge I can withdraw consent or delete my data anytime in Dashboard Settings.
+                    I give explicit affirmative consent under the <strong>Data Protection Act, 2023</strong> to verify my Student ID for the ₹99 Student Plan, and acknowledge I can withdraw consent or delete my data anytime in Dashboard Settings.
                   </span>
                 </label>
               </div>

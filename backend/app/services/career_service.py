@@ -403,7 +403,7 @@ def serialize_application(
         "validated_at": app.validated_at.isoformat() if app.validated_at else None,
         "valid_until": app.valid_until,
         "dpdp_consent_given": bool(getattr(app, "dpdp_consent_given", True)),
-        "dpdp_consent_version": getattr(app, "dpdp_consent_version", "2026-DPDP-v1"),
+        "dpdp_consent_version": getattr(app, "dpdp_consent_version", "2026-DPA-v1"),
         "dpdp_consent_at": app.dpdp_consent_at.isoformat() if getattr(app, "dpdp_consent_at", None) else None,
         "hired_employee_id": hired_employee_id,
         "created_at": app.created_at.isoformat() if app.created_at else None,
@@ -599,7 +599,7 @@ async def submit_career_application(
     if dpdp_consent is False:
         raise HTTPException(
             status_code=400,
-            detail="Explicit affirmative consent under the DPDP Act is required to process your career application, resume, and ID proof.",
+            detail="Explicit affirmative consent under the Data Protection Act is required to process your career application, resume, and ID proof.",
         )
 
     await ensure_seed_career_postings(db)
@@ -620,7 +620,7 @@ async def submit_career_application(
         if len(g_name) < 2 or "@" not in g_email or "." not in g_email.split("@")[-1]:
             raise HTTPException(
                 status_code=400,
-                detail="Under DPDP Act Section 9, applicants under 18 years require parent or legal guardian name and email consent.",
+                detail="Under Data Protection Act Section 9, applicants under 18 years require parent or legal guardian name and email consent.",
             )
         clean_guardian_name = g_name
         clean_guardian_email = g_email
@@ -734,7 +734,7 @@ async def submit_career_application(
         eligibility_notes=eligibility_notes,
         status=CareerApplicationStatus.PENDING_VERIFICATION.value,
         dpdp_consent_given=True if dpdp_consent is None else bool(dpdp_consent),
-        dpdp_consent_version="2026-DPDP-v1",
+        dpdp_consent_version="2026-DPA-v1",
         dpdp_consent_at=datetime.now(timezone.utc).replace(tzinfo=None),
         guardian_name=clean_guardian_name,
         guardian_email=clean_guardian_email,
@@ -981,7 +981,7 @@ async def withdraw_career_application(
     reason: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
-    DPDP Act Section 6(4) & Section 12 — Candidate withdrawal and permanent erasure
+    Data Protection Act Section 6(4) & Section 12 — Candidate withdrawal and permanent erasure
     of career application record and uploaded resume/ID documents.
     """
     clean_code = " ".join((application_code or "").split()).upper()
@@ -1011,13 +1011,13 @@ async def withdraw_career_application(
             try:
                 await storage.delete(key)
             except Exception as err:
-                logger.warning(f"[DPDP Careers] Storage cleanup warning for '{key}': {err}")
+                logger.warning(f"[Careers Privacy] Storage cleanup warning for '{key}': {err}")
 
     code = record.application_code
     job_title = record.job_title
     await db.delete(record)
     await db.commit()
-    logger.info(f"[DPDP Careers] Withdrew & erased application {code} reason='{reason or 'unspecified'}'")
+    logger.info(f"[Careers Privacy] Withdrew & erased application {code} reason='{reason or 'unspecified'}'")
 
     return {
         "success": True,
@@ -1025,6 +1025,6 @@ async def withdraw_career_application(
         "job_title": job_title,
         "message": (
             f"Application {code} along with uploaded resume and identity proof has been permanently withdrawn "
-            "and erased under the DPDP Act."
+            "and erased under the Data Protection Act."
         ),
     }

@@ -22,7 +22,7 @@ class RegisterRequest(BaseModel):
     password: str
     full_name: Optional[str] = Field(None, max_length=200)
     dpdp_consent: Optional[bool] = None
-    consent_version: Optional[str] = Field("2026-DPDP-v1", max_length=50)
+    consent_version: Optional[str] = Field("2026-DPA-v1", max_length=50)
     analytics_consent: bool = False
     marketing_consent: bool = False
     age_group: str = Field("adult", max_length=40)

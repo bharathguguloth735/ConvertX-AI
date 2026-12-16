@@ -218,7 +218,7 @@ class AnalyticsEventPayload(BaseModel):
 
 @router.post("/event")
 async def record_analytics_event(payload: AnalyticsEventPayload, request: Request):
-    """Record fire-and-forget product analytics events (respects DPDP opt-in & DNT/GPC signals)."""
+    """Record fire-and-forget product analytics events (respects Privacy opt-in & DNT/GPC signals)."""
     if request.headers.get("dnt") == "1" or request.headers.get("sec-gpc") == "1":
         return {"status": "ignored_privacy_signal"}
     if payload.event == "page_view" and payload.session_id:

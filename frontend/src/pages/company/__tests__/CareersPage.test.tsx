@@ -284,7 +284,7 @@ describe('CareersPage & 4-Step Enterprise Application Form', () => {
       data: {
         success: true,
         application_code: 'CXAI-APP-001',
-        message: 'Application CXAI-APP-001 permanently withdrawn and deleted under DPDP Act.',
+        message: 'Application CXAI-APP-001 permanently withdrawn and deleted under Data Protection Act.',
       },
     });
     fireEvent.click(screen.getByRole('button', { name: /Withdraw & Delete Application Data/i }));

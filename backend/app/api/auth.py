@@ -398,18 +398,18 @@ async def register(data: RegisterRequest, db: AsyncSession = Depends(get_db)):
             detail="This username is already taken. Please choose another username.",
         )
 
-    # DPDP Act Sec. 6 & Sec. 9 validation: explicit consent & children (<18) protection
+    # Data Protection Act Sec. 6 & Sec. 9 validation: explicit consent & children (<18) protection
     if data.dpdp_consent is False:
         raise HTTPException(
             status_code=400,
-            detail="Explicit affirmative consent under the DPDP Act is required to create an account.",
+            detail="Explicit affirmative consent under the Data Protection Act is required to create an account.",
         )
 
     age_group = (data.age_group or "adult").strip().lower()
     if age_group in ("minor", "minor_unverified", "under_18"):
         raise HTTPException(
             status_code=400,
-            detail="Under DPDP Act Section 9, users under 18 years require verifiable parent or lawful guardian consent.",
+            detail="Under Data Protection Act Section 9, users under 18 years require verifiable parent or lawful guardian consent.",
         )
 
     is_minor = age_group == "minor_with_guardian"
@@ -423,12 +423,12 @@ async def register(data: RegisterRequest, db: AsyncSession = Depends(get_db)):
         if not clean_guardian_name or len(clean_guardian_name) < 2:
             raise HTTPException(
                 status_code=400,
-                detail="Parent or legal guardian full name is required for accounts under 18 years (DPDP Act Sec. 9).",
+                detail="Parent or legal guardian full name is required for accounts under 18 years (Data Protection Act Sec. 9).",
             )
         if not clean_guardian_email:
             raise HTTPException(
                 status_code=400,
-                detail="A valid parent or legal guardian email address is required for accounts under 18 years (DPDP Act Sec. 9).",
+                detail="A valid parent or legal guardian email address is required for accounts under 18 years (Data Protection Act Sec. 9).",
             )
         if clean_guardian_email == clean_email:
             raise HTTPException(
@@ -443,7 +443,7 @@ async def register(data: RegisterRequest, db: AsyncSession = Depends(get_db)):
         guardian_verified = True
 
     now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
-    # DPDP Act Sec. 9(3): strictly prohibit tracking, behavioral monitoring & targeted marketing for children (<18)
+    # Data Protection Act Sec. 9(3): strictly prohibit tracking, behavioral monitoring & targeted marketing for children (<18)
     effective_analytics = False if is_minor else bool(data.analytics_consent)
     effective_marketing = False if is_minor else bool(data.marketing_consent)
 
@@ -456,7 +456,7 @@ async def register(data: RegisterRequest, db: AsyncSession = Depends(get_db)):
         role=UserRole.USER,
         plan=SubscriptionPlan.FREE,
         dpdp_consent_given=True if data.dpdp_consent is None else bool(data.dpdp_consent),
-        dpdp_consent_version=(data.consent_version or "2026-DPDP-v1").strip(),
+        dpdp_consent_version=(data.consent_version or "2026-DPA-v1").strip(),
         dpdp_consent_at=now_utc,
         analytics_consent=effective_analytics,
         marketing_consent=effective_marketing,

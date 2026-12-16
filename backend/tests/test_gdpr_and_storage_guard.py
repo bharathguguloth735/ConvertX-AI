@@ -252,7 +252,8 @@ async def test_dpdp_minor_registration_and_consent_protection(async_client: Asyn
         },
     )
     assert unverified_res.status_code == 400
-    assert "DPDP Act Section 9" in unverified_res.json()["detail"]
+    assert "Data Protection Act Section 9" in unverified_res.json()["detail"]
+    assert "DPDP" not in unverified_res.json()["detail"]
 
     # Explicit non-consent must be blocked
     noconsent_res = await async_client.post(
@@ -266,7 +267,8 @@ async def test_dpdp_minor_registration_and_consent_protection(async_client: Asyn
         },
     )
     assert noconsent_res.status_code == 400
-    assert "DPDP Act" in noconsent_res.json()["detail"]
+    assert "Data Protection Act" in noconsent_res.json()["detail"]
+    assert "DPDP" not in noconsent_res.json()["detail"]
 
     # Minor WITH guardian succeeds, and tracking/analytics stays strictly False even if requested True
     minor_email = f"minor_ok_{uuid.uuid4().hex[:6]}@example.com"
@@ -309,7 +311,8 @@ async def test_dpdp_minor_registration_and_consent_protection(async_client: Asyn
         json={"analytics_consent": True},
     )
     assert enable_res.status_code == 400
-    assert "DPDP Act Section 9(3)" in enable_res.json()["detail"]
+    assert "Data Protection Act Section 9(3)" in enable_res.json()["detail"]
+    assert "DPDP" not in enable_res.json()["detail"]
 
 
 @pytest.mark.asyncio
@@ -401,7 +404,8 @@ async def test_dpdp_student_careers_stats_and_admin_overview(
         files={"file": ("id.png", sample_png_bytes, "image/png")},
     )
     assert stu_minor.status_code == 400
-    assert "DPDP Act Section 9" in stu_minor.json()["detail"]
+    assert "Data Protection Act Section 9" in stu_minor.json()["detail"]
+    assert "DPDP" not in stu_minor.json()["detail"]
 
     # Careers postings include itemized DPDP notice
     postings_res = await async_client.get("/api/careers/postings")
@@ -458,7 +462,8 @@ async def test_dpdp_student_careers_stats_and_admin_overview(
         },
     )
     assert car_minor.status_code == 400
-    assert "DPDP Act Section 9" in car_minor.json()["detail"]
+    assert "Data Protection Act Section 9" in car_minor.json()["detail"]
+    assert "DPDP" not in car_minor.json()["detail"]
 
     # Valid adult application followed by DPDP self-service withdrawal & erasure
     car_ok = await async_client.post(

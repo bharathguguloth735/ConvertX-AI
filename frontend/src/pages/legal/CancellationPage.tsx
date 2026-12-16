@@ -80,13 +80,13 @@ export const CancellationPage: React.FC = () => (
       </p>
     </LegalSection>
 
-    <LegalSection title="6. Billing, Cancellation &amp; DPDP Data Support">
+    <LegalSection title="6. Billing, Cancellation &amp; Data Privacy Support">
       <p>
         If you experience any issue canceling a renewal or have questions about your billing cycle, write to{' '}
         <a href="mailto:support@ConvertXAI.com" className="text-indigo-600 dark:text-indigo-400 hover:underline font-semibold">
           support@ConvertXAI.com
         </a>
-        . Canceling stops recurring billing while keeping your access through the active period; to withdraw data-processing consent or permanently delete your account under the DPDP Act 2023, visit{' '}
+        . Canceling stops recurring billing while keeping your access through the active period; to withdraw data-processing consent or permanently delete your account under the Data Protection Act, 2023, visit{' '}
         <Link to="/dashboard/settings" className="text-indigo-600 dark:text-indigo-400 hover:underline font-semibold">
           Dashboard → Settings
         </Link>

@@ -45,7 +45,7 @@ class WithdrawConsentRequest(BaseModel):
     reason: Optional[str] = None
 
 
-DPDP_PRIVACY_CONTACT = {
+PRIVACY_CONTACT = {
     "name": "ConvertXAI Data Privacy Office",
     "email": "support@ConvertXAI.com",
     "address": "ConvertXAI Data Privacy Office, HITEC City, Hyderabad, Telangana 500081, India",
@@ -71,7 +71,7 @@ class DataExportResponse(BaseModel):
 async def _purge_user_data(user_id: str, db: AsyncSession) -> None:
     """
     Background task: irreversibly anonymize and purge user account and all personal data
-    in compliance with GDPR Article 17 (Right to Erasure) & DPDP Act.
+    in compliance with GDPR Article 17 (Right to Erasure) & Data Protection Act.
     - Gathers and deletes all storage files (files, student IDs, social media downloads)
     - Purges all storage prefixes across S3 and local storage (uploads, processed, social, students)
     - Deletes all personal and transactional artifacts (files, webhooks, API keys, invoices, AI prompts)
@@ -267,15 +267,15 @@ async def _run_purge_in_background(user_id: str) -> None:
 # ─── Endpoints ────────────────────────────────────────────────────────────────
 
 
-@router.get("/dpdp-notice", summary="Get DPDP Act 2023 itemized Privacy Notice")
+@router.get("/dpdp-notice", summary="Get Data Protection Act 2023 itemized Privacy Notice")
 async def get_dpdp_notice():
     """
-    DPDP Act Section 5 — Itemized Privacy Notice & Data Principal Rights metadata.
+    Data Protection Act Section 5 — Itemized Privacy Notice & Data Principal Rights metadata.
     Accessible publicly before consent or account creation.
     """
     return {
         "act": "Digital Personal Data Protection Act, 2023 (India)",
-        "consent_version": "2026-DPDP-v1",
+        "consent_version": "2026-DPA-v1",
         "data_fiduciary": {
             "name": "ConvertXAI",
             "location": "Hyderabad, Telangana, India",
@@ -313,7 +313,7 @@ async def get_dpdp_notice():
             "Automated temporary file deletion, path traversal protection, and malware validation",
             "Rate limiting, strict ownership RBAC checks, and 72-hour breach notification protocol",
         ],
-        "privacy_contact": DPDP_PRIVACY_CONTACT,
+        "privacy_contact": PRIVACY_CONTACT,
         "rights": {
             "access_export": "/api/user/export-data",
             "consent_manage": "/api/user/consent",
@@ -323,15 +323,15 @@ async def get_dpdp_notice():
     }
 
 
-@router.get("/consent", summary="Get current user's DPDP consent and privacy preferences")
+@router.get("/consent", summary="Get current user's consent and privacy preferences")
 async def get_my_consent(current_user=Depends(get_current_user)):
-    """DPDP Act Section 6 — View active consent records and withdrawal options."""
+    """Data Protection Act Section 6 — View active consent records and withdrawal options."""
     consent_at = getattr(current_user, "dpdp_consent_at", None)
     withdrawn_at = getattr(current_user, "consent_withdrawn_at", None)
     is_minor = bool(getattr(current_user, "is_minor_account", False))
     return {
         "dpdp_consent_given": bool(getattr(current_user, "dpdp_consent_given", True)),
-        "dpdp_consent_version": getattr(current_user, "dpdp_consent_version", None) or "2026-DPDP-v1",
+        "dpdp_consent_version": getattr(current_user, "dpdp_consent_version", None) or "2026-DPA-v1",
         "dpdp_consent_at": consent_at.isoformat() if consent_at else None,
         "analytics_consent": False if is_minor else bool(getattr(current_user, "analytics_consent", False)),
         "marketing_consent": False if is_minor else bool(getattr(current_user, "marketing_consent", False)),
@@ -340,7 +340,7 @@ async def get_my_consent(current_user=Depends(get_current_user)):
         "age_confirmed_18_plus": bool(getattr(current_user, "age_confirmed_18_plus", True)),
         "is_minor_account": is_minor,
         "guardian_consent_verified": bool(getattr(current_user, "guardian_consent_verified", False)),
-        "privacy_contact": DPDP_PRIVACY_CONTACT,
+        "privacy_contact": PRIVACY_CONTACT,
     }
 
 
@@ -353,7 +353,7 @@ async def _apply_consent_update(
     if is_minor and (payload.analytics_consent is True or payload.marketing_consent is True):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Under DPDP Act Section 9(3), tracking, analytics, and behavioral marketing cannot be enabled for accounts under 18 years.",
+            detail="Under Data Protection Act Section 9(3), tracking, analytics, and behavioral marketing cannot be enabled for accounts under 18 years.",
         )
 
     now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
@@ -367,7 +367,7 @@ async def _apply_consent_update(
         current_user.dpdp_consent_given = bool(payload.dpdp_consent_given)
         if payload.dpdp_consent_given:
             current_user.dpdp_consent_at = now_utc
-            current_user.dpdp_consent_version = "2026-DPDP-v1"
+            current_user.dpdp_consent_version = "2026-DPA-v1"
         else:
             current_user.consent_withdrawn_at = now_utc
 
@@ -390,25 +390,25 @@ async def _apply_consent_update(
     return await get_my_consent(current_user)
 
 
-@router.put("/consent", summary="Update granular DPDP consent preferences")
-@router.post("/consent", summary="Update granular DPDP consent preferences")
+@router.put("/consent", summary="Update granular consent preferences")
+@router.post("/consent", summary="Update granular consent preferences")
 async def update_my_consent(
     payload: ConsentUpdateRequest,
     current_user=Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """DPDP Act Section 6 — Granularly update or opt out of optional data processing purposes."""
+    """Data Protection Act Section 6 — Granularly update or opt out of optional data processing purposes."""
     return await _apply_consent_update(payload, current_user, db)
 
 
-@router.post("/withdraw-consent", summary="Withdraw consent under DPDP Act Section 6(4)")
+@router.post("/withdraw-consent", summary="Withdraw consent under Data Protection Act Section 6(4)")
 async def withdraw_my_consent(
     payload: WithdrawConsentRequest = WithdrawConsentRequest(),
     current_user=Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """
-    DPDP Act Section 6(4) — Right to Withdraw Consent ("as easy to withdraw as to give").
+    Data Protection Act Section 6(4) — Right to Withdraw Consent ("as easy to withdraw as to give").
     Immediately disables selected optional processing (analytics, marketing, AI processing).
     """
     now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
@@ -440,7 +440,7 @@ async def withdraw_my_consent(
     await db.commit()
     await db.refresh(current_user)
     logger.info(
-        f"[DPDP] Consent withdrawn for user_id={current_user.id} all_processing={payload.withdraw_all_processing}"
+        f"[Privacy] Consent withdrawn for user_id={current_user.id} all_processing={payload.withdraw_all_processing}"
     )
     return {
         "success": True,
@@ -513,11 +513,11 @@ async def export_my_data(
             "cookie_policy": "/cookies",
             "privacy_policy": "/privacy",
             "contact": "support@ConvertXAI.com",
-            "privacy_contact": DPDP_PRIVACY_CONTACT,
+            "privacy_contact": PRIVACY_CONTACT,
         },
         "dpdp_consent": {
             "consent_given": bool(getattr(current_user, "dpdp_consent_given", True)),
-            "consent_version": getattr(current_user, "dpdp_consent_version", None) or "2026-DPDP-v1",
+            "consent_version": getattr(current_user, "dpdp_consent_version", None) or "2026-DPA-v1",
             "analytics_consent": bool(getattr(current_user, "analytics_consent", False)),
             "marketing_consent": bool(getattr(current_user, "marketing_consent", False)),
             "ai_processing_consent": bool(getattr(current_user, "ai_processing_consent", True)),

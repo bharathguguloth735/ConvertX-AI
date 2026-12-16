@@ -137,9 +137,9 @@ class CareerApplication(Base):
     validated_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     valid_until: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
 
-    # DPDP Act 2023 Consent & Minor Safeguards
+    # Data Protection Act 2023 Consent & Minor Safeguards
     dpdp_consent_given: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
-    dpdp_consent_version: Mapped[str] = mapped_column(String(50), nullable=False, default="2026-DPDP-v1")
+    dpdp_consent_version: Mapped[str] = mapped_column(String(50), nullable=False, default="2026-DPA-v1")
     dpdp_consent_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     guardian_name: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
     guardian_email: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)

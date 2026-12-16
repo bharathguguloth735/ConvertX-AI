@@ -74,7 +74,7 @@ class User(Base):
     storage_used_bytes: Mapped[int] = mapped_column(Integer, default=0)
     ai_requests_used: Mapped[int] = mapped_column(Integer, default=0)
     conversions_used: Mapped[int] = mapped_column(Integer, default=0)
-    # DPDP Act 2023 Compliance fields (Consent, Withdrawal, Children Protection < 18)
+    # Data Protection Act 2023 Compliance fields (Consent, Withdrawal, Children Protection < 18)
     dpdp_consent_given: Mapped[bool] = mapped_column(Boolean, default=False)
     dpdp_consent_version: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
     dpdp_consent_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)

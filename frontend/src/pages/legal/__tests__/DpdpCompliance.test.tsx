@@ -19,7 +19,7 @@ vi.mock('react-i18next', () => ({
   }),
 }));
 
-describe('India DPDP Act 2023 Compliance UI', () => {
+describe('India Data Protection Act 2023 Compliance UI', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     vi.useRealTimers();
@@ -40,14 +40,15 @@ describe('India DPDP Act 2023 Compliance UI', () => {
     });
   });
 
-  it('PrivacyPage discloses itemized DPDP notice, privacy support contact, 18+ child rule, withdrawal, and erasure rights without Grievance Officer', () => {
+  it('PrivacyPage discloses itemized Privacy notice, privacy support contact, 18+ child rule, withdrawal, and erasure rights without Grievance Officer', () => {
     render(
       <MemoryRouter>
         <PrivacyPage />
       </MemoryRouter>
     );
 
-    expect(screen.getByText(/DPDP Act 2023 Compliant/i)).toBeInTheDocument();
+    expect(screen.getByText(/Data Protection Act 2023 Compliant/i)).toBeInTheDocument();
+    expect(screen.queryByText(/\bDPDP\b/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/grievance@ConvertXAI\.com/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Grievance Officer/i)).not.toBeInTheDocument();
     expect(screen.getAllByText(/support@ConvertXAI\.com/i).length).toBeGreaterThan(0);
@@ -94,7 +95,7 @@ describe('India DPDP Act 2023 Compliance UI', () => {
     expect(sessionStorage.getItem('df_sid')).toBeNull();
   });
 
-  it('RegisterPage enforces under-18 parent/guardian consent (DPDP Sec. 9) and keeps analytics disabled for minor accounts', async () => {
+  it('RegisterPage enforces under-18 parent/guardian consent (Sec. 9) and keeps analytics disabled for minor accounts', async () => {
     const postSpy = vi.spyOn(apiClient, 'post').mockResolvedValue({ data: {} } as any);
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
@@ -119,7 +120,8 @@ describe('India DPDP Act 2023 Compliance UI', () => {
     fireEvent.change(screen.getByPlaceholderText('Parent / Guardian Email'), { target: { value: 'parent@example.com' } });
 
     fireEvent.click(screen.getByRole('checkbox', { name: /parent\/legal guardian/i }));
-    fireEvent.click(screen.getByRole('checkbox', { name: /DPDP Privacy Notice/i }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /Privacy Notice/i }));
+    expect(screen.queryByText(/\bDPDP\b/i)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /CREATE ACCOUNT/i }));
 
     await waitFor(
@@ -140,7 +142,7 @@ describe('India DPDP Act 2023 Compliance UI', () => {
     );
   }, 15000);
 
-  it('ContactPage omits DPDP Grievance option and Grievance Officer card', () => {
+  it('ContactPage omits Grievance option and Grievance Officer card', () => {
     render(
       <MemoryRouter initialEntries={['/contact?subject=legal']}>
         <ContactPage />
@@ -150,9 +152,10 @@ describe('India DPDP Act 2023 Compliance UI', () => {
     expect(screen.queryByText(/DPDP Act Grievance Officer \(India\)/i)).not.toBeInTheDocument();
     expect(screen.queryByRole('option', { name: /DPDP Act Grievance/i })).not.toBeInTheDocument();
     expect(screen.getByRole('option', { name: /Legal, Privacy & Policy Inquiry/i })).toBeInTheDocument();
+    expect(screen.queryByText(/\bDPDP\b/i)).not.toBeInTheDocument();
   });
 
-  it('LoginPage displays DPDP Privacy Notice and Terms link without Grievance Officer contact', () => {
+  it('LoginPage displays Privacy Notice and Terms link without Grievance Officer contact', () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={qc}>
@@ -162,12 +165,13 @@ describe('India DPDP Act 2023 Compliance UI', () => {
       </QueryClientProvider>
     );
 
-    expect(screen.getByText(/DPDP Privacy Notice/i)).toBeInTheDocument();
+    expect(screen.getByText(/Privacy Notice/i)).toBeInTheDocument();
+    expect(screen.queryByText(/\bDPDP\b/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/grievance@ConvertXAI\.com/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Grievance Officer/i)).not.toBeInTheDocument();
   });
 
-  it('StudentProgramModal renders DPDP privacy notice, under-18 guardian inputs, and explicit consent checkbox', () => {
+  it('StudentProgramModal renders Privacy notice, under-18 guardian inputs, and explicit consent checkbox', () => {
     render(
       <MemoryRouter>
         <StudentProgramModal
@@ -179,8 +183,9 @@ describe('India DPDP Act 2023 Compliance UI', () => {
       </MemoryRouter>
     );
 
-    expect(screen.getByText(/DPDP Act Privacy Notice — Student Verification/i)).toBeInTheDocument();
-    const consentBox = screen.getByRole('checkbox', { name: /explicit affirmative consent under the DPDP Act 2023/i });
+    expect(screen.getByText(/Data Protection Act Privacy Notice — Student Verification/i)).toBeInTheDocument();
+    expect(screen.queryByText(/\bDPDP\b/i)).not.toBeInTheDocument();
+    const consentBox = screen.getByRole('checkbox', { name: /explicit affirmative consent under the Data Protection Act/i });
     expect(consentBox).not.toBeChecked();
 
     const under18Box = screen.getByRole('checkbox', { name: /under 18 years of age/i });
@@ -189,7 +194,7 @@ describe('India DPDP Act 2023 Compliance UI', () => {
     expect(screen.getByPlaceholderText(/Parent \/ Guardian Email/i)).toBeInTheDocument();
   });
 
-  it('StudentProgramModal transitions cleanly from closed to open without hook mismatch or stuck loading on DPDP consent failure', async () => {
+  it('StudentProgramModal transitions cleanly from closed to open without hook mismatch or stuck loading on consent failure', async () => {
     useAuthStore.setState({
       isAuthenticated: true,
       accessToken: 'tok',
@@ -236,7 +241,7 @@ describe('India DPDP Act 2023 Compliance UI', () => {
     const submitBtn = screen.getByRole('button', { name: /Verify Student ID & Unlock ₹99 Plan/i });
     fireEvent.click(submitBtn);
 
-    // Must not hang in "Scanning ID with AI..." when DPDP consent is unchecked
+    // Must not hang in "Scanning ID with AI..." when consent is unchecked
     expect(screen.queryByText(/Scanning ID with AI/i)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Verify Student ID & Unlock ₹99 Plan/i })).toBeEnabled();
   });

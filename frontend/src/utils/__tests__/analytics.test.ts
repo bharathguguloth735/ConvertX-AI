@@ -89,7 +89,7 @@ describe('analytics', () => {
     expect(() => track('page_view')).not.toThrow();
   });
 
-  it('blocks analytics beacons and session ID creation when DPDP cookie consent is essential/unset or user is minor', async () => {
+  it('blocks analytics beacons and session ID creation when cookie consent is essential/unset or user is minor', async () => {
     localStorage.removeItem('convertxai_cookie_consent');
     const { track, withdrawAnalyticsConsent } = await import('../analytics');
     track('page_view', { path: '/' });

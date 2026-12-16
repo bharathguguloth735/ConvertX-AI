@@ -6,7 +6,7 @@ import { LegalShell, LegalSection } from './LegalShell';
 // ─── TERMS OF SERVICE ─────────────────────────────────────────────────────────
 
 export const TermsPage: React.FC = () => (
-  <LegalShell title="Terms of Service" lastUpdated="December 2026" badge="📜 User Agreement & DPDP Terms">
+  <LegalShell title="Terms of Service" lastUpdated="December 2026" badge="📜 User Agreement & Privacy Terms">
     <div className="bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 rounded-xl p-4 mb-8 text-sm text-amber-800 dark:text-amber-200">
       <strong>Summary:</strong> Use ConvertXAI lawfully. You own your files. The service is provided "as is". We may suspend accounts that violate these terms.
     </div>
@@ -16,9 +16,9 @@ export const TermsPage: React.FC = () => (
     <LegalSection title="2. What We Provide">
       <p>AI-powered document tools: PDF conversion, editing, compression, image/audio/video processing, and AI-based document analysis. Some features require a paid account.</p>
     </LegalSection>
-    <LegalSection title="3. Your Account & Eligibility (DPDP Act Section 9)">
+    <LegalSection title="3. Your Account & Eligibility (Data Protection Act Section 9)">
       <ul className="list-disc pl-5 space-y-1.5">
-        <li>You must be at least <strong>18 years of age</strong> to register independently, or have verifiable parent/legal guardian consent under Section 9 of India&apos;s DPDP Act, 2023.</li>
+        <li>You must be at least <strong>18 years of age</strong> to register independently, or have verifiable parent/legal guardian consent under Section 9 of India&apos;s Digital Personal Data Protection Act, 2023.</li>
         <li>Provide accurate information when registering and keep your password secure.</li>
         <li>Notify us immediately at <a href="mailto:support@ConvertXAI.com" className="text-brand-600 hover:underline">support@ConvertXAI.com</a> if you suspect unauthorized access.</li>
         <li>One account per person.</li>
@@ -50,7 +50,7 @@ export const TermsPage: React.FC = () => (
     <LegalSection title="9. Limitation of Liability">
       <p>To the fullest extent permitted by law, ConvertXAI shall not be liable for indirect or consequential damages. Our total liability shall not exceed the amount you paid us in the preceding 30 days.</p>
     </LegalSection>
-    <LegalSection title="10. Governing Law &amp; DPDP Compliance">
+    <LegalSection title="10. Governing Law &amp; Data Protection Compliance">
       <p>These Terms are governed by the laws of India, including the Digital Personal Data Protection Act, 2023. Disputes shall be resolved in the courts of <strong>Hyderabad, Telangana</strong>, India. Data privacy requests may be sent to <a href="mailto:support@ConvertXAI.com" className="text-brand-600 hover:underline">support@ConvertXAI.com</a> or via <Link to="/contact?subject=legal" className="text-brand-600 hover:underline">Contact → Legal &amp; Privacy</Link>.</p>
     </LegalSection>
     <LegalSection title="11. Changes">

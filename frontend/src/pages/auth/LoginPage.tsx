@@ -281,7 +281,7 @@ export const LoginPage: React.FC = () => {
             </Link>{' '}
             and{' '}
             <Link to="/privacy" className="text-brand-600 font-semibold hover:underline">
-              DPDP Privacy Notice
+              Privacy Notice
             </Link>
             . Optional analytics cookies stay off until opted in; withdraw consent or delete your account anytime in Settings.
           </p>

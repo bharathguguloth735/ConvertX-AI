@@ -160,7 +160,7 @@ export const CareerApplicationModal: React.FC<CareerApplicationModalProps> = ({
         return false;
       }
       if (isUnder18 && (guardianName.trim().length < 2 || !guardianEmail.includes('@'))) {
-        setStepError('Under DPDP Act Section 9, applicants under 18 years require parent or legal guardian name and email.');
+        setStepError('Under Data Protection Act Section 9, applicants under 18 years require parent or legal guardian name and email.');
         return false;
       }
       if (cityLocation.trim().length < 2) {
@@ -257,7 +257,7 @@ export const CareerApplicationModal: React.FC<CareerApplicationModalProps> = ({
       return;
     }
     if (!dpdpConsent) {
-      setStepError('Please provide affirmative consent under the DPDP Act 2023 before submitting.');
+      setStepError('Please provide affirmative consent under the Data Protection Act, 2023 before submitting.');
       return;
     }
 
@@ -576,7 +576,7 @@ export const CareerApplicationModal: React.FC<CareerApplicationModalProps> = ({
                       {isUnder18 && (
                         <div className="sm:col-span-2 p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 space-y-2.5">
                           <p className="text-xs font-bold text-amber-900 dark:text-amber-200">
-                            DPDP Act Sec. 9 — Parent / Legal Guardian Consent (Under 18)
+                            Data Protection Act Sec. 9 — Parent / Legal Guardian Consent (Under 18)
                           </p>
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div>
@@ -1172,10 +1172,10 @@ export const CareerApplicationModal: React.FC<CareerApplicationModalProps> = ({
                       </div>
                     </div>
 
-                    {/* DPDP Act 2023 Candidate Notice & Affirmative Consent */}
+                    {/* Candidate Privacy Notice & Affirmative Consent */}
                     <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2 text-xs">
                       <p className="font-bold text-slate-900 dark:text-white">
-                        DPDP Act 2023 Candidate Privacy Notice &amp; Affirmative Consent
+                        Data Protection Act 2023 Candidate Privacy Notice &amp; Affirmative Consent
                       </p>
                       <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
                         Your resume, academic marksheets, and identity proof are collected solely for recruitment evaluation and eligibility verification. You can withdraw consent and permanently erase uploaded files anytime via the Careers status tracker.
@@ -1189,7 +1189,7 @@ export const CareerApplicationModal: React.FC<CareerApplicationModalProps> = ({
                           className="mt-0.5 w-4 h-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500 cursor-pointer"
                         />
                         <span className="font-semibold text-slate-800 dark:text-slate-100">
-                          I consent under the Digital Personal Data Protection Act (DPDP Act) 2023 to ConvertXAI processing my application, resume, and Valid ID for recruitment evaluation.
+                          I consent under the Digital Personal Data Protection Act, 2023 to ConvertXAI processing my application, resume, and Valid ID for recruitment evaluation.
                         </span>
                       </label>
                     </div>

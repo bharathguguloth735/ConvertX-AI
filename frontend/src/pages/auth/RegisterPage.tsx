@@ -47,7 +47,7 @@ export const RegisterPage: React.FC = () => {
         email: form.email.trim().toLowerCase(),
         password: form.password,
         dpdp_consent: agreed,
-        consent_version: '2026-DPDP-v1',
+        consent_version: '2026-DPA-v1',
         age_group: ageGroup,
         analytics_consent: isMinor ? false : analyticsConsent,
         marketing_consent: false,
@@ -89,7 +89,7 @@ export const RegisterPage: React.FC = () => {
     e.preventDefault();
     if (ageGroup === 'minor_with_guardian') {
       if (!form.guardian_name.trim() || form.guardian_name.trim().length < 2) {
-        setRegError('Under the DPDP Act (Section 9), parent or guardian full name is required for users under 18.');
+        setRegError('Under the Data Protection Act (Section 9), parent or guardian full name is required for users under 18.');
         return;
       }
       if (!form.guardian_email.trim()) {
@@ -106,7 +106,7 @@ export const RegisterPage: React.FC = () => {
       }
     }
     if (!agreed) {
-      setRegError('Please confirm the DPDP Privacy Notice and Terms of Service to give explicit consent.');
+      setRegError('Please confirm the Privacy Notice and Terms of Service to give explicit consent.');
       return;
     }
     registerMutation.mutate();
@@ -259,12 +259,12 @@ export const RegisterPage: React.FC = () => {
               </div>
             </div>
 
-            {/* DPDP Act Age Gate (<18 Children's Data Protection Sec. 9) */}
+            {/* Data Protection Act Age Gate (<18 Children's Data Protection Sec. 9) */}
             <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
                   <ShieldCheck className="w-3.5 h-3.5 text-brand-600 shrink-0" />
-                  Age &amp; Guardian Verification (DPDP Act)
+                  Age &amp; Guardian Verification (Data Protection Act)
                 </span>
               </div>
               <div className="grid grid-cols-2 gap-2">
@@ -301,7 +301,7 @@ export const RegisterPage: React.FC = () => {
               {ageGroup === 'minor_with_guardian' && (
                 <div className="space-y-2 pt-1 border-t border-slate-200/80">
                   <p className="text-[11px] text-slate-600 leading-snug">
-                    DPDP Act Section 9 requires parent/legal guardian consent for users under 18. Tracking &amp; optional analytics stay strictly disabled.
+                    Data Protection Act Section 9 requires parent/legal guardian consent for users under 18. Tracking &amp; optional analytics stay strictly disabled.
                   </p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <input
@@ -337,13 +337,13 @@ export const RegisterPage: React.FC = () => {
               )}
             </div>
 
-            {/* Inline DPDP Privacy Notice Summary */}
+            {/* Inline Privacy Notice Summary */}
             <div className="rounded-xl bg-brand-50/50 border border-brand-200/70 px-3 py-2 text-[11px] text-slate-600 leading-relaxed">
-              <strong className="text-slate-800">Privacy Notice (DPDP Act):</strong> We collect your name, username, and email solely for account access &amp; workspace history. Files auto-delete cleanly. Withdraw consent or delete your account anytime in{' '}
+              <strong className="text-slate-800">Privacy Notice (Data Protection Act):</strong> We collect your name, username, and email solely for account access &amp; workspace history. Files auto-delete cleanly. Withdraw consent or delete your account anytime in{' '}
               <span className="font-semibold text-slate-800">Settings</span>.
             </div>
 
-            {/* Primary affirmative DPDP consent checkbox */}
+            {/* Primary affirmative consent checkbox */}
             <div className="flex items-start gap-2 pt-0.5">
               <input
                 type="checkbox"
@@ -355,7 +355,7 @@ export const RegisterPage: React.FC = () => {
               <label htmlFor="terms" className="text-xs text-slate-600 cursor-pointer leading-tight">
                 I give free, specific consent under the{' '}
                 <Link to="/privacy" className="text-brand-600 font-semibold hover:underline">
-                  DPDP Privacy Notice
+                  Privacy Notice
                 </Link>{' '}
                 and accept the{' '}
                 <Link to="/terms" className="text-brand-600 font-semibold hover:underline">

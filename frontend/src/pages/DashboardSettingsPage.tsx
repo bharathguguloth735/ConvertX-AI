@@ -94,7 +94,7 @@ export const DashboardSettingsPage: React.FC = () => {
           }`}
           id="tab-privacy"
         >
-          <ShieldCheck className="w-4 h-4" /> Privacy &amp; DPDP Rights
+          <ShieldCheck className="w-4 h-4" /> Privacy &amp; Data Rights
         </button>
       </div>
 
@@ -103,7 +103,7 @@ export const DashboardSettingsPage: React.FC = () => {
       {activeTab === 'security' && <SecuritySettingsTab />}
       {activeTab === 'api-keys' && <ApiKeysSettingsTab />}
       {activeTab === 'preferences' && <PreferencesSettingsTab />}
-      {activeTab === 'privacy' && <PrivacyAndDpdpTab />}
+      {activeTab === 'privacy' && <PrivacyAndDataRightsTab />}
     </div>
   );
 };
@@ -926,9 +926,9 @@ const PreferencesSettingsTab: React.FC = () => {
   );
 };
 
-// ─── 5. Privacy & DPDP Rights Tab ─────────────────────────────────────────────
+// ─── 5. Privacy & Data Rights Tab ─────────────────────────────────────────────
 
-const PrivacyAndDpdpTab: React.FC = () => {
+const PrivacyAndDataRightsTab: React.FC = () => {
   const { user, setUser, logout, accessToken } = useAuthStore();
   const navigate = useNavigate();
 
@@ -1012,7 +1012,7 @@ const PrivacyAndDpdpTab: React.FC = () => {
       }
       setAnalyticsConsentLevel(nextAnalytics ? 'all' : 'essential');
       setCookieLevel(nextAnalytics ? 'all' : 'essential');
-      setPrivacyStatus({ type: 'success', message: 'DPDP consent preferences saved.' });
+      setPrivacyStatus({ type: 'success', message: 'Privacy consent preferences saved.' });
       toast.success('Consent preferences updated');
     } catch (err: any) {
       const msg = formatApiError(err, 'Failed to update consent preferences');
@@ -1121,7 +1121,7 @@ const PrivacyAndDpdpTab: React.FC = () => {
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-slate-100 dark:border-slate-800">
           <div>
             <h2 className="text-xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
-              <ShieldCheck className="w-5 h-5 text-brand-600" /> Consent &amp; Tracking Controls (DPDP Act)
+              <ShieldCheck className="w-5 h-5 text-brand-600" /> Consent &amp; Tracking Controls (Data Protection Act)
             </h2>
             <p className="text-slate-600 dark:text-slate-400 text-xs mt-1 font-medium">
               Review or withdraw your personal data consents anytime. Changes take effect immediately.
@@ -1138,7 +1138,7 @@ const PrivacyAndDpdpTab: React.FC = () => {
               <p className="text-sm font-bold text-slate-900 dark:text-white">Optional Product Analytics &amp; Tracking</p>
               <p className="text-xs text-slate-600 dark:text-slate-400 font-medium">
                 {isMinor
-                  ? 'Strictly disabled by DPDP Act Section 9(3) for accounts under 18 years.'
+                  ? 'Strictly disabled by Data Protection Act Section 9(3) for accounts under 18 years.'
                   : 'Off by default. Syncs with your browser cookie tracking preference.'}
               </p>
             </div>
@@ -1252,12 +1252,12 @@ const PrivacyAndDpdpTab: React.FC = () => {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1">
             <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-              <Download className="w-4 h-4 text-brand-600" /> Access &amp; Export My Data (DPDP Sec. 11)
+              <Download className="w-4 h-4 text-brand-600" /> Access &amp; Export My Data (Sec. 11)
             </h3>
             <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
               Download a JSON summary of your account profile, consent records, and stored file metadata.{' '}
               <Link to="/privacy" className="text-brand-600 font-semibold hover:underline">
-                Read DPDP Privacy Notice
+                Read Privacy Notice
               </Link>
             </p>
           </div>
@@ -1274,14 +1274,14 @@ const PrivacyAndDpdpTab: React.FC = () => {
         </div>
       </div>
 
-      {/* Permanent Account & Data Erasure (DPDP Section 12(3)) */}
+      {/* Permanent Account & Data Erasure (Data Protection Act Section 12(3)) */}
       <div className="bg-white dark:bg-slate-900 rounded-2xl p-6 sm:p-8 border border-red-200 dark:border-red-900/60 shadow-xs space-y-4">
         <div className="pb-3 border-b border-red-100 dark:border-red-900/40">
           <h3 className="text-lg font-bold text-red-700 dark:text-red-400 flex items-center gap-2">
             <Trash2 className="w-5 h-5" /> Delete Account &amp; Erase Personal Data
           </h3>
           <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 leading-relaxed">
-            Permanently erases your profile, uploaded files, student/career documents, API keys, and active sessions in compliance with DPDP Act Section 12(3). This action cannot be undone.
+            Permanently erases your profile, uploaded files, student/career documents, API keys, and active sessions in compliance with Data Protection Act Section 12(3). This action cannot be undone.
           </p>
         </div>
 

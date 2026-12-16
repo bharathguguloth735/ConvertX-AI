@@ -215,11 +215,11 @@ export const CareersPage: React.FC = () => {
       const res = await apiClient.post('/careers/withdraw', {
         application_code: trackedStatus.application_code,
         email: trackEmail.trim(),
-        reason: 'Candidate self-service DPDP withdrawal & erasure request',
+        reason: 'Candidate self-service privacy withdrawal & erasure request',
       });
       setWithdrawNotice(
         res.data?.message ||
-          `Application ${trackedStatus.application_code} and uploaded documents have been permanently deleted under the DPDP Act.`
+          `Application ${trackedStatus.application_code} and uploaded documents have been permanently deleted under the Data Protection Act.`
       );
       setTrackedStatus(null);
     } catch (err) {
@@ -733,7 +733,7 @@ export const CareersPage: React.FC = () => {
 
                 <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
                   <span className="text-slate-500 dark:text-slate-400">
-                    DPDP Data Rights
+                    Data Rights
                   </span>
                   <button
                     type="button"
@@ -741,7 +741,7 @@ export const CareersPage: React.FC = () => {
                     onClick={handleWithdrawTrackedApplication}
                     className="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 font-bold text-xs transition-colors disabled:opacity-50"
                   >
-                    {withdrawLoading ? 'Withdrawing...' : 'Withdraw & Delete Application Data (DPDP)'}
+                    {withdrawLoading ? 'Withdrawing...' : 'Withdraw & Delete Application Data'}
                   </button>
                 </div>
               </div>

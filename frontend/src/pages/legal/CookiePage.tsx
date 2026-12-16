@@ -38,9 +38,9 @@ export const CookiePage: React.FC = () => {
   };
 
   return (
-    <LegalShell title="Cookie Policy" lastUpdated="December 2026" badge="🍪 DPDP Consent & Tracking">
+    <LegalShell title="Cookie Policy" lastUpdated="December 2026" badge="🍪 Privacy Consent & Tracking">
       <div className="bg-purple-50 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-800/60 rounded-xl p-4 mb-8 text-sm text-purple-800 dark:text-purple-200">
-        <strong>Summary:</strong> Essential cookies keep ConvertXAI secure. Optional analytics tracking (<code className="text-xs">df_sid</code>) is disabled by default under India&apos;s DPDP Act and never activates for minor accounts (&lt;18) or without your explicit opt-in.
+        <strong>Summary:</strong> Essential cookies keep ConvertXAI secure. Optional analytics tracking (<code className="text-xs">df_sid</code>) is disabled by default under India&apos;s Data Protection Act and never activates for minor accounts (&lt;18) or without your explicit opt-in.
       </div>
       <LegalSection title="1. What Are Cookies & Local Storage?">
         <p>Cookies and browser storage hold session tokens and your privacy preferences so authentication works reliably without forcing tracking.</p>
@@ -54,7 +54,7 @@ export const CookiePage: React.FC = () => {
               <thead><tr className="text-left text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-700"><th className="pb-2 pr-4">Key / Cookie</th><th className="pb-2 pr-4">Purpose</th><th className="pb-2">Duration</th></tr></thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-700/60">
                 <tr className="border-b border-slate-100 dark:border-slate-700/60"><td className="py-1.5 pr-4 font-mono text-slate-800 dark:text-slate-200">refresh_token / access_token</td><td className="py-1.5 pr-4">HttpOnly session authentication</td><td className="py-1.5">Plan-based session</td></tr>
-                <tr className="border-b border-slate-100 dark:border-slate-700/60"><td className="py-1.5 pr-4 font-mono text-slate-800 dark:text-slate-200">convertxai_cookie_consent</td><td className="py-1.5 pr-4">Stores your DPDP cookie preference</td><td className="py-1.5">Until withdrawn</td></tr>
+                <tr className="border-b border-slate-100 dark:border-slate-700/60"><td className="py-1.5 pr-4 font-mono text-slate-800 dark:text-slate-200">convertxai_cookie_consent</td><td className="py-1.5 pr-4">Stores your privacy cookie preference</td><td className="py-1.5">Until withdrawn</td></tr>
                 <tr><td className="py-1.5 pr-4 font-mono text-slate-800 dark:text-slate-200">convertxai_history_stack</td><td className="py-1.5 pr-4">In-app Back button navigation context</td><td className="py-1.5">Tab session</td></tr>
               </tbody>
             </table>
@@ -97,8 +97,8 @@ export const CookiePage: React.FC = () => {
             </button>
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Signed-in users can also withdraw consent and manage DPDP rights anytime inside{' '}
-            <Link to="/dashboard/settings" className="text-brand-600 font-semibold hover:underline">Dashboard → Settings → Privacy &amp; DPDP Rights</Link>.
+            Signed-in users can also withdraw consent and manage data privacy rights anytime inside{' '}
+            <Link to="/dashboard/settings" className="text-brand-600 font-semibold hover:underline">Dashboard → Settings → Privacy &amp; Data Rights</Link>.
           </p>
         </div>
       </LegalSection>

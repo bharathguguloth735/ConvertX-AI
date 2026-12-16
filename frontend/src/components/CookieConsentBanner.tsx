@@ -13,7 +13,7 @@ export const CookieConsentBanner: React.FC = () => {
   const isMinorAccount = useAuthStore((s) => Boolean(s?.user?.is_minor_account));
   const [visible, setVisible] = useState(false);
   const [expanded, setExpanded] = useState(false);
-  // DPDP Act Sec. 6: Optional non-essential tracking toggles MUST NOT be pre-ticked by default
+  // Privacy Act Sec. 6: Optional non-essential tracking toggles MUST NOT be pre-ticked by default
   const [analyticsEnabled, setAnalyticsEnabled] = useState(false);
 
   useEffect(() => {
@@ -98,7 +98,7 @@ export const CookieConsentBanner: React.FC = () => {
                     We use cookies
                   </p>
                   <p className="text-xs text-slate-500 leading-relaxed">
-                    Essential cookies keep ConvertXAI secure. Optional analytics stay off until you opt in (DPDP Act).{' '}
+                    Essential cookies keep ConvertXAI secure. Optional analytics stay off until you opt in (Data Protection Act).{' '}
                     <Link to="/cookies" className="font-semibold text-brand-600 hover:underline">Cookie Policy</Link>
                     {' · '}
                     <Link to="/privacy" className="font-semibold text-brand-600 hover:underline">Privacy Notice</Link>
@@ -203,7 +203,7 @@ export const CookieConsentBanner: React.FC = () => {
                         </div>
                         <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
                           {isMinorAccount
-                            ? 'Disabled for under-18 accounts per DPDP Act Section 9.'
+                            ? 'Disabled for under-18 accounts per Data Protection Act Section 9.'
                             : 'Optional performance insights. Off by default; withdraw anytime.'}
                         </p>
                       </div>

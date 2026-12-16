@@ -88,10 +88,10 @@ async def list_public_career_postings(
         "postings": [serialize_posting(p) for p in filtered],
         "dpdp_notice": {
             "act": "Digital Personal Data Protection Act, 2023 (India)",
-            "consent_version": "2026-DPDP-v1",
+            "consent_version": "2026-DPA-v1",
             "purpose": "Recruitment evaluation, academic eligibility verification, and identity screening only.",
             "retention": "Retained during active hiring cycle; permanently erased on withdrawal via /api/careers/withdraw.",
-            "minor_rule": "Applicants under 18 require parent or legal guardian consent under DPDP Act Section 9.",
+            "minor_rule": "Applicants under 18 require parent or legal guardian consent under Data Protection Act Section 9.",
             "privacy_contact_email": "support@ConvertXAI.com",
             "contact_portal": "/contact?subject=legal",
         },
@@ -204,7 +204,7 @@ async def withdraw_career_application_data(
     payload: WithdrawCareerApplicationRequest,
     db: AsyncSession = Depends(get_db),
 ):
-    """DPDP Act Section 6(4) & 12 — Withdraw application consent and delete uploaded resume & ID files."""
+    """Data Protection Act Section 6(4) & 12 — Withdraw application consent and delete uploaded resume & ID files."""
     return await withdraw_career_application(
         db,
         application_code=payload.application_code,

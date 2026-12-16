@@ -170,13 +170,13 @@ class AICreditsExhaustedException(AppException):
 
 
 class AIConsentWithdrawnException(AppException):
-    """Raised when a signed-in user has withdrawn AI processing consent under DPDP Act Section 6(4)."""
+    """Raised when a signed-in user has withdrawn AI processing consent under Data Protection Act Section 6(4)."""
 
     status_code = 403
     error_code = "AI_CONSENT_WITHDRAWN"
     message = (
-        "AI processing consent is currently withdrawn under DPDP Act Section 6(4). "
-        "Re-enable AI Processing consent in Dashboard -> Settings -> Privacy & DPDP Rights to run AI tools."
+        "AI processing consent is currently withdrawn under Data Protection Act Section 6(4). "
+        "Re-enable AI Processing consent in Dashboard -> Settings -> Privacy & Data Rights to run AI tools."
     )
 
 
@@ -571,7 +571,7 @@ def authorize_ai_process(
 
         return meta, gs
 
-    # DPDP Act Section 6(4) — Respect explicit AI processing consent withdrawal ("Permission Wapas")
+    # Data Protection Act Section 6(4) — Respect explicit AI processing consent withdrawal ("Permission Wapas")
     if user is not None and getattr(user, "ai_processing_consent", True) is False:
         raise AIConsentWithdrawnException(
             details={

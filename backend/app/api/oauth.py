@@ -194,7 +194,7 @@ async def _complete_oauth_login(
             is_email_verified=True,
             is_active=True,
             dpdp_consent_given=True,
-            dpdp_consent_version="2026-DPDP-v1",
+            dpdp_consent_version="2026-DPA-v1",
             dpdp_consent_at=now_utc,
             analytics_consent=False,
             marketing_consent=False,

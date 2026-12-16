@@ -6,19 +6,19 @@ import { LegalShell, LegalSection } from './LegalShell';
 // ─── PRIVACY POLICY ───────────────────────────────────────────────────────────
 
 export const PrivacyPage: React.FC = () => (
-  <LegalShell title="Privacy Policy (DPDP Notice)" lastUpdated="December 2026" badge="🛡️ DPDP Act 2023 Compliant">
+  <LegalShell title="Privacy Policy & Notice" lastUpdated="December 2026" badge="🛡️ Data Protection Act 2023 Compliant">
     <div className="bg-brand-50 dark:bg-brand-950/40 border border-brand-200 dark:border-brand-800/60 rounded-xl p-4 mb-8 text-sm text-brand-900 dark:text-brand-200">
-      <strong>DPDP Privacy Notice Summary:</strong> ConvertXAI complies with India&apos;s Digital Personal Data Protection (DPDP) Act, 2023. We collect only what is strictly necessary, auto-delete uploaded files within 2 hours, keep optional analytics off by default, protect users under 18, and never sell your personal data.
+      <strong>Privacy Notice Summary:</strong> ConvertXAI complies with India&apos;s Digital Personal Data Protection Act, 2023. We collect only what is strictly necessary, auto-delete uploaded files within 2 hours, keep optional analytics off by default, protect users under 18, and never sell your personal data.
     </div>
 
     <LegalSection title="1. Data Fiduciary Identity & Scope">
       <p>
-        ConvertXAI is operated by <strong>ConvertXAI</strong> (Hyderabad, Telangana, India) at <strong>ConvertXAI.com</strong>. We act as a Data Fiduciary under India&apos;s DPDP Act, 2023 for digital personal data processed through our web tools and APIs. General support:{' '}
+        ConvertXAI is operated by <strong>ConvertXAI</strong> (Hyderabad, Telangana, India) at <strong>ConvertXAI.com</strong>. We act as a Data Fiduciary under India&apos;s Digital Personal Data Protection Act, 2023 for digital personal data processed through our web tools and APIs. General support:{' '}
         <a href="mailto:support@ConvertXAI.com" className="text-brand-600 hover:underline">support@ConvertXAI.com</a>
       </p>
     </LegalSection>
 
-    <LegalSection title="2. Itemized Personal Data & Processing Purpose (DPDP Section 5)">
+    <LegalSection title="2. Itemized Personal Data & Processing Purpose (Section 5)">
       <ul className="list-disc pl-5 space-y-1.5">
         <li><strong>Account Identity:</strong> Name, username, email, and bcrypt-hashed password — used solely for authentication, workspace access, and account security.</li>
         <li><strong>Uploaded Documents & Media:</strong> Processed strictly to execute the tool action you request and auto-deleted within 2 hours for temporary/guest files (or anytime from Dashboard → My Files).</li>
@@ -31,15 +31,15 @@ export const PrivacyPage: React.FC = () => (
 
     <LegalSection title="3. Consent & Right to Withdraw Consent ('Permission Wapas' — Section 6)">
       <p>
-        Consent for personal data processing is obtained cleanly through explicit, un-ticked affirmative choices before collection. Under Section 6(4) of the DPDP Act, withdrawing consent is as easy as giving it:
+        Consent for personal data processing is obtained cleanly through explicit, un-ticked affirmative choices before collection. Under Section 6(4) of the Data Protection Act, withdrawing consent is as easy as giving it:
       </p>
       <ul className="list-disc pl-5 space-y-1.5">
-        <li>Visit <Link to="/dashboard/settings" className="text-brand-600 font-semibold hover:underline">Dashboard → Settings → Privacy &amp; DPDP Rights</Link> to withdraw optional analytics, marketing, or AI processing consents with one click.</li>
+        <li>Visit <Link to="/dashboard/settings" className="text-brand-600 font-semibold hover:underline">Dashboard → Settings → Privacy &amp; Data Rights</Link> to withdraw optional analytics, marketing, or AI processing consents with one click.</li>
         <li>Visit our <Link to="/cookies" className="text-brand-600 font-semibold hover:underline">Cookie Policy &amp; Preferences</Link> page at any time to revert cookies to Essential Only.</li>
       </ul>
     </LegalSection>
 
-    <LegalSection title="4. Data Privacy Contact (DPDP Act 2023)">
+    <LegalSection title="4. Data Privacy Contact (Data Protection Act 2023)">
       <div className="bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl p-4 space-y-2 text-xs sm:text-sm">
         <p><strong>Organization:</strong> ConvertXAI Data Privacy Office, HITEC City, Hyderabad, Telangana 500081, India</p>
         <p>
@@ -58,18 +58,18 @@ export const PrivacyPage: React.FC = () => (
       </p>
     </LegalSection>
 
-    <LegalSection title="6. Your DPDP Rights: Access, Correction & Data Deletion (Section 12)">
+    <LegalSection title="6. Your Privacy Rights: Access, Correction & Data Deletion (Section 12)">
       <ul className="list-disc pl-5 space-y-1.5">
-        <li><strong>Access &amp; Summary:</strong> Export a machine-readable JSON copy via Dashboard → Settings → Privacy &amp; DPDP Rights (or <code className="text-xs">GET /api/user/export-data</code>).</li>
+        <li><strong>Access &amp; Summary:</strong> Export a machine-readable JSON copy via Dashboard → Settings → Privacy &amp; Data Rights (or <code className="text-xs">GET /api/user/export-data</code>).</li>
         <li><strong>Correction &amp; Update:</strong> Update your name, username, and profile details in Dashboard → Settings.</li>
         <li><strong>Right to Erasure (Data Delete):</strong> Permanently purge your account, uploaded files, student/career documents, API keys, and active sessions via Dashboard → Settings → Delete Account (verified by confirmation phrase).</li>
         <li><strong>Right to Nominate:</strong> Designate a representative to exercise rights on your behalf via written notice to <a href="mailto:support@ConvertXAI.com" className="text-brand-600 hover:underline">support@ConvertXAI.com</a>.</li>
       </ul>
     </LegalSection>
 
-    <LegalSection title="7. Protection of Children&apos;s Data (&lt; 18 Years — DPDP Section 9)">
+    <LegalSection title="7. Protection of Children&apos;s Data (&lt; 18 Years — Section 9)">
       <p>
-        Under Section 2(f) and Section 9 of India&apos;s DPDP Act, individuals <strong>under 18 years of age</strong> are minors. Accounts for users under 18 require <strong>verifiable parent or legal guardian consent</strong> during registration. For minor accounts, behavioral tracking, optional analytics cookies, profiling, and marketing communications are <strong>strictly prohibited and locked off</strong>, and parents/guardians may withdraw consent or delete the account at any time.
+        Under Section 2(f) and Section 9 of India&apos;s Data Protection Act, individuals <strong>under 18 years of age</strong> are minors. Accounts for users under 18 require <strong>verifiable parent or legal guardian consent</strong> during registration. For minor accounts, behavioral tracking, optional analytics cookies, profiling, and marketing communications are <strong>strictly prohibited and locked off</strong>, and parents/guardians may withdraw consent or delete the account at any time.
       </p>
     </LegalSection>
 

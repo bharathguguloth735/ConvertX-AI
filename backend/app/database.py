@@ -205,7 +205,7 @@ def ensure_sqlite_schema_guard(sync_conn) -> None:
         if cols_careers:
             dpdp_career_migrations = {
                 "dpdp_consent_given": "BOOLEAN NOT NULL DEFAULT 1",
-                "dpdp_consent_version": "VARCHAR(50) NOT NULL DEFAULT '2026-DPDP-v1'",
+                "dpdp_consent_version": "VARCHAR(50) NOT NULL DEFAULT '2026-DPA-v1'",
                 "dpdp_consent_at": "DATETIME",
                 "guardian_name": "VARCHAR(200)",
                 "guardian_email": "VARCHAR(255)",
@@ -290,7 +290,7 @@ async def create_tables():
                         pass
             pg_dpdp_career_cols = {
                 "dpdp_consent_given": "BOOLEAN NOT NULL DEFAULT TRUE",
-                "dpdp_consent_version": "VARCHAR(50) NOT NULL DEFAULT '2026-DPDP-v1'",
+                "dpdp_consent_version": "VARCHAR(50) NOT NULL DEFAULT '2026-DPA-v1'",
                 "dpdp_consent_at": "TIMESTAMP",
                 "guardian_name": "VARCHAR(200)",
                 "guardian_email": "VARCHAR(255)",
@@ -306,7 +306,7 @@ async def create_tables():
                         pass
 
         # ──────────────────────────────────────────────────────────────────────
-        # SQLite schema guard for column additions (e.g. file_hash & DPDP columns)
+        # SQLite schema guard for column additions (e.g. file_hash & privacy consent columns)
         if "sqlite" in settings.database_url:
             await conn.run_sync(ensure_sqlite_schema_guard)
         # ──────────────────────────────────────────────────────────────────────

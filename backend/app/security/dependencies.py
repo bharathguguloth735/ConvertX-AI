@@ -187,7 +187,7 @@ async def enforce_student_dpdp_consent(
     db: AsyncSession = Depends(get_db),
 ) -> None:
     """
-    DPDP Act Sec. 6 & Sec. 9 validation for student verification uploads:
+    Data Protection Act Sec. 6 & Sec. 9 validation for student verification uploads:
     - Rejects explicit non-consent (`dpdp_consent=False`).
     - Requires verifiable parent/guardian details if applicant declares < 18
       and updates minor tracking safeguards when first declared.
@@ -195,7 +195,7 @@ async def enforce_student_dpdp_consent(
     if dpdp_consent is False:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Explicit affirmative consent under the DPDP Act is required to process your Student ID.",
+            detail="Explicit affirmative consent under the Data Protection Act is required to process your Student ID.",
         )
 
     is_minor = bool(is_under_18) or bool(getattr(current_user, "is_minor_account", False))
@@ -206,7 +206,7 @@ async def enforce_student_dpdp_consent(
             if len(g_name) < 2 or "@" not in g_email or "." not in g_email.split("@")[-1]:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Under DPDP Act Section 9, students under 18 years require verifiable parent or legal guardian name and email consent.",
+                    detail="Under Data Protection Act Section 9, students under 18 years require verifiable parent or legal guardian name and email consent.",
                 )
             current_user.guardian_name = g_name
             current_user.guardian_email = g_email

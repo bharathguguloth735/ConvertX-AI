@@ -186,7 +186,7 @@ describe('DashboardSettingsPage Profile Saving', () => {
     });
   });
 
-  it('supports DPDP consent withdrawal ("Permission Wapas"), data export, and account deletion', async () => {
+  it('supports consent withdrawal ("Permission Wapas"), data export, and account deletion', async () => {
     vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
       if (url === '/user/consent') {
         return {
@@ -217,7 +217,7 @@ describe('DashboardSettingsPage Profile Saving', () => {
     localStorage.setItem('convertxai_cookie_consent', 'all');
     renderSettings();
 
-    fireEvent.click(screen.getByRole('button', { name: /Privacy & DPDP Rights/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Privacy & Data Rights/i }));
     expect(await screen.findByText(/Consent & Tracking Controls/i)).toBeInTheDocument();
     expect(screen.queryByText(/grievance@ConvertXAI\.com/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Grievance Officer/i)).not.toBeInTheDocument();

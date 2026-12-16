@@ -30,7 +30,7 @@ export const RefundPage: React.FC = () => (
     </LegalSection>
     <LegalSection title="5. Billing Disputes &amp; Support">
       <p>
-        Contact us within 30 days of an incorrect charge at <a href="mailto:support@ConvertXAI.com" className="text-indigo-600 hover:underline">support@ConvertXAI.com</a>. Razorpay payment card details are never stored on ConvertXAI servers, and billing PII is scrubbed upon DPDP account deletion; for privacy or data inquiries, contact <a href="mailto:support@ConvertXAI.com" className="text-indigo-600 hover:underline">support@ConvertXAI.com</a> or review our <Link to="/privacy" className="text-indigo-600 hover:underline">Privacy Policy</Link>.
+        Contact us within 30 days of an incorrect charge at <a href="mailto:support@ConvertXAI.com" className="text-indigo-600 hover:underline">support@ConvertXAI.com</a>. Razorpay payment card details are never stored on ConvertXAI servers, and billing PII is scrubbed upon account deletion; for privacy or data inquiries, contact <a href="mailto:support@ConvertXAI.com" className="text-indigo-600 hover:underline">support@ConvertXAI.com</a> or review our <Link to="/privacy" className="text-indigo-600 hover:underline">Privacy Policy</Link>.
       </p>
     </LegalSection>
   </LegalShell>

@@ -6,7 +6,7 @@
 const ANALYTICS_ENDPOINT = '/api/stats/event';
 const COOKIE_CONSENT_KEY = 'convertxai_cookie_consent';
 
-// Check DPDP Act consent before firing any telemetry/tracking beacon
+// Check Data Protection Act consent before firing any telemetry/tracking beacon
 export const hasAnalyticsConsent = (): boolean => {
   try {
     if (typeof window === 'undefined') return false;
@@ -90,7 +90,7 @@ const getSessionId = (): string => {
 // ─── Core tracker ─────────────────────────────────────────────────────────────
 export const track = (event: AnalyticsEvent, properties?: AnalyticsPayload['properties']): void => {
   try {
-    // DPDP Act compliance: never track or allocate session ID without explicit analytics consent
+    // Data Protection Act compliance: never track or allocate session ID without explicit analytics consent
     if (!hasAnalyticsConsent()) return;
 
     const payload: AnalyticsPayload = {

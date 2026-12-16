@@ -776,7 +776,7 @@ async def get_dpdp_compliance_overview(
     _: User = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ):
-    """Aggregate, non-PII DPDP Act 2023 compliance posture across user accounts."""
+    """Aggregate, non-PII Data Protection Act 2023 compliance posture across user accounts."""
     total_users = await db.scalar(select(func.count(User.id))) or 0
     active_users = await db.scalar(select(func.count(User.id)).where(User.is_active == True)) or 0
     dpdp_consented = (
@@ -811,7 +811,7 @@ async def get_dpdp_compliance_overview(
 
     return {
         "act": "Digital Personal Data Protection Act, 2023 (India)",
-        "consent_version": "2026-DPDP-v1",
+        "consent_version": "2026-DPA-v1",
         "privacy_contact_email": "support@ConvertXAI.com",
         "summary": {
             "total_users": total_users,
