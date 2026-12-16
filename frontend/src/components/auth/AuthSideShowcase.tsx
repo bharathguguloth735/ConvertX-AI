@@ -45,7 +45,7 @@ export const AuthSideShowcase: React.FC = () => {
             <Zap className="w-3.5 h-3.5" />
           </div>
           <div>
-            <p className="text-xs font-bold text-slate-800 leading-tight">100+ Formats</p>
+            <p className="text-xs font-bold text-slate-800 leading-tight">80+ Formats</p>
             <p className="text-[10px] text-slate-600">PDF, DOCX, MP4, MP3</p>
           </div>
         </div>
@@ -66,7 +66,7 @@ export const AuthSideShowcase: React.FC = () => {
           </div>
           <div>
             <p className="text-xs font-bold text-slate-800 leading-tight">100% Private</p>
-            <p className="text-[10px] text-slate-600">Auto-delete after 1h</p>
+            <p className="text-[10px] text-slate-600">Auto-delete after 2h</p>
           </div>
         </div>
 
