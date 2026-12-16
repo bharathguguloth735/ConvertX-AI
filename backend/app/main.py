@@ -127,8 +127,26 @@ app.add_middleware(
     allow_origins=settings.cors_origins_list,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Authorization", "Content-Type", "Accept", "X-Request-ID", "X-Requested-With"],
-    expose_headers=["Content-Disposition", "Content-Length", "X-Process-Time-Ms", "Retry-After"],
+    allow_headers=[
+        "Authorization",
+        "Content-Type",
+        "Accept",
+        "X-Request-ID",
+        "X-Requested-With",
+        "X-Guest-AI-Session",
+        "X-API-Key",
+    ],
+    expose_headers=[
+        "Content-Disposition",
+        "Content-Length",
+        "X-Process-Time-Ms",
+        "Retry-After",
+        "X-Request-ID",
+        "X-Guest-AI-Session",
+        "X-AI-Credits-Used",
+        "X-AI-Credits-Limit",
+        "X-AI-Credits-Remaining",
+    ],
 )
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 
