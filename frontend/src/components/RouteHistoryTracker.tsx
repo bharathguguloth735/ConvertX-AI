@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { recordNavigation } from '@/utils/navigationTracker';
 import { BRAND_PREFIX, DEFAULT_BRAND_TITLE } from '@/components/SeoHead';
@@ -41,11 +41,22 @@ export const RouteHistoryTracker: React.FC = () => {
 
 export const ScrollToTop: React.FC = () => {
   const { pathname, search } = useLocation();
+  const isFirstMountRef = useRef(true);
 
-  useLayoutEffect(() => {
-    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
-    if (document.documentElement) document.documentElement.scrollTop = 0;
-    if (document.body) document.body.scrollTop = 0;
+  useEffect(() => {
+    if (isFirstMountRef.current) {
+      isFirstMountRef.current = false;
+      return;
+    }
+    if (typeof window !== 'undefined' && window.scrollY > 0) {
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+    }
+    if (document.documentElement && document.documentElement.scrollTop > 0) {
+      document.documentElement.scrollTop = 0;
+    }
+    if (document.body && document.body.scrollTop > 0) {
+      document.body.scrollTop = 0;
+    }
   }, [pathname, search]);
 
   useEffect(() => {

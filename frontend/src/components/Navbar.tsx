@@ -21,9 +21,7 @@ export const Navbar: React.FC = () => {
   const bannerHeight = useNetworkStore((s) => s.bannerHeight);
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [navHeight, setNavHeight] = useState<number>(() =>
-    typeof window !== 'undefined' && window.innerWidth < 1024 ? 58 : 64
-  );
+  const [navHeight, setNavHeight] = useState<number>(64);
   const navRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -232,6 +230,7 @@ export const Navbar: React.FC = () => {
             alt="ConvertXAI Logo"
             width={36}
             height={36}
+            fetchPriority="high"
             decoding="async"
             className="w-8 h-8 xl:w-9 xl:h-9 object-contain group-hover:scale-105 transition-transform drop-shadow-sm shrink-0"
           />

@@ -61,11 +61,21 @@ function getSystemPrefersDark(): boolean {
 function applyDomTheme(isDark: boolean) {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
-  if (isDark) {
+  const currentlyDark = root.classList.contains('dark');
+  if (isDark && !currentlyDark) {
     root.classList.add('dark');
-  } else {
+  } else if (!isDark && currentlyDark) {
     root.classList.remove('dark');
   }
+}
+
+let hasAppliedCustomDomPrefs = false;
+let hasLoadedA11yCss = false;
+
+function ensureAccessibilityThemesCss() {
+  if (hasLoadedA11yCss || typeof document === 'undefined') return;
+  hasLoadedA11yCss = true;
+  void import('@/styles/accessibilityThemes.css');
 }
 
 function applyDomPreferences(
@@ -82,25 +92,88 @@ function applyDomPreferences(
   largeCursor: boolean = false
 ) {
   if (typeof document === 'undefined') return;
+
+  const isDefault =
+    fontSize === 'normal' &&
+    fontScale === 100 &&
+    !reducedMotion &&
+    zoom === 100 &&
+    bgStyle === 'default' &&
+    !highContrast &&
+    !darkContrast &&
+    !highlightLinks &&
+    !invertColors &&
+    !highSaturation &&
+    !largeCursor;
+
+  if (isDefault && !hasAppliedCustomDomPrefs) {
+    return;
+  }
+
   const root = document.documentElement;
+  if (isDefault) {
+    root.classList.remove(
+      'text-size-normal',
+      'text-size-large',
+      'text-size-compact',
+      'text-size-xlarge',
+      'high-contrast',
+      'dark-contrast',
+      'highlight-links',
+      'invert-colors',
+      'high-saturation',
+      'large-cursor',
+      'reduce-motion'
+    );
+    root.style.removeProperty('--app-font-scale');
+    root.style.fontSize = '';
+    try {
+      (root.style as any).zoom = '';
+    } catch {
+      root.style.removeProperty('--app-zoom-level');
+    }
+    root.removeAttribute('data-bg-style');
+    hasAppliedCustomDomPrefs = false;
+    return;
+  }
+
+  hasAppliedCustomDomPrefs = true;
+  ensureAccessibilityThemesCss();
 
   // Font size classes
   root.classList.remove('text-size-normal', 'text-size-large', 'text-size-compact', 'text-size-xlarge');
   root.classList.add(`text-size-${fontSize}`);
 
   // Base font size scaling (Letter Sizer)
-  root.style.setProperty('--app-font-scale', `${fontScale / 100}`);
-  root.style.fontSize = `${(fontScale / 100) * 16}px`;
+  if (fontScale !== 100) {
+    root.style.setProperty('--app-font-scale', `${fontScale / 100}`);
+    root.style.fontSize = `${(fontScale / 100) * 16}px`;
+  } else {
+    root.style.removeProperty('--app-font-scale');
+    root.style.fontSize = '';
+  }
 
   // Viewport Zoom In/Out (kept for API compatibility)
-  try {
-    (root.style as any).zoom = `${zoom}%`;
-  } catch {
-    root.style.setProperty('--app-zoom-level', `${zoom / 100}`);
+  if (zoom !== 100) {
+    try {
+      (root.style as any).zoom = `${zoom}%`;
+    } catch {
+      root.style.setProperty('--app-zoom-level', `${zoom / 100}`);
+    }
+  } else {
+    try {
+      (root.style as any).zoom = '';
+    } catch {
+      root.style.removeProperty('--app-zoom-level');
+    }
   }
 
   // Background Ambiance
-  root.setAttribute('data-bg-style', bgStyle);
+  if (bgStyle !== 'default') {
+    root.setAttribute('data-bg-style', bgStyle);
+  } else {
+    root.removeAttribute('data-bg-style');
+  }
 
   // Accessibility flags
   if (highContrast) root.classList.add('high-contrast');

@@ -40,6 +40,7 @@
     <title>ConvertXAI - Convert • Edit • Cut • Compress • Understand</title>
     <!-- Non-render-blocking font loading & Agentic discovery -->
     <link rel="ard" href="/.well-known/ard.json" type="application/json" />
+    <link rel="preload" as="image" href="/logo.png" fetchpriority="high" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500&display=swap" media="print" onload="this.media='all'" />
@@ -69,7 +70,7 @@
         <!-- Navbar Skeleton -->
         <div class="cx-topbar">
           <div style="display: flex; align-items: center; gap: 10px;">
-            <img src="/logo.png" alt="ConvertXAI Logo" width="36" height="36" style="width: 36px; height: 36px; object-fit: contain; display: block;" />
+            <img src="/logo.png" alt="ConvertXAI Logo" width="36" height="36" fetchpriority="high" style="width: 36px; height: 36px; object-fit: contain; display: block;" />
             <span style="font-weight: 900; font-size: 1.2rem; letter-spacing: -0.025em;">ConvertX<span style="color: #dc2626;">AI</span></span>
           </div>
           <div style="display: flex; align-items: center; gap: 10px;">
@@ -88,7 +89,7 @@
             </div>
 
             <div class="cx-hero-dropzone">
-              <img src="/logo.png" alt="ConvertXAI Logo" width="72" height="72" style="width: 72px; height: 72px; object-fit: contain; display: block; filter: drop-shadow(0 6px 18px rgba(0,0,0,0.35));" />
+              <img src="/logo.png" alt="ConvertXAI Logo" width="72" height="72" fetchpriority="high" style="width: 72px; height: 72px; object-fit: contain; display: block; filter: drop-shadow(0 6px 18px rgba(0,0,0,0.35));" />
               <div class="cx-shimmer" style="width: 180px; height: 14px; border-radius: 9999px; background: rgba(255,255,255,0.3);"></div>
               <div class="cx-shimmer" style="width: 120px; height: 10px; border-radius: 9999px; background: rgba(255,255,255,0.2);"></div>
             </div>

@@ -5,8 +5,11 @@ import { useTranslation } from 'react-i18next';
 import { Toaster } from 'react-hot-toast';
 
 import { ErrorBoundary } from '@/components/ErrorBoundary';
-import { CookieConsentBanner } from '@/components/CookieConsentBanner';
 import { OfflineBanner } from '@/components/OfflineBanner';
+
+const CookieConsentBanner = React.lazy(() =>
+  import('@/components/CookieConsentBanner').then((m) => ({ default: m.CookieConsentBanner }))
+);
 import { ResponsiveBottomNav } from '@/components/ResponsiveBottomNav';
 import { UnifiedExperienceHub } from '@/components/UnifiedExperienceHub';
 import { SiteChrome, SiteFooter } from '@/components/SiteChrome';
@@ -161,7 +164,9 @@ const App: React.FC = () => {
             </main>
             <SiteFooter key={`footer-${currentLang}`} />
             <ResponsiveBottomNav key={`bnav-${currentLang}`} />
-            <CookieConsentBanner />
+            <Suspense fallback={null}>
+              <CookieConsentBanner />
+            </Suspense>
           </MaintenanceGatekeeper>
         </div>
         <UnifiedExperienceHub />

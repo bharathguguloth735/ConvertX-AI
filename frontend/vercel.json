@@ -45,6 +45,15 @@
           "value": "public, max-age=604800"
         }
       ]
+    },
+    {
+      "source": "/(logo\\.png|logo\\.jpg|favicon\\.png|favicon\\.ico|favicon-192\\.png|favicon-512\\.png)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=604800, stale-while-revalidate=86400"
+        }
+      ]
     }
   ],
   "rewrites": [

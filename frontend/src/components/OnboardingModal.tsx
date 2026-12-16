@@ -15,6 +15,7 @@ import {
 import { trackOnboarding } from '@/utils/analytics';
 import { useThemeStore } from '@/store/themeStore';
 import { TourIllustration } from './tour/TourIllustrations';
+import './tour/tourAnimations.css';
 import {
   GUIDED_TOUR_PATHS,
   GuidedTourPathId,

@@ -1,20 +1,13 @@
-import React, { useState, useRef, useEffect, useCallback, Suspense } from 'react';
+import React, { useState, useRef, useEffect, Suspense } from 'react';
 import { useLocation, Link, useNavigate } from 'react-router-dom';
 import { Home, Wrench, MessageSquare, User, Upload } from 'lucide-react';
-import { useAutoCameraScanner } from '@/hooks/useAutoCameraScanner';
-import type { AlignedCaptureResult } from '@/utils/documentScanner';
 
-const MobileCameraModal = React.lazy(() =>
-  import('./navbar/MobileCameraModal').then((m) => ({ default: m.MobileCameraModal }))
+const MobileCameraFlow = React.lazy(() =>
+  import('./navbar/MobileCameraFlow').then((m) => ({ default: m.MobileCameraFlow }))
 );
 const MobileQuickUploadSheet = React.lazy(() =>
   import('./navbar/MobileQuickUploadSheet').then((m) => ({ default: m.MobileQuickUploadSheet }))
 );
-import {
-  registerCameraStream,
-  releaseStreamTracks,
-  stopAllActiveCameraStreams,
-} from '@/utils/cameraStream';
 
 export const ResponsiveBottomNav: React.FC = () => {
   const { pathname } = useLocation();
@@ -22,54 +15,13 @@ export const ResponsiveBottomNav: React.FC = () => {
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedFileForConvert, setSelectedFileForConvert] = useState<File | null>(null);
   const [selectedFilesForConvert, setSelectedFilesForConvert] = useState<File[]>([]);
-
   const [cameraModalOpen, setCameraModalOpen] = useState(false);
-  const [activeFacingMode, setActiveFacingMode] = useState<'environment' | 'user'>('environment');
-  const [capturedPhoto, setCapturedPhoto] = useState<string | null>(null);
-  const [capturedFile, setCapturedFile] = useState<File | null>(null);
-  const [cameraLoading, setCameraLoading] = useState(false);
-  const [cameraError, setCameraError] = useState<string | null>(null);
 
-  const videoRef = useRef<HTMLVideoElement | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
-  const cameraRequestIdRef = useRef(0);
-  const isMountedRef = useRef(true);
   const isSubmittingRef = useRef(false);
 
-  const handleMobileCaptureComplete = useCallback((captured: AlignedCaptureResult) => {
-    cameraRequestIdRef.current += 1;
-    setCapturedPhoto(captured.dataUrl);
-    setCapturedFile(new File([captured.blob], `camera_scan_${Date.now()}.jpg`, { type: 'image/jpeg' }));
-    releaseStreamTracks(streamRef.current, videoRef.current);
-    streamRef.current = null;
-  }, []);
-
-  const {
-    detection,
-    smoothedCorners,
-    videoSize,
-    isSteady,
-    stabilityProgress,
-    awaitingNewItem,
-    shutterFlash,
-    manualCapture,
-    resetCaptureLock,
-  } = useAutoCameraScanner({
-    videoRef,
-    isActive: !pathname.startsWith('/admin') && cameraModalOpen && !capturedPhoto && !cameraError && !cameraLoading,
-    autoCaptureEnabled: true,
-    autoAlignEnabled: true,
-    onCapture: handleMobileCaptureComplete,
-  });
-
   useEffect(() => {
-    isMountedRef.current = true;
     return () => {
-      isMountedRef.current = false;
-      cameraRequestIdRef.current += 1;
-      releaseStreamTracks(streamRef.current, videoRef.current);
-      stopAllActiveCameraStreams(videoRef.current);
-      streamRef.current = null;
+      isSubmittingRef.current = false;
     };
   }, []);
 
@@ -101,109 +53,6 @@ export const ResponsiveBottomNav: React.FC = () => {
       active: pathname.startsWith('/dashboard') || pathname === '/m/profile',
     },
   ];
-
-  const startCamera = async (facing: 'environment' | 'user' = activeFacingMode) => {
-    const requestId = ++cameraRequestIdRef.current;
-    setCameraLoading(true);
-    setCameraError(null);
-    setCapturedPhoto(null);
-    setCapturedFile(null);
-
-    releaseStreamTracks(streamRef.current, videoRef.current);
-    streamRef.current = null;
-
-    try {
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        throw new Error('Camera access is not supported by your browser or connection.');
-      }
-
-      const constraintsList: MediaStreamConstraints[] = [
-        { video: { facingMode: { ideal: facing }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false },
-        { video: { facingMode: facing }, audio: false },
-        { video: true, audio: false },
-      ];
-
-      let stream: MediaStream | null = null;
-      let lastErr: unknown = null;
-      for (const constraints of constraintsList) {
-        try {
-          stream = await navigator.mediaDevices.getUserMedia(constraints);
-          break;
-        } catch (err) {
-          lastErr = err;
-        }
-      }
-
-      if (!stream) {
-        throw lastErr || new Error('No video stream available.');
-      }
-
-      registerCameraStream(stream);
-
-      if (!isMountedRef.current || requestId !== cameraRequestIdRef.current) {
-        releaseStreamTracks(stream, null);
-        return;
-      }
-
-      streamRef.current = stream;
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        await videoRef.current.play();
-      }
-      if (!isMountedRef.current || requestId !== cameraRequestIdRef.current) {
-        releaseStreamTracks(stream, videoRef.current);
-        streamRef.current = null;
-        return;
-      }
-      setCameraLoading(false);
-    } catch (err: any) {
-      if (!isMountedRef.current || requestId !== cameraRequestIdRef.current) {
-        return;
-      }
-      console.warn('Camera stream could not be started:', err);
-      setCameraLoading(false);
-      const errName = err?.name || '';
-      if (errName === 'NotAllowedError' || errName === 'PermissionDeniedError') {
-        setCameraError(
-          'Camera permission was blocked. Tap "Try Again" after granting access in your browser bar, or tap the button below to take a photo using your device camera.'
-        );
-      } else if (errName === 'NotFoundError' || errName === 'DevicesNotFoundError') {
-        setCameraError(
-          'No camera device found on this machine. You can take a photo using your device camera app or choose an existing document image.'
-        );
-      } else {
-        setCameraError('Camera access unavailable or unsupported. Tap Try Again or use your device camera app.');
-      }
-    }
-  };
-
-  const stopCamera = () => {
-    cameraRequestIdRef.current += 1;
-    releaseStreamTracks(streamRef.current, videoRef.current);
-    stopAllActiveCameraStreams(videoRef.current);
-    streamRef.current = null;
-    setCameraModalOpen(false);
-    setCameraLoading(false);
-    setCapturedPhoto(null);
-    setCapturedFile(null);
-    setCameraError(null);
-  };
-
-  const capturePhoto = () => {
-    void manualCapture();
-  };
-
-  const handleUseCapturedPhoto = () => {
-    if (isSubmittingRef.current || !capturedFile) return;
-    isSubmittingRef.current = true;
-    stopCamera();
-    navigate('/tools/pdf/scan', {
-      state: { capturedFile, from: pathname + (window.location.search || '') },
-    });
-    setTimeout(() => {
-      isSubmittingRef.current = false;
-    }, 1000);
-  };
 
   const handleCameraCaptureFallback = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -254,38 +103,14 @@ export const ResponsiveBottomNav: React.FC = () => {
 
       {cameraModalOpen && (
         <Suspense fallback={null}>
-          <MobileCameraModal
+          <MobileCameraFlow
             open={cameraModalOpen}
-            capturedPhoto={capturedPhoto}
-            cameraLoading={cameraLoading}
-            cameraError={cameraError}
-            shutterFlash={shutterFlash}
-            activeFacingMode={activeFacingMode}
-            videoRef={videoRef}
-            scannerState={{
-              detection,
-              corners: smoothedCorners,
-              videoSize,
-              isSteady,
-              stabilityProgress,
-              awaitingNewItem,
+            onClose={() => setCameraModalOpen(false)}
+            onComplete={(capturedFile) => {
+              navigate('/tools/pdf/scan', {
+                state: { capturedFile, from: pathname + (window.location.search || '') },
+              });
             }}
-            onResetCaptureLock={resetCaptureLock}
-            onToggleFacingMode={() => {
-              const next = activeFacingMode === 'environment' ? 'user' : 'environment';
-              setActiveFacingMode(next);
-              startCamera(next);
-            }}
-            onStopCamera={stopCamera}
-            onRetryCamera={(facing) => startCamera(facing)}
-            onCapturePhoto={capturePhoto}
-            onRetakePhoto={() => {
-              setCapturedPhoto(null);
-              setCapturedFile(null);
-              resetCaptureLock();
-              startCamera(activeFacingMode);
-            }}
-            onUseCapturedPhoto={handleUseCapturedPhoto}
           />
         </Suspense>
       )}
@@ -305,7 +130,6 @@ export const ResponsiveBottomNav: React.FC = () => {
             onOpenCamera={() => {
               setModalOpen(false);
               setCameraModalOpen(true);
-              startCamera(activeFacingMode);
             }}
             onNavigate={(path, state) => navigate(path, state ? { state } : undefined)}
           />

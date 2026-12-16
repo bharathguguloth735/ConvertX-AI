@@ -528,107 +528,6 @@ html.dark .gradient-text {
   }
 }
 
-@keyframes tourBackdropIn {
-  0% {
-    opacity: 0;
-  }
-
-  100% {
-    opacity: 1;
-  }
-}
-
-@keyframes tourModalEnter {
-  0% {
-    opacity: 0;
-    transform: translateY(14px) scale(0.96);
-  }
-
-  100% {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-@keyframes tourStepForward {
-  0% {
-    opacity: 0;
-    transform: translateX(22px);
-  }
-
-  100% {
-    opacity: 1;
-    transform: translateX(0);
-  }
-}
-
-@keyframes tourStepBackward {
-  0% {
-    opacity: 0;
-    transform: translateX(-22px);
-  }
-
-  100% {
-    opacity: 1;
-    transform: translateX(0);
-  }
-}
-
-@keyframes tourOrbPop {
-  0% {
-    opacity: 0;
-    transform: scale(0.75) rotate(-8deg);
-  }
-
-  100% {
-    opacity: 1;
-    transform: scale(1) rotate(0deg);
-  }
-}
-
-@keyframes tourSceneFloat {
-  0%,
-  100% {
-    transform: translateY(0px);
-  }
-
-  50% {
-    transform: translateY(-5px);
-  }
-}
-
-@keyframes tourSceneFloatAlt {
-  0%,
-  100% {
-    transform: translateY(0px) translateX(0px);
-  }
-
-  50% {
-    transform: translateY(-4px) translateX(3px);
-  }
-}
-
-@keyframes tourGearSpin {
-  0% {
-    transform: rotate(0deg);
-  }
-
-  100% {
-    transform: rotate(360deg);
-  }
-}
-
-@keyframes tourArrowNudge {
-  0%,
-  100% {
-    transform: translate(0px, 0px);
-  }
-
-  50% {
-    transform: translate(3px, -2px);
-  }
-}
-
 .animate-float {
   animation: float 4s ease-in-out infinite;
 }
@@ -639,46 +538,6 @@ html.dark .gradient-text {
 
 .animate-roll-up {
   animation: rollUp 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
-}
-
-.animate-tour-backdrop {
-  animation: tourBackdropIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-.animate-tour-modal {
-  animation: tourModalEnter 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-.animate-tour-step-forward {
-  animation: tourStepForward 0.26s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-
-.animate-tour-step-backward {
-  animation: tourStepBackward 0.26s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-
-.animate-tour-orb {
-  animation: tourOrbPop 0.34s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
-}
-
-.animate-tour-scene-float {
-  animation: tourSceneFloat 3.4s ease-in-out infinite;
-}
-
-.animate-tour-scene-float-alt {
-  animation: tourSceneFloatAlt 4s ease-in-out infinite;
-}
-
-.animate-tour-gear {
-  animation: tourGearSpin 9s linear infinite;
-}
-
-.animate-tour-pulse {
-  animation: pulse-ring 2.6s ease-in-out infinite;
-}
-
-.animate-tour-arrow {
-  animation: tourArrowNudge 2s ease-in-out infinite;
 }
 
 /* ─── Noise Texture ──────────────────────────────────────────────────────────── */
@@ -1165,7 +1024,8 @@ html.dark #quick-studio-deck>div {
   border-color: #1e293b !important;
 }
 
-/* ─── 10. Canvas Ambiance & Wallpaper Themes ───────────────────────────────── */
+/* ─── 10. Default Canvas Ambiance ───────────────────────────────────────────── */
+html:not([data-bg-style]) body,
 html[data-bg-style="default"] body {
   background-image:
     radial-gradient(circle at 12% 16%, rgba(239, 68, 68, 0.02) 0%, transparent 40%),
@@ -1175,120 +1035,8 @@ html[data-bg-style="default"] body {
   background-attachment: fixed;
 }
 
+html.dark:not([data-bg-style]) body,
 html.dark[data-bg-style="default"] body {
   background-image: radial-gradient(rgba(255, 255, 255, 0.12) 1px, transparent 1px);
   background-size: 16px 16px;
-}
-
-html[data-bg-style="aurora"] body {
-  background-image: radial-gradient(at 0% 0%, rgba(16, 185, 129, 0.15) 0px, transparent 50%),
-    radial-gradient(at 100% 0%, rgba(6, 182, 212, 0.15) 0px, transparent 50%),
-    radial-gradient(at 50% 100%, rgba(99, 102, 241, 0.15) 0px, transparent 50%);
-  background-attachment: fixed;
-}
-
-html.dark[data-bg-style="aurora"] body {
-  background-image: radial-gradient(at 0% 0%, rgba(16, 185, 129, 0.22) 0px, transparent 50%),
-    radial-gradient(at 100% 0%, rgba(6, 182, 212, 0.20) 0px, transparent 50%),
-    radial-gradient(at 50% 100%, rgba(99, 102, 241, 0.22) 0px, transparent 50%);
-  background-attachment: fixed;
-}
-
-html[data-bg-style="cyber"] body {
-  background-image: linear-gradient(to right, rgba(239, 68, 68, 0.04) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(99, 102, 241, 0.05) 1px, transparent 1px);
-  background-size: 24px 24px;
-}
-
-html.dark[data-bg-style="cyber"] body {
-  background-color: #030712 !important;
-  background-image: linear-gradient(to right, rgba(239, 68, 68, 0.08) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(99, 102, 241, 0.10) 1px, transparent 1px);
-  background-size: 24px 24px;
-}
-
-html[data-bg-style="mesh"] body {
-  background-image: radial-gradient(circle at 20% 30%, rgba(244, 63, 94, 0.055) 0%, transparent 40%),
-    radial-gradient(circle at 80% 20%, rgba(168, 85, 247, 0.08) 0%, transparent 40%),
-    radial-gradient(circle at 60% 80%, rgba(245, 158, 11, 0.07) 0%, transparent 40%);
-  background-attachment: fixed;
-}
-
-html.dark[data-bg-style="mesh"] body {
-  background-image: radial-gradient(circle at 20% 30%, rgba(244, 63, 94, 0.08) 0%, transparent 40%),
-    radial-gradient(circle at 80% 20%, rgba(168, 85, 247, 0.12) 0%, transparent 40%),
-    radial-gradient(circle at 60% 80%, rgba(245, 158, 11, 0.10) 0%, transparent 40%);
-  background-attachment: fixed;
-}
-
-html[data-bg-style="minimal"] body,
-html.dark[data-bg-style="minimal"] body {
-  background-image: none !important;
-}
-
-/* ─── 11. Comprehensive Accessibility Modes ─────────────────────────────────── */
-
-/* High Contrast Mode */
-html.high-contrast {
-  filter: contrast(110%);
-}
-
-/* Dark Contrast Mode */
-html.dark-contrast.dark body {
-  background-color: #000000 !important;
-}
-
-html.dark-contrast.dark .bg-slate-900,
-html.dark-contrast.dark .bg-slate-950,
-html.dark-contrast.dark .studio-card,
-html.dark-contrast.dark .workbench-card {
-  background-color: #050505 !important;
-  border-color: #475569 !important;
-}
-
-html.dark-contrast.dark .text-slate-300,
-html.dark-contrast.dark .text-slate-400 {
-  color: #f1f5f9 !important;
-}
-
-/* Highlight Interactive Links */
-html.highlight-links a,
-html.highlight-links button:not(.btn-primary) {
-  text-decoration: underline !important;
-  text-decoration-color: #ef4444 !important;
-  text-decoration-thickness: 2.5px !important;
-  text-underline-offset: 4px !important;
-}
-
-/* Invert Colors (High Visibility Inversion) */
-html.invert-colors {
-  filter: invert(100%) hue-rotate(180deg);
-}
-
-html.invert-colors img,
-html.invert-colors video,
-html.invert-colors canvas,
-html.invert-colors svg {
-  filter: invert(100%) hue-rotate(180deg);
-}
-
-/* High Saturation */
-html.high-saturation {
-  filter: saturate(180%);
-}
-
-/* Large Accessible Pointer / Cursor */
-html.large-cursor,
-html.large-cursor * {
-  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cpath fill='%23ef4444' stroke='%23ffffff' stroke-width='2' stroke-linejoin='round' d='M6 3 L6 27 L13 20 L18 31 L22 29 L17 18 L26 18 Z'/%3E%3C/svg%3E") 6 3, auto !important;
-}
-
-/* Reduced Motion */
-html.reduce-motion *,
-html.reduce-motion *::before,
-html.reduce-motion *::after {
-  animation-duration: 0.001ms !important;
-  animation-iteration-count: 1 !important;
-  transition-duration: 0.001ms !important;
-  scroll-behavior: auto !important;
 }

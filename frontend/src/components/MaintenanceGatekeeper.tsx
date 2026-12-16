@@ -1,7 +1,10 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { MaintenanceScreen } from '@/components/MaintenanceScreen';
 import { ToolMaintenanceNotice } from '@/components/ToolMaintenanceNotice';
+
+const MaintenanceScreen = React.lazy(() =>
+  import('@/components/MaintenanceScreen').then((m) => ({ default: m.MaintenanceScreen }))
+);
 import { ALL_TOOLS } from '@/utils/tools';
 import { ToolCard } from '@/types';
 import { useMaintenanceStore } from '@/store/maintenanceStore';
@@ -170,7 +173,11 @@ export const MaintenanceGatekeeper: React.FC<{ children: React.ReactNode }> = ({
   const matchedTool = useMemo(() => findToolForPath(pathname, search), [pathname, search]);
 
   if (maintenanceMode && !isAdmin && !isAuthOrAdminRoute) {
-    return <MaintenanceScreen />;
+    return (
+      <Suspense fallback={null}>
+        <MaintenanceScreen />
+      </Suspense>
+    );
   }
 
   const isToolMaint = matchedTool ? isToolInMaintenance(matchedTool.id) : false;

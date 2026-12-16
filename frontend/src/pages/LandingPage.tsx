@@ -823,8 +823,8 @@ const HowItWorksSection: React.FC = () => {
                   <img
                     src={step.img}
                     alt={step.title}
-                    width={720}
-                    height={402}
+                    width={440}
+                    height={246}
                     loading="lazy"
                     decoding="async"
                     className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"

@@ -1,6 +1,16 @@
 /** @type {import('tailwindcss').Config} */
 export default {
-  content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
+  content: [
+    './index.html',
+    './src/**/*.{js,ts,jsx,tsx}',
+    '!./src/**/*.test.{js,ts,jsx,tsx}',
+    '!./src/**/*.spec.{js,ts,jsx,tsx}',
+    '!./src/**/*.stories.{js,ts,jsx,tsx}',
+    '!./src/**/__tests__/**',
+    '!./src/stories/**',
+    '!./src/test/**',
+    '!./src/mobile/**',
+  ],
   darkMode: 'class',
   theme: {
     extend: {

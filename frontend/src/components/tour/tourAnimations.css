@@ -1,0 +1,140 @@
+@keyframes tourBackdropIn {
+  0% {
+    opacity: 0;
+  }
+
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes tourModalEnter {
+  0% {
+    opacity: 0;
+    transform: translateY(14px) scale(0.96);
+  }
+
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes tourStepForward {
+  0% {
+    opacity: 0;
+    transform: translateX(22px);
+  }
+
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes tourStepBackward {
+  0% {
+    opacity: 0;
+    transform: translateX(-22px);
+  }
+
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes tourOrbPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.75) rotate(-8deg);
+  }
+
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes tourSceneFloat {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+@keyframes tourSceneFloatAlt {
+  0%,
+  100% {
+    transform: translateY(0px) translateX(0px);
+  }
+
+  50% {
+    transform: translateY(-4px) translateX(3px);
+  }
+}
+
+@keyframes tourGearSpin {
+  0% {
+    transform: rotate(0deg);
+  }
+
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes tourArrowNudge {
+  0%,
+  100% {
+    transform: translate(0px, 0px);
+  }
+
+  50% {
+    transform: translate(3px, -2px);
+  }
+}
+
+.animate-tour-backdrop {
+  animation: tourBackdropIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-tour-modal {
+  animation: tourModalEnter 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-tour-step-forward {
+  animation: tourStepForward 0.26s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-tour-step-backward {
+  animation: tourStepBackward 0.26s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-tour-orb {
+  animation: tourOrbPop 0.34s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+.animate-tour-scene-float {
+  animation: tourSceneFloat 3.4s ease-in-out infinite;
+}
+
+.animate-tour-scene-float-alt {
+  animation: tourSceneFloatAlt 4s ease-in-out infinite;
+}
+
+.animate-tour-gear {
+  animation: tourGearSpin 9s linear infinite;
+}
+
+.animate-tour-pulse {
+  animation: pulse-ring 2.6s ease-in-out infinite;
+}
+
+.animate-tour-arrow {
+  animation: tourArrowNudge 2s ease-in-out infinite;
+}
