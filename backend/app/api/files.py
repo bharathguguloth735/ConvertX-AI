@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Optional
 from urllib.parse import quote, unquote
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Response, UploadFile
+from fastapi import APIRouter, Body, Depends, File, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from sqlalchemy import case, desc, func, select
@@ -23,7 +23,7 @@ from app.config import settings
 from app.database import get_db
 from app.models import File as FileModel
 from app.models import FileStatus, ToolCategory, User
-from app.security.dependencies import get_current_user, get_current_user_or_guest
+from app.security.dependencies import get_current_user, get_current_user_or_guest, get_optional_user
 from app.security.file_validation import detect_mime_type, sanitize_filename
 from app.security.file_validation_hardening import validate_upload_magic_bytes
 from app.services.storage.storage_service import check_storage_capacity, generate_storage_path, storage
@@ -58,6 +58,150 @@ class PresignUploadRequest(BaseModel):
     category: Optional[str] = "document"
     mime_type: Optional[str] = "application/octet-stream"
     file_size: Optional[int] = 0
+
+
+class ShareLinkRequest(BaseModel):
+    token: Optional[str] = None
+    filename: Optional[str] = None
+
+
+def _infer_upload_category(filename: str, explicit_category: Optional[str]) -> str:
+    """Resolve explicit upload category or infer a safe category from filename extension."""
+    cleaned = (explicit_category or "").strip().lower()
+    if cleaned and cleaned != "auto":
+        return cleaned
+    ext = Path(filename or "").suffix.lower()
+    if ext in {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".tiff", ".tif", ".ico"}:
+        return "image"
+    if ext in {".mp3", ".wav", ".ogg", ".flac", ".m4a", ".aac"}:
+        return "audio"
+    if ext in {".mp4", ".webm", ".mov", ".avi", ".mkv", ".flv", ".mpeg"}:
+        return "video"
+    return "document"
+
+
+async def _validate_and_scan_upload(
+    file: UploadFile,
+    current_user: User,
+    db: AsyncSession,
+    category: Optional[str] = None,
+) -> tuple[bytes, str, str, str, str]:
+    """Read upload bytes and enforce tier quota, disk headroom, throttle, magic bytes, and AV scan."""
+    from app.security.antivirus import enforce_clean_file
+    from app.security.plan_limits import check_max_file_size, check_storage_quota
+
+    file_bytes = await file.read()
+    file_size = len(file_bytes)
+    if file_size == 0:
+        raise HTTPException(status_code=400, detail="File is empty")
+
+    check_max_file_size(current_user, file_size)
+    check_storage_quota(current_user, incoming_bytes=file_size)
+    check_storage_capacity(incoming_bytes=file_size)
+
+    one_hour_ago = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(hours=1)
+    uploads_this_hour = (
+        await db.scalar(
+            select(func.count(FileModel.id)).where(
+                FileModel.user_id == current_user.id,
+                FileModel.created_at >= one_hour_ago,
+            )
+        )
+        or 0
+    )
+    if uploads_this_hour >= _MAX_UPLOADS_PER_HOUR:
+        raise HTTPException(
+            status_code=429,
+            detail=f"Upload limit reached: max {_MAX_UPLOADS_PER_HOUR} uploads per hour. Try again later.",
+            headers={"Retry-After": "3600"},
+        )
+
+    resolved_cat = _infer_upload_category(file.filename or "", category)
+    validation = validate_upload_magic_bytes(file_bytes, category=resolved_cat, filename=file.filename or "")
+    if not validation["valid"]:
+        if validation["is_dangerous"]:
+            logger.warning(
+                f"[SECURITY] Dangerous file upload blocked: user={current_user.id} "
+                f"file='{file.filename}' detected_mime={validation['detected_mime']}"
+            )
+            raise HTTPException(
+                status_code=415,
+                detail="This file type is not permitted and has been blocked for security reasons.",
+            )
+        raise HTTPException(
+            status_code=415,
+            detail=f"File type not allowed for category '{resolved_cat}': {validation['reason']}",
+        )
+
+    await enforce_clean_file(file_bytes, file.filename or "")
+
+    detected_mime = detect_mime_type(file_bytes, file.filename or "")
+    safe_name = sanitize_filename(file.filename or "upload")
+    ext = Path(safe_name).suffix.lower()
+    return file_bytes, detected_mime, safe_name, ext, resolved_cat
+
+
+async def _lookup_active_file(db: AsyncSession, file_id: str) -> Optional[FileModel]:
+    """Fetch a non-deleted FileModel by primary ID or fallback storage key."""
+    result = await db.execute(
+        select(FileModel).where(
+            FileModel.id == file_id,
+            FileModel.status != FileStatus.DELETED,
+        )
+    )
+    found = result.scalar_one_or_none()
+    if found:
+        return found
+    result = await db.execute(
+        select(FileModel).where(
+            (FileModel.storage_path == file_id) | (FileModel.stored_filename == file_id),
+            FileModel.status != FileStatus.DELETED,
+        )
+    )
+    return result.scalar_one_or_none()
+
+
+async def _resolve_optional_download_user(
+    current_user: Optional[User],
+    auth_token: Optional[str],
+    db: AsyncSession,
+) -> Optional[User]:
+    """Resolve optional user from Bearer/token OR fallback auth_token query parameter."""
+    if current_user is not None:
+        return current_user
+    if auth_token and auth_token.strip():
+        try:
+            return await get_current_user(token=auth_token.strip(), db=db)
+        except HTTPException:
+            return None
+    return None
+
+
+def _verify_download_or_share_token(
+    f: FileModel,
+    url_file_id: str,
+    token: Optional[str],
+) -> tuple[bool, bool]:
+    """Return (is_share_token, is_direct_token) for a signed download query token."""
+    if not token:
+        return False, False
+    from app.services.storage.storage_service import verify_signed_download_token
+
+    is_share_token = verify_signed_download_token(f"share:{f.id}", token) or (
+        url_file_id != f.id and verify_signed_download_token(f"share:{url_file_id}", token)
+    )
+    is_direct_token = (
+        verify_signed_download_token(url_file_id, token)
+        or (f.id != url_file_id and verify_signed_download_token(f.id, token))
+        or verify_signed_download_token(f.storage_path, token)
+    )
+    return is_share_token, is_direct_token
+
+
+def _build_share_download_path(file_id: str, filename: str, share_token: str) -> str:
+    """Build a canonical tokenized download URL path safe for cross-origin sharing."""
+    safe_name = quote(filename or "download", safe="")
+    return f"/api/files/download/{file_id}/{safe_name}?token={share_token}"
 
 
 @router.post("/presign-upload")
@@ -163,77 +307,13 @@ async def upload_file(
     db: AsyncSession = Depends(get_db),
 ):
     """Upload a file and store it in the system."""
-    file_bytes = await file.read()
-    file_size = len(file_bytes)
-
-    if file_size == 0:
-        raise HTTPException(status_code=400, detail="File is empty")
-
-    # Enforce tier-specific file size and storage quota according to Plan Comparison
-    from app.security.plan_limits import check_max_file_size, check_storage_quota
-
-    check_max_file_size(current_user, file_size)
-    check_storage_quota(current_user, incoming_bytes=file_size)
-
-    # Pre-flight check: verify disk headroom before persisting file
-    check_storage_capacity(incoming_bytes=file_size)
-
-    # ── Per-user upload frequency throttle ──────────────────────────────────
-    # Prevents flood attacks that exhaust DB and disk even within per-file size limits
-    one_hour_ago = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(hours=1)
-    uploads_this_hour = (
-        await db.scalar(
-            select(func.count(FileModel.id)).where(
-                FileModel.user_id == current_user.id,
-                FileModel.created_at >= one_hour_ago,
-            )
-        )
-        or 0
+    file_bytes, detected_mime, safe_name, ext, _resolved_cat = await _validate_and_scan_upload(
+        file, current_user, db, category=category
     )
-    if uploads_this_hour >= _MAX_UPLOADS_PER_HOUR:
-        raise HTTPException(
-            status_code=429,
-            detail=f"Upload limit reached: max {_MAX_UPLOADS_PER_HOUR} uploads per hour. Try again later.",
-            headers={"Retry-After": "3600"},
-        )
-
-    # ── Magic-byte validation (DEFAULT-DENY hardened check) ──────────────────
-    # This is the critical gate: rejects executables, scripts, HTML, and unknown types.
-    # Uses the hardened validator that was NOT previously called on this endpoint.
-    cat = category or "document"
-    validation = validate_upload_magic_bytes(file_bytes, category=cat, filename=file.filename or "")
-    if not validation["valid"]:
-        if validation["is_dangerous"]:
-            logger.warning(
-                f"[SECURITY] Dangerous file upload blocked: user={current_user.id} "
-                f"file='{file.filename}' detected_mime={validation['detected_mime']}"
-            )
-            raise HTTPException(
-                status_code=415,
-                detail="This file type is not permitted and has been blocked for security reasons.",
-            )
-        raise HTTPException(
-            status_code=415,
-            detail=f"File type not allowed for category '{cat}': {validation['reason']}",
-        )
-
-    # ── Antivirus & Anti-Malware Protection Gate (ClamAV + Heuristic signatures) ──
-    from app.security.antivirus import enforce_clean_file
-
-    await enforce_clean_file(file_bytes, file.filename or "")
-
-    # Detect MIME type from content (for DB record accuracy)
-    detected_mime = detect_mime_type(file_bytes, file.filename or "")
-    safe_name = sanitize_filename(file.filename or "upload")
-    ext = Path(safe_name).suffix.lower()
-
-    # Generate storage path
+    file_size = len(file_bytes)
     storage_path = generate_storage_path(current_user.id, safe_name)
-
-    # Upload to storage
     await storage.upload(file_bytes, storage_path, detected_mime)
 
-    # Create database record
     db_file = FileModel(
         id=str(uuid.uuid4()),
         user_id=current_user.id,
@@ -249,7 +329,6 @@ async def upload_file(
     db.add(db_file)
     await db.flush()
 
-    # Atomic storage usage increment — avoids read-modify-write race on concurrent uploads
     await db.execute(
         sql_update(User)
         .where(User.id == current_user.id)
@@ -273,6 +352,100 @@ async def upload_file(
         "mime_type": detected_mime,
         "size": file_size,
         "status": "uploaded",
+    }
+
+
+@router.post("/share")
+async def share_uploaded_file(
+    file: UploadFile = File(...),
+    category: Optional[str] = None,
+    current_user: User = Depends(get_current_user_or_guest),
+    db: AsyncSession = Depends(get_db),
+):
+    """Persist a client-generated or uploaded file briefly (2h) and return a shareable download link."""
+    from app.services.storage.storage_service import generate_signed_download_token
+
+    file_bytes, detected_mime, safe_name, ext, resolved_cat = await _validate_and_scan_upload(
+        file, current_user, db, category=category
+    )
+    file_size = len(file_bytes)
+    storage_path = generate_storage_path(current_user.id, safe_name, "outputs")
+    await storage.upload(file_bytes, storage_path, detected_mime)
+
+    db_file = FileModel(
+        id=str(uuid.uuid4()),
+        user_id=current_user.id,
+        original_filename=safe_name,
+        stored_filename=os.path.basename(storage_path),
+        storage_path=storage_path,
+        mime_type=detected_mime,
+        file_size=file_size,
+        file_extension=ext,
+        status=FileStatus.COMPLETED.value,
+        tool_type="shared_file",
+        category=resolved_cat if resolved_cat in {c.value for c in ToolCategory} else ToolCategory.DOCUMENT.value,
+        is_output=True,
+    )
+    db.add(db_file)
+    await db.flush()
+    await db.commit()
+    await db.refresh(db_file)
+
+    share_token = generate_signed_download_token(f"share:{db_file.id}", expires_in=7200)
+    download_url = _build_share_download_path(db_file.id, safe_name, share_token)
+
+    return {
+        "file_id": db_file.id,
+        "filename": safe_name,
+        "size": file_size,
+        "expires_in": 7200,
+        "download_url": download_url,
+        "share_url": download_url,
+    }
+
+
+@router.post("/{file_id}/share-link")
+async def create_file_share_link(
+    file_id: str,
+    body: Optional[ShareLinkRequest] = Body(default=None),
+    token: Optional[str] = Query(None),
+    filename: Optional[str] = Query(None),
+    auth_token: Optional[str] = Query(None),
+    current_user: Optional[User] = Depends(get_optional_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Issue a signed 2-hour shareable download URL without exposing caller JWT credentials."""
+    from app.services.storage.storage_service import generate_signed_download_token
+
+    f = await _lookup_active_file(db, file_id)
+    if not f:
+        raise HTTPException(status_code=404, detail="File not found")
+
+    caller = await _resolve_optional_download_user(current_user, auth_token, db)
+    provided_token = (body.token if body and body.token else token) or None
+    is_share_tok, is_direct_tok = _verify_download_or_share_token(f, file_id, provided_token)
+    is_owner = bool(caller is not None and (f.user_id == caller.id or getattr(caller, "role", None) == "admin"))
+    if not (is_owner or f.user_id == _GUEST_USER_ID or is_share_tok or is_direct_tok):
+        raise HTTPException(status_code=404, detail="File not found")
+
+    if getattr(f, "is_output", False) and getattr(f, "tool_type", None) and f.tool_type != "shared_file":
+        from app.security.plan_limits import check_tool_access
+        from app.services.tool_registry import resolve_tool_id, tool_registry
+
+        mapped_tool_id = resolve_tool_id(str(f.tool_type), category=getattr(f, "category", None))
+        if tool_registry.get_tool(mapped_tool_id, category=getattr(f, "category", None)):
+            check_tool_access(caller, mapped_tool_id, category=getattr(f, "category", None))
+
+    preferred_name = (body.filename if body and body.filename else filename) or f.original_filename or "download"
+    share_token = generate_signed_download_token(f"share:{f.id}", expires_in=7200)
+    download_url = _build_share_download_path(f.id, preferred_name, share_token)
+
+    return {
+        "file_id": f.id,
+        "filename": preferred_name,
+        "expires_in": 7200,
+        "download_url": download_url,
+        "share_url": download_url,
     }
 
 
@@ -372,53 +545,36 @@ async def download_file(
     file_id: str,
     filename: Optional[str] = None,
     token: Optional[str] = Query(None),
+    auth_token: Optional[str] = Query(None),
     inline: bool = Query(False),
-    current_user: User = Depends(get_current_user_or_guest),
+    current_user: Optional[User] = Depends(get_optional_user),
     db: AsyncSession = Depends(get_db),
 ):
     """Download a file by ID or path."""
-    result = await db.execute(
-        select(FileModel).where(
-            FileModel.id == file_id,
-            FileModel.status != FileStatus.DELETED,
-        )
-    )
-    f = result.scalar_one_or_none()
-    if not f:
-        # Also check by stored_filename or storage_path
-        result = await db.execute(
-            select(FileModel).where(
-                (FileModel.storage_path == file_id) | (FileModel.stored_filename == file_id),
-                FileModel.status != FileStatus.DELETED,
-            )
-        )
-        f = result.scalar_one_or_none()
-
+    f = await _lookup_active_file(db, file_id)
     if not f:
         raise HTTPException(status_code=404, detail="File not found")
 
-    # Security Essential #10: Strict access check
-    has_access = (
-        f.user_id == current_user.id or getattr(current_user, "role", None) == "admin" or f.user_id == _GUEST_USER_ID
-    )
-    if not has_access and token:
-        from app.services.storage.storage_service import verify_signed_download_token
-
-        if verify_signed_download_token(file_id, token) or verify_signed_download_token(f.storage_path, token):
-            has_access = True
+    caller = await _resolve_optional_download_user(current_user, auth_token, db)
+    is_owner = bool(caller is not None and (f.user_id == caller.id or getattr(caller, "role", None) == "admin"))
+    is_share_token, is_direct_token = _verify_download_or_share_token(f, file_id, token)
+    has_access = is_owner or f.user_id == _GUEST_USER_ID or is_share_token or is_direct_token
 
     if not has_access:
         raise HTTPException(status_code=404, detail="File not found")
 
-    # Enforce dynamic subscription / availability check at download time for processed tool outputs
-    if getattr(f, "is_output", False) and getattr(f, "tool_type", None):
-        from app.security.plan_limits import check_tool_access
+    # Enforce subscription & operational availability at download time; share tokens already passed owner check
+    if getattr(f, "is_output", False) and getattr(f, "tool_type", None) and f.tool_type != "shared_file":
+        from app.security.plan_limits import check_tool_access, check_tool_operational
         from app.services.tool_registry import resolve_tool_id, tool_registry
 
         mapped_tool_id = resolve_tool_id(str(f.tool_type), category=getattr(f, "category", None))
         tool_cfg = tool_registry.get_tool(mapped_tool_id, category=getattr(f, "category", None))
         if tool_cfg:
-            check_tool_access(current_user, mapped_tool_id, category=getattr(f, "category", None))
+            if is_share_token:
+                check_tool_operational(caller, mapped_tool_id, category=getattr(f, "category", None))
+            else:
+                check_tool_access(caller, mapped_tool_id, category=getattr(f, "category", None))
 
     try:
         file_bytes = await storage.download(f.storage_path)

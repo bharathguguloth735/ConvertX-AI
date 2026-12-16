@@ -29,7 +29,7 @@ from app.config import settings
 logger = logging.getLogger("convertxai.storage")
 
 
-def generate_signed_download_token(file_path: str, expires_in: int = 3600) -> str:
+def generate_signed_download_token(file_path: str, expires_in: int = 7200) -> str:
     """Generate a tamper-proof HMAC-SHA256 signature for temporary file access."""
     expiry = int(time.time()) + expires_in
     message = f"{file_path}:{expiry}".encode()

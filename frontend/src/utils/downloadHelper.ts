@@ -26,12 +26,7 @@ export function sanitizeDownloadFilename(filename?: string, fallbackExt?: string
   return clean;
 }
 
-/**
- * Resolves a direct, secure download URL with safe filename in the path segment
- * and authenticated with token query parameter.
- */
-export function getDownloadUrlWithToken(url: string, preferredFilename?: string): string {
-  const token = useAuthStore.getState().accessToken;
+function _resolveDownloadPathWithFilename(url: string, preferredFilename?: string): string {
   const cleanFilename = sanitizeDownloadFilename(preferredFilename);
   let finalUrl = resolveApiAssetUrl(url);
 
@@ -60,6 +55,21 @@ export function getDownloadUrlWithToken(url: string, preferredFilename?: string)
     }
   }
 
+  return finalUrl;
+}
+
+/**
+ * Resolves a direct, secure download URL with safe filename in the path segment
+ * and authenticated with token query parameter.
+ */
+export function getDownloadUrlWithToken(url: string, preferredFilename?: string): string {
+  const token = useAuthStore.getState().accessToken;
+  let finalUrl = _resolveDownloadPathWithFilename(url, preferredFilename);
+
+  if (!finalUrl || /^(?:blob|data):/i.test(finalUrl)) {
+    return finalUrl;
+  }
+
   // Attach auth token: if 'token=' is already present (e.g. HMAC signed link), attach 'auth_token='
   if (token) {
     if (!finalUrl.includes('token=')) {
@@ -67,6 +77,37 @@ export function getDownloadUrlWithToken(url: string, preferredFilename?: string)
       finalUrl = `${finalUrl}${separator}token=${encodeURIComponent(token)}`;
     } else if (!finalUrl.includes('auth_token=')) {
       finalUrl = `${finalUrl}&auth_token=${encodeURIComponent(token)}`;
+    }
+  }
+
+  return finalUrl;
+}
+
+/**
+ * Builds an absolute, share-safe URL from a backend download URL without leaking
+ * personal session JWT `auth_token` parameters.
+ */
+export function getShareableDownloadUrl(url: string, preferredFilename?: string): string {
+  let finalUrl = _resolveDownloadPathWithFilename(url, preferredFilename);
+  if (!finalUrl || /^(?:blob|data):/i.test(finalUrl)) {
+    return finalUrl;
+  }
+
+  // Strip caller-private auth_token from copied URLs while keeping HMAC ?token=...
+  const stripAuthToken = (raw: string): string =>
+    raw.replace(/([?&])auth_token=[^&]*(&?)/gi, (_m, sep, trailing) => {
+      if (sep === '?' && trailing) return '?';
+      if (sep === '&' && trailing) return '&';
+      return '';
+    });
+
+  finalUrl = stripAuthToken(finalUrl);
+
+  if (!/^https?:\/\//i.test(finalUrl) && typeof window !== 'undefined' && window.location?.origin) {
+    try {
+      return new URL(finalUrl, window.location.origin).toString();
+    } catch {
+      return `${window.location.origin}${finalUrl.startsWith('/') ? '' : '/'}${finalUrl}`;
     }
   }
 

@@ -1,4 +1,5 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef } from 'react';
+import { copyTextToClipboard } from '@/utils/clipboard';
 
 /**
  * Options for configuring the `useClipboard` hook.
@@ -66,35 +67,36 @@ export interface UseClipboardResult {
 export function useClipboard(options: UseClipboardOptions = {}): UseClipboardResult {
   const { resetTimeout = 2000 } = options;
   const [hasCopied, setHasCopied] = useState<boolean>(false);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearPendingTimer = useCallback(() => {
+    if (timerRef.current !== null) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+  }, []);
 
   const copy = useCallback(
     async (text: string): Promise<boolean> => {
-      if (!navigator?.clipboard) {
-        setHasCopied(false);
-        return false;
-      }
+      const ok = await copyTextToClipboard(text);
+      clearPendingTimer();
+      setHasCopied(ok);
 
-      try {
-        await navigator.clipboard.writeText(text);
-        setHasCopied(true);
-
-        if (resetTimeout > 0) {
-          setTimeout(() => {
-            setHasCopied(false);
-          }, resetTimeout);
-        }
-        return true;
-      } catch {
-        setHasCopied(false);
-        return false;
+      if (ok && resetTimeout > 0) {
+        timerRef.current = setTimeout(() => {
+          setHasCopied(false);
+          timerRef.current = null;
+        }, resetTimeout);
       }
+      return ok;
     },
-    [resetTimeout]
+    [resetTimeout, clearPendingTimer]
   );
 
   const reset = useCallback(() => {
+    clearPendingTimer();
     setHasCopied(false);
-  }, []);
+  }, [clearPendingTimer]);
 
   return { hasCopied, copy, reset };
 }

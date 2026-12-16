@@ -8,6 +8,7 @@ import {
 import api from '@/api/client';
 import toast from 'react-hot-toast';
 import { getDownloadUrlWithToken, getOpenUrlWithToken, downloadFile } from '@/utils/downloadHelper';
+import { useCopyDownloadLink } from '@/hooks/useCopyDownloadLink';
 import BackToToolsButton from '@/components/BackToToolsButton';
 import { ToolDropZone } from './common/ToolDropZone';
 import { GuestModeBanner } from './common/GuestModeBanner';
@@ -87,7 +88,7 @@ export const ImagesToPDFTool: React.FC = () => {
   const [isProcessing, setIsProcessing] = useState(false);
   const [result, setResult] = useState<{ download_url: string; filename: string; size: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [isCopied, setIsCopied] = useState(false);
+  const { isCopied, isCopyingLink, readyShareUrl, copyDownloadLink, resetCopyState } = useCopyDownloadLink();
   const addMoreRef = useRef<HTMLInputElement>(null);
 
   // Settings
@@ -238,6 +239,7 @@ export const ImagesToPDFTool: React.FC = () => {
     setResult(null);
     setFiles([]);
     setError(null);
+    resetCopyState();
   };
 
   useToolKeyboardAndPaste({
@@ -254,11 +256,11 @@ export const ImagesToPDFTool: React.FC = () => {
 
   const handleCopyLink = () => {
     if (!result?.download_url) return;
-    const url = getDownloadUrlWithToken(result.download_url, result.filename || 'converted.pdf');
-    navigator.clipboard.writeText(url);
-    setIsCopied(true);
-    toast.success('Download link copied!');
-    setTimeout(() => setIsCopied(false), 2000);
+    const dlName = buildFinalFilename(customFilename, result.filename || 'images_document.pdf', 'pdf');
+    void copyDownloadLink({
+      downloadUrl: result.download_url,
+      filename: dlName,
+    });
   };
 
   const totalSizeBytes = files.reduce((acc, f) => acc + f.size, 0);
@@ -744,11 +746,18 @@ export const ImagesToPDFTool: React.FC = () => {
                           {!gate.isSubscriptionLocked && (
                             <button
                               type="button"
+                              disabled={isCopyingLink}
                               onClick={handleCopyLink}
-                              className="flex-1 py-2 px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                              className="flex-1 py-2 px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60"
                             >
                               {isCopied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5 text-slate-500" />}
-                              <span>{isCopied ? t('common.copied', 'Copied') : t('common.copyLink', 'Copy Link')}</span>
+                              <span>
+                                {isCopyingLink
+                                  ? t('common.preparingLink', 'Preparing Link...')
+                                  : isCopied
+                                    ? t('common.copied', 'Copied')
+                                    : t('common.copyLink', 'Copy Link')}
+                              </span>
                             </button>
                           )}
                           <button
@@ -760,6 +769,26 @@ export const ImagesToPDFTool: React.FC = () => {
                             <span>{t('common.convertMore', 'Convert More')}</span>
                           </button>
                         </div>
+
+                        {readyShareUrl && !gate.isSubscriptionLocked && (
+                          <div className="flex items-center gap-2 p-2 rounded-xl bg-slate-50 border border-slate-200">
+                            <input
+                              type="text"
+                              readOnly
+                              value={readyShareUrl}
+                              onFocus={(e) => e.currentTarget.select()}
+                              aria-label="Shareable download link"
+                              className="flex-1 min-w-0 bg-transparent text-[11px] font-mono text-slate-700 focus:outline-none select-all"
+                            />
+                            <button
+                              type="button"
+                              onClick={handleCopyLink}
+                              className="px-2.5 py-1 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-[11px] font-bold shrink-0 cursor-pointer"
+                            >
+                              {isCopied ? t('common.copied', 'Copied') : t('common.copy', 'Copy')}
+                            </button>
+                          </div>
+                        )}
                       </div>
                     );
                   })()}

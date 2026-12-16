@@ -7,6 +7,7 @@ import {
   ShieldCheck, Lock, ChevronLeft, ChevronRight, Maximize2, Minimize2, Code2, Eye
 } from 'lucide-react';
 import { getDownloadUrlWithToken } from '@/utils/downloadHelper';
+import { copyTextToClipboard } from '@/utils/clipboard';
 import { buildFinalFilename } from './CustomOutputNameField';
 import { SubscriptionDownloadGate } from '@/components/SubscriptionDownloadGate';
 import { useToolSubscriptionGate } from '@/hooks/useToolSubscriptionGate';
@@ -126,6 +127,8 @@ export interface ToolResultCardProps {
   resultRenderer?: (result: unknown) => React.ReactNode;
   onCopyLink: () => void;
   isCopied: boolean;
+  isCopyingLink?: boolean;
+  readyShareUrl?: string | null;
   onReset: () => void;
   customFilename?: string;
   targetExtension?: string;
@@ -139,6 +142,8 @@ export const ToolResultCard: React.FC<ToolResultCardProps> = ({
   resultRenderer,
   onCopyLink,
   isCopied,
+  isCopyingLink = false,
+  readyShareUrl = null,
   onReset,
   customFilename,
   targetExtension,
@@ -183,11 +188,12 @@ export const ToolResultCard: React.FC<ToolResultCardProps> = ({
     return target ? target.split(/\s+/).filter(Boolean).length : 0;
   }, [displayedPreviewText]);
 
-  const handleCopyContent = () => {
+  const handleCopyContent = async () => {
     if (!displayedPreviewText) return;
-    navigator.clipboard.writeText(displayedPreviewText);
-    setIsContentCopied(true);
-    setTimeout(() => setIsContentCopied(false), 2000);
+    if (await copyTextToClipboard(displayedPreviewText)) {
+      setIsContentCopied(true);
+      setTimeout(() => setIsContentCopied(false), 2000);
+    }
   };
 
   return (
@@ -221,10 +227,11 @@ export const ToolResultCard: React.FC<ToolResultCardProps> = ({
               </p>
               <button
                 type="button"
-                onClick={() => {
-                  navigator.clipboard.writeText(effectiveFilename);
-                  setIsFilenameCopied(true);
-                  setTimeout(() => setIsFilenameCopied(false), 2000);
+                onClick={async () => {
+                  if (await copyTextToClipboard(effectiveFilename)) {
+                    setIsFilenameCopied(true);
+                    setTimeout(() => setIsFilenameCopied(false), 2000);
+                  }
                 }}
                 className="text-slate-400 hover:text-brand-600 p-0.5 rounded transition cursor-pointer"
                 title="Copy filename"
@@ -454,11 +461,18 @@ export const ToolResultCard: React.FC<ToolResultCardProps> = ({
           {Boolean(result.download_url) && !gate.isSubscriptionLocked && (
             <button
               type="button"
+              disabled={isCopyingLink}
               onClick={onCopyLink}
-              className="py-2.5 px-3 rounded-xl border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
+              className="py-2.5 px-3 rounded-xl border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow-2xs disabled:opacity-60"
             >
               {isCopied ? <Check className="w-3.5 h-3.5 text-brand-600 dark:text-brand-400" /> : <Copy className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />}
-              <span>{isCopied ? t('common.linkCopied', 'Link Copied') : t('common.copyLink', 'Copy Link')}</span>
+              <span>
+                {isCopyingLink
+                  ? t('common.preparingLink', 'Preparing Link...')
+                  : isCopied
+                    ? t('common.linkCopied', 'Link Copied')
+                    : t('common.copyLink', 'Copy Link')}
+              </span>
             </button>
           )}
 
@@ -482,6 +496,26 @@ export const ToolResultCard: React.FC<ToolResultCardProps> = ({
             <span>{t('common.convertAnother', 'Convert Another')}</span>
           </button>
         </div>
+
+        {readyShareUrl && !gate.isSubscriptionLocked && (
+          <div className="flex items-center gap-2 p-2 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
+            <input
+              type="text"
+              readOnly
+              value={readyShareUrl}
+              onFocus={(e) => e.currentTarget.select()}
+              aria-label="Shareable download link"
+              className="flex-1 min-w-0 bg-transparent text-[11px] font-mono text-slate-700 dark:text-slate-200 focus:outline-none select-all"
+            />
+            <button
+              type="button"
+              onClick={onCopyLink}
+              className="px-2.5 py-1 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-[11px] font-bold shrink-0 cursor-pointer"
+            >
+              {isCopied ? t('common.copied', 'Copied') : t('common.copy', 'Copy')}
+            </button>
+          </div>
+        )}
 
         {/* Security & Lifecycle Guarantee */}
         {showSecurityFooter && (

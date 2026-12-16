@@ -8,8 +8,8 @@ import { uploadWithProgress, getUserFriendlyErrorMessage } from '@/api/client';
 import apiClient from '@/api/client';
 import { useLocation } from 'react-router-dom';
 import { useAuthStore } from '@/store/authStore';
-import { getDownloadUrlWithToken } from '@/utils/downloadHelper';
 import { buildApiUrl, buildApiWsUrl } from '@/utils/apiUrls';
+import { useCopyDownloadLink } from '@/hooks/useCopyDownloadLink';
 import { useModelTier } from '@/utils/modelTier';
 import RatingModal from '@/components/RatingModal';
 import BackToToolsButton from '@/components/BackToToolsButton';
@@ -99,7 +99,7 @@ const FileToolPage: React.FC<FileToolPageProps> = ({
   const [extraValues, setExtraValues] = useState<Record<string, string>>({});
   const [customFilename, setCustomFilename] = useState<string>('');
   const [activeJobId, setActiveJobId] = useState<string | null>(null);
-  const [isCopied, setIsCopied] = useState(false);
+  const { isCopied, isCopyingLink, readyShareUrl, copyDownloadLink, resetCopyState } = useCopyDownloadLink();
   const [hideGuestBanner, setHideGuestBanner] = useState(false);
 
   // Scroll to Result Card at top when conversion completes, preventing footer clamping
@@ -603,6 +603,7 @@ const FileToolPage: React.FC<FileToolPageProps> = ({
     setUploadPercent(0);
     setShowRating(false);
     setCustomFilename('');
+    resetCopyState();
     if (preview) URL.revokeObjectURL(preview);
   };
 
@@ -613,10 +614,14 @@ const FileToolPage: React.FC<FileToolPageProps> = ({
 
   const handleCopyLink = () => {
     if (!result?.download_url) return;
-    const url = getDownloadUrlWithToken(String(result.download_url), String(result.filename || 'download'));
-    navigator.clipboard.writeText(url);
-    setIsCopied(true);
-    setTimeout(() => setIsCopied(false), 2000);
+    const preferredName = customFilename.trim()
+      ? buildFinalFilename(customFilename, String(result.filename || defaultOutputName), targetExt)
+      : String(result.filename || defaultOutputName || 'download');
+    void copyDownloadLink({
+      downloadUrl: String(result.download_url),
+      filename: preferredName,
+      outputFileId: typeof result.output_file_id === 'string' ? result.output_file_id : undefined,
+    });
   };
 
   const renderExtraFields = () => {
@@ -876,6 +881,8 @@ const FileToolPage: React.FC<FileToolPageProps> = ({
                       resultRenderer={resultRenderer}
                       onCopyLink={handleCopyLink}
                       isCopied={isCopied}
+                      isCopyingLink={isCopyingLink}
+                      readyShareUrl={readyShareUrl}
                       onReset={reset}
                       customFilename={customFilename}
                       targetExtension={targetExt}

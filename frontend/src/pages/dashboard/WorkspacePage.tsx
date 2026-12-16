@@ -27,6 +27,8 @@ import apiClient from '@/api/client';
 import { useAuthStore } from '@/store/authStore';
 import { sanitizeEmailStatusMessage } from '@/utils/formatters';
 import { buildApiWsUrl } from '@/utils/apiUrls';
+import { copyTextToClipboard } from '@/utils/clipboard';
+import { normalizeInviteShareUrl } from '@/utils/shareLink';
 import toast from 'react-hot-toast';
 import { Link, useSearchParams } from 'react-router-dom';
 
@@ -559,9 +561,13 @@ export const WorkspacePage: React.FC = () => {
     }
   };
 
-  const copyToClipboard = (text: string, label: string) => {
-    navigator.clipboard.writeText(text);
-    toast.success(`${label} copied to clipboard!`);
+  const copyToClipboard = async (text: string, label: string) => {
+    const ok = await copyTextToClipboard(text);
+    if (ok) {
+      toast.success(`${label} copied to clipboard!`);
+    } else {
+      toast.error(`Could not copy ${label.toLowerCase()}. Please select and copy manually.`);
+    }
   };
 
   const usedPercentage = workspace
@@ -1012,13 +1018,7 @@ export const WorkspacePage: React.FC = () => {
                 </div>
                 <div className="divide-y divide-slate-100">
                   {invites.map((inv) => {
-                    const shareUrl =
-                      inv.accept_url ||
-                      (inv.token
-                        ? `${window.location.origin}/workspace/invite?token=${encodeURIComponent(
-                            inv.token
-                          )}&action=accept`
-                        : '');
+                    const shareUrl = normalizeInviteShareUrl(inv.accept_url, inv.token);
                     const isRowBusy = pendingInviteActionId === inv.id;
 
                     return (
@@ -1319,18 +1319,14 @@ export const WorkspacePage: React.FC = () => {
                       <input
                         type="text"
                         readOnly
-                        value={
-                          lastGeneratedInviteMeta?.acceptUrl ||
-                          `${window.location.origin}/workspace/invite?token=${lastGeneratedInviteToken}&action=accept`
-                        }
+                        value={normalizeInviteShareUrl(lastGeneratedInviteMeta?.acceptUrl, lastGeneratedInviteToken)}
                         className="w-full px-3 py-2 rounded-xl text-xs font-mono bg-slate-50 border border-slate-200 text-slate-700 select-all"
                       />
                       <button
                         type="button"
                         onClick={() =>
                           copyToClipboard(
-                            lastGeneratedInviteMeta?.acceptUrl ||
-                              `${window.location.origin}/workspace/invite?token=${lastGeneratedInviteToken}&action=accept`,
+                            normalizeInviteShareUrl(lastGeneratedInviteMeta?.acceptUrl, lastGeneratedInviteToken),
                             'Invite URL'
                           )
                         }
