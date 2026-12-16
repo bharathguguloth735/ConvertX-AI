@@ -28,7 +28,7 @@ describe('Static Site Generation (SSG) Pre-rendering Engine', () => {
     expect(result).toContain('<title>ConvertXAI - Transparent Pricing</title>');
     expect(result).toContain('<meta name="description" content="Affordable, flexible plans for everyone." />');
     expect(result).toContain('<meta name="keywords" content="pricing, plans, subscription" />');
-    expect(result).toContain('<link rel="canonical" href="https://convertxai.com/pricing" />');
+    expect(result).toContain('<link rel="canonical" href="https://convertx-ai.vercel.app/pricing" />');
   });
 
   it('injects OpenGraph and Twitter Card social preview tags', () => {
@@ -43,7 +43,7 @@ describe('Static Site Generation (SSG) Pre-rendering Engine', () => {
 
     const result = generatePrerenderedHtml(mockTemplate, route);
     expect(result).toContain('<meta property="og:title" content="ConvertXAI - 50+ Online Tools" />');
-    expect(result).toContain('<meta property="og:url" content="https://convertxai.com/tools" />');
+    expect(result).toContain('<meta property="og:url" content="https://convertx-ai.vercel.app/tools" />');
     expect(result).toContain('<meta name="twitter:card" content="summary_large_image" />');
     expect(result).toContain('"@type": "WebApplication"');
   });
@@ -63,5 +63,42 @@ describe('Static Site Generation (SSG) Pre-rendering Engine', () => {
     expect(result).toContain('<h1>High-Performance File Conversion</h1>');
     expect(result).toContain('<p>100% Free and Private.</p>');
     expect(result).toContain('<nav aria-label="Main Navigation">');
+  });
+
+  it('replaces existing canonical/meta tags without duplicates and supports preloader root markup', () => {
+    const preloaderTemplate = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="description" content="Default desc" />
+  <meta name="keywords" content="default" />
+  <meta property="og:title" content="Default OG" />
+  <link rel="canonical" href="https://convertx-ai.vercel.app/" />
+  <title>Default</title>
+</head>
+<body>
+  <div id="root">
+    <div class="cx-preloader">Skeleton</div>
+  </div>
+</body>
+</html>`;
+
+    const route = {
+      path: '/tools/pdf/compress',
+      title: 'ConvertXAI - Compress PDF',
+      description: 'Shrink PDFs cleanly online.',
+      keywords: 'compress pdf',
+      heading: 'Compress PDF Online',
+      subheading: 'Reduce PDF size.',
+    };
+
+    const result = generatePrerenderedHtml(preloaderTemplate, route);
+    expect(result.match(/<link rel="canonical"/g)).toHaveLength(1);
+    expect(result.match(/<meta name="description"/g)).toHaveLength(1);
+    expect(result.match(/<meta property="og:title"/g)).toHaveLength(1);
+    expect(result).toContain('<link rel="canonical" href="https://convertx-ai.vercel.app/tools/pdf/compress" />');
+    expect(result).toContain('<div id="prerender-content"');
+    expect(result).not.toContain('display:none');
+    expect(result).toContain('<div class="cx-preloader">Skeleton</div>');
   });
 });

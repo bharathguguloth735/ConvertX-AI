@@ -30,7 +30,32 @@ describe('SeoHead Component (Pillar 3: Organic SEO Engine)', () => {
 
     const canonical = document.querySelector('link[rel="canonical"]');
     expect(canonical).not.toBeNull();
-    expect(canonical?.getAttribute('href')).toBe('https://convertxai.com/tools/pdf/merge');
+    expect(canonical?.getAttribute('href')).toBe('https://convertx-ai.vercel.app/tools/pdf/merge');
+  });
+
+  it('deduplicates existing canonical and description tags in document.head', () => {
+    document.head.innerHTML = `
+      <meta name="description" content="Stale desc 1" />
+      <meta name="description" content="Stale desc 2" />
+      <link rel="canonical" href="https://convertx-ai.vercel.app/" />
+      <link rel="canonical" href="https://convertx-ai.vercel.app/old" />
+    `;
+
+    render(
+      <SeoHead
+        title="Compress PDF"
+        description="Fresh PDF compression description."
+        canonicalPath="/tools/pdf/compress"
+      />
+    );
+
+    const canonicals = document.querySelectorAll('link[rel="canonical"]');
+    expect(canonicals).toHaveLength(1);
+    expect(canonicals[0].getAttribute('href')).toBe('https://convertx-ai.vercel.app/tools/pdf/compress');
+
+    const descriptions = document.querySelectorAll('meta[name="description"]');
+    expect(descriptions).toHaveLength(1);
+    expect(descriptions[0].getAttribute('content')).toBe('Fresh PDF compression description.');
   });
 
   it('automatically resolves tool metadata and OpenGraph tags when toolId is provided', () => {

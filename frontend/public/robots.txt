@@ -2,5 +2,8 @@ User-agent: *
 Allow: /
 Disallow: /admin/
 Disallow: /api/
-Disallow: /dashboard/settings
-Sitemap: https://convertxai.com/sitemap.xml
+Disallow: /dashboard/
+Disallow: /login
+Disallow: /register
+Disallow: /auth/
+Sitemap: https://convertx-ai.vercel.app/sitemap.xml

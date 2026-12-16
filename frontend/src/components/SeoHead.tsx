@@ -11,7 +11,28 @@ export interface SeoHeadProps {
   schema?: Record<string, unknown>;
 }
 
-const DEFAULT_BASE_URL = 'https://convertxai.com';
+const FALLBACK_BASE_URL = 'https://convertx-ai.vercel.app';
+const ENV_SITE_URL =
+  typeof import.meta !== 'undefined'
+    ? (import.meta as { env?: Record<string, string | undefined> }).env?.VITE_SITE_URL
+    : undefined;
+const CONFIGURED_BASE_URL =
+  typeof ENV_SITE_URL === 'string' && ENV_SITE_URL.trim()
+    ? ENV_SITE_URL.trim().replace(/\/+$/, '')
+    : FALLBACK_BASE_URL;
+
+export function resolveSiteBaseUrl(): string {
+  if (
+    typeof window !== 'undefined' &&
+    window.location?.origin &&
+    /^https?:\/\//i.test(window.location.origin) &&
+    !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(window.location.origin)
+  ) {
+    return window.location.origin.replace(/\/+$/, '');
+  }
+  return CONFIGURED_BASE_URL;
+}
+
 export const BRAND_NAME = 'ConvertXAI';
 export const BRAND_TITLE_SEPARATOR = '-';
 export const BRAND_PREFIX = `${BRAND_NAME} ${BRAND_TITLE_SEPARATOR} `;
@@ -70,16 +91,30 @@ export const SeoHead: React.FC<SeoHeadProps> = ({
     // 2. Set Document Title
     document.title = finalTitle;
 
-    // 3. Helper to update or create meta tags
+    // 3. Helper to update or create meta tags cleanly without leaving duplicates
     const setMetaTag = (attributeName: 'name' | 'property', attrValue: string, content: string) => {
-      let element = document.querySelector(`meta[${attributeName}="${attrValue}"]`) as HTMLMetaElement | null;
+      const matches = Array.from(
+        document.querySelectorAll(`meta[${attributeName}="${attrValue}"]`)
+      ) as HTMLMetaElement[];
+      let element = matches[0] || null;
       if (!element) {
         element = document.createElement('meta');
         element.setAttribute(attributeName, attrValue);
         document.head.appendChild(element);
       }
       element.setAttribute('content', content);
+      for (let i = 1; i < matches.length; i += 1) {
+        matches[i].remove();
+      }
     };
+
+    const baseUrl = resolveSiteBaseUrl();
+    const normalizedPath = canonicalPath
+      ? canonicalPath.startsWith('/')
+        ? canonicalPath
+        : `/${canonicalPath}`
+      : window.location?.pathname || '/';
+    const url = normalizedPath === '/' ? `${baseUrl}/` : `${baseUrl}${normalizedPath}`;
 
     // Standard SEO Tags
     setMetaTag('name', 'description', finalDesc);
@@ -88,28 +123,33 @@ export const SeoHead: React.FC<SeoHeadProps> = ({
     }
 
     // OpenGraph Tags
-    const url = canonicalPath ? `${DEFAULT_BASE_URL}${canonicalPath}` : window.location.href;
     setMetaTag('property', 'og:title', finalTitle);
     setMetaTag('property', 'og:description', finalDesc);
     setMetaTag('property', 'og:type', ogType);
     setMetaTag('property', 'og:url', url);
     setMetaTag('property', 'og:site_name', BRAND_NAME);
-    setMetaTag('property', 'og:image', `${DEFAULT_BASE_URL}/logo.png`);
+    setMetaTag('property', 'og:image', `${baseUrl}/logo.png`);
 
     // Twitter Tags
     setMetaTag('name', 'twitter:card', 'summary_large_image');
     setMetaTag('name', 'twitter:title', finalTitle);
     setMetaTag('name', 'twitter:description', finalDesc);
-    setMetaTag('name', 'twitter:image', `${DEFAULT_BASE_URL}/logo.png`);
+    setMetaTag('name', 'twitter:image', `${baseUrl}/logo.png`);
 
-    // 4. Canonical Link Tag
-    let canonicalTag = document.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
+    // 4. Canonical Link Tag (deduplicate if pre-rendered/static markup left extras)
+    const canonicalTags = Array.from(
+      document.querySelectorAll('link[rel="canonical"]')
+    ) as HTMLLinkElement[];
+    let canonicalTag = canonicalTags[0] || null;
     if (!canonicalTag) {
       canonicalTag = document.createElement('link');
       canonicalTag.setAttribute('rel', 'canonical');
       document.head.appendChild(canonicalTag);
     }
     canonicalTag.setAttribute('href', url);
+    for (let i = 1; i < canonicalTags.length; i += 1) {
+      canonicalTags[i].remove();
+    }
 
     // 5. Schema.org JSON-LD Structured Data
     const scriptId = 'seo-structured-data-jsonld';
@@ -147,8 +187,8 @@ export const SeoHead: React.FC<SeoHeadProps> = ({
         publisher: {
           '@type': 'Organization',
           name: BRAND_NAME,
-          url: DEFAULT_BASE_URL,
-          logo: `${DEFAULT_BASE_URL}/logo.png`,
+          url: baseUrl,
+          logo: `${baseUrl}/logo.png`,
         },
         ...(toolId
           ? {
@@ -180,8 +220,8 @@ export const SeoHead: React.FC<SeoHeadProps> = ({
               breadcrumb: {
                 '@type': 'BreadcrumbList',
                 itemListElement: [
-                  { '@type': 'ListItem', position: 1, name: 'Home', item: DEFAULT_BASE_URL },
-                  { '@type': 'ListItem', position: 2, name: 'Tools', item: `${DEFAULT_BASE_URL}/#tools` },
+                  { '@type': 'ListItem', position: 1, name: 'Home', item: `${baseUrl}/` },
+                  { '@type': 'ListItem', position: 2, name: 'Tools', item: `${baseUrl}/tools` },
                   { '@type': 'ListItem', position: 3, name: finalTitle, item: url },
                 ],
               },

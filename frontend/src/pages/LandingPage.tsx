@@ -17,6 +17,7 @@ import {
 } from '@/utils/tools';
 import { ToolCard } from '@/types';
 import { useMaintenanceStore } from '@/store/maintenanceStore';
+import SeoHead from '@/components/SeoHead';
 
 // Curated top 16 diverse tools shown by default on the landing page (excluding items already in Fast Tools At Your Fingertips)
 const TOP_16_TOOL_IDS = [
@@ -173,6 +174,12 @@ const HeroAndToolsSection: React.FC = () => {
 
   return (
     <section className="relative pt-[66px] sm:pt-[76px] md:pt-[84px] pb-4 sm:pb-5 overflow-x-hidden hero-pattern">
+      <SeoHead
+        canonicalPath="/"
+        title="ConvertXAI - Convert • Edit • Cut • Compress • Understand"
+        description="ConvertXAI is the free all-in-one AI workspace to convert, merge, split, compress, edit, OCR, and analyze PDF, Word, image, audio, and video files."
+        keywords="ConvertXAI, free online file converter, PDF to Word, merge PDF, compress PDF, OCR, AI document analyzer, image converter, video compressor"
+      />
       <div className="hero-glow w-64 sm:w-80 h-64 sm:h-80 bg-brand-500/[0.02] top-16 left-1/4 -translate-x-1/2" />
       <div className="hero-glow w-56 sm:w-72 h-56 sm:h-72 bg-brand-500/[0.016] top-32 right-1/4 translate-x-1/2" />
 

@@ -709,7 +709,12 @@ const FileToolPage: React.FC<FileToolPageProps> = ({
 
   return (
     <div className="pt-[66px] sm:pt-[72px] pb-4 sm:pb-6 px-3 sm:px-4 lg:px-8 relative z-10 text-slate-900 dark:text-slate-100 overflow-x-hidden">
-      <SeoHead title={displayTitle} description={displayDescription} />
+      <SeoHead
+        title={displayTitle}
+        description={displayDescription}
+        toolId={resolvedToolId}
+        canonicalPath={location.pathname}
+      />
       <div className="max-w-7xl mx-auto space-y-2.5 sm:space-y-3">
         {/* ── 1. FAST-ACCESS TOP COMMAND BAR ────────────────────────────────────── */}
         <div className="flex items-center justify-between gap-2.5 sm:gap-3">
