@@ -21,8 +21,7 @@ import {
   LocalPDFResult,
 } from '@/utils/clientPdfEngine';
 import { CustomOutputNameField, sanitizeFilenameInput, buildFinalFilename } from '../common/CustomOutputNameField';
-import { ToolSpecsCard } from '../common/ToolSpecsCard';
-import { ToolWorkflowSteps } from '../common/ToolWorkflowSteps';
+import { ToolDropZone } from '../common/ToolDropZone';
 import { SeoHead } from '@/components/SeoHead';
 import { SubscriptionDownloadGate, SubscriptionRequiredModal } from '@/components/SubscriptionDownloadGate';
 import { useToolSubscriptionGate } from '@/hooks/useToolSubscriptionGate';
@@ -541,65 +540,31 @@ export const PDFSplitStudio: React.FC = () => {
         <GuestModeBanner />
 
         {/* ══════════════════════════════════════════════════════════════════════
-            HORIZONTAL 2-COLUMN WORKBENCH (EXACTLY MATCHING USER SCREENSHOT)
-            Left: Canvas Stage (Dotted DropZone or Visual Pages Grid)
-            Right: Parameters & Options Studio Console Card
+            UPLOAD STAGE (RECTANGULAR TOOLDROPZONE MATCHING ALL OTHER TOOLS) OR
+            LOADED 2-COLUMN SPLIT WORKBENCH
         ══════════════════════════════════════════════════════════════════════ */}
+        {!file ? (
+          <ToolDropZone
+            title="Split PDF Pages"
+            description="Divide PDF documents into individual pages, custom page ranges, or specific intervals in seconds."
+            icon={<Scissors className="w-6 h-6 text-brand-600 dark:text-brand-400" />}
+            acceptedFormats={['PDF', 'Single Document']}
+            maxSizeMB={50}
+            engineName="Lossless 64-bit Engine"
+            workflowSteps={[
+              { step: 1, title: 'Upload Document', desc: 'Drop file or browse on left canvas' },
+              { step: 2, title: 'Choose Split Strategy', desc: 'Pick page chunks, custom ranges, or visual pages' },
+              { step: 3, title: 'Instant Download', desc: 'Export split PDF files with zero waiting' },
+            ]}
+            getRootProps={getRootProps}
+            getInputProps={getInputProps}
+            isDragActive={isDragActive}
+          />
+        ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* ── LEFT COLUMN (7 COLS ON DESKTOP): CANVAS & PREVIEW STAGE ── */}
           <div className="lg:col-span-7 xl:col-span-7 space-y-4">
-            {!file ? (
-              /* State A: Dotted Dropzone Canvas (Identical to User Screenshot) */
-              <div
-                {...getRootProps()}
-                className={`relative rounded-3xl border-2 border-dashed p-8 sm:p-14 text-center transition-all cursor-pointer bg-white/90 dark:bg-slate-900/90 backdrop-blur-xs min-h-[480px] sm:min-h-[520px] flex flex-col items-center justify-center ${isDragActive
-                    ? 'border-brand-500 bg-brand-50/60 dark:bg-brand-950/40 shadow-xl scale-[1.006]'
-                    : 'border-slate-300 dark:border-slate-700 hover:border-brand-400 dark:hover:border-brand-500 hover:shadow-lg'
-                  }`}
-              >
-                <input {...getInputProps()} />
-                <div className="w-16 h-16 rounded-2xl bg-brand-50 dark:bg-slate-800 text-brand-600 dark:text-brand-400 flex items-center justify-center mb-5 shadow-xs border border-brand-100/90 dark:border-slate-700">
-                  <Upload className="w-8 h-8 stroke-[2.2]" />
-                </div>
-                <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white mb-2 tracking-tight">
-                  {isDragActive ? 'Release to Load Document!' : 'Drag & Drop File Here'}
-                </h2>
-                <p className="text-slate-500 dark:text-slate-400 text-xs sm:text-sm font-normal max-w-sm mx-auto mb-6 leading-relaxed">
-                  or click anywhere on this canvas to browse files from your computer or device
-                </p>
-
-                {/* Primary Browse Button */}
-                <div className="mb-6">
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      openBrowse();
-                    }}
-                    className="inline-flex items-center justify-center gap-2.5 py-3.5 px-8 text-sm sm:text-base font-bold rounded-xl bg-brand-600 hover:bg-brand-700 text-white shadow-md shadow-brand-500/25 transition-all duration-200 cursor-pointer active:scale-95"
-                  >
-                    <Upload className="w-4 h-4 sm:w-5 sm:h-5" />
-                    <span>Browse From Computer</span>
-                  </button>
-                </div>
-
-                {/* Formats & Limit Badge */}
-                <div className="flex items-center justify-center gap-2 text-xs text-slate-400 dark:text-slate-500">
-                  <span className="font-mono bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2.5 py-0.5 rounded-md font-bold text-slate-700 dark:text-slate-300 uppercase">
-                    PDF
-                  </span>
-                  <span>Max 50MB</span>
-                </div>
-
-                <div className="mt-4 text-xs text-slate-400 dark:text-slate-500 font-medium">
-                  💡 Tip: You can also paste copied files directly with{' '}
-                  <kbd className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-mono font-bold text-[11px]">
-                    Ctrl+V
-                  </kbd>
-                </div>
-              </div>
-            ) : (
-              /* State B: Document Loaded Stage (File Card + Visual Page Stage with Cutlines) */
+              {/* State B: Document Loaded Stage (File Card + Visual Page Stage with Cutlines) */}
               <div className="space-y-4">
                 {/* Document Information Card */}
                 <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 shadow-xs flex items-center justify-between gap-4">
@@ -854,7 +819,6 @@ export const PDFSplitStudio: React.FC = () => {
                   )}
                 </div>
               </div>
-            )}
           </div>
 
           {/* ══════════════════════════════════════════════════════════════════════
@@ -862,54 +826,7 @@ export const PDFSplitStudio: React.FC = () => {
               (Exact rounded card layout from user screenshot, upgraded to advanced)
           ══════════════════════════════════════════════════════════════════════ */}
           <div className="lg:col-span-5 xl:col-span-5 sticky top-24">
-            {!file ? (
-              /* State 1: When Opening Split PDF (How to Upload Step & Workflow Card matching user screenshot) */
-              <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 shadow-xl p-4 sm:p-5 space-y-3">
-                {/* 1. Tool Identity Header */}
-                <div className="flex items-start gap-3">
-                  <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-brand-50 to-indigo-50 dark:from-brand-950/60 dark:to-indigo-950/40 border border-brand-200/80 dark:border-brand-800/80 flex items-center justify-center text-2xl flex-shrink-0 shadow-2xs">
-                    <Scissors className="w-6 h-6 text-brand-600 dark:text-brand-400" />
-                  </div>
-                  <div className="min-w-0">
-                    <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight leading-tight">
-                      Split PDF Pages
-                    </h2>
-                    <p className="text-slate-500 dark:text-slate-400 text-xs mt-1 leading-relaxed">
-                      Divide PDF documents into individual pages, custom page ranges, or specific intervals in seconds.
-                    </p>
-                  </div>
-                </div>
-
-                {/* 2. Specifications Box */}
-                <ToolSpecsCard
-                  acceptedFormats={['PDF', 'Single Document']}
-                  maxSizeMB={50}
-                  engineName="Lossless 64-bit Engine"
-                />
-
-                {/* 3. PROCESSING WORKFLOW */}
-                <ToolWorkflowSteps
-                  steps={[
-                    { step: 1, title: 'Upload Document', desc: 'Drop file or browse on left canvas' },
-                    { step: 2, title: 'Choose Split Strategy', desc: 'Pick page chunks, custom ranges, or visual pages' },
-                    { step: 3, title: 'Instant Download', desc: 'Export split PDF files with zero waiting' },
-                  ]}
-                />
-
-                {/* 5. Trust Badges Footer */}
-                <div className="flex items-center justify-between text-xs text-slate-400 dark:text-slate-500 border-t border-slate-100 dark:border-slate-800 pt-2">
-                  <span className="flex items-center gap-1.5 font-medium">
-                    <Lock className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500" />
-                    <span>256-bit SSL</span>
-                  </span>
-                  <span className="flex items-center gap-1.5 font-medium text-emerald-600/90 dark:text-emerald-400">
-                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                    <span>Zero-Retention</span>
-                  </span>
-                </div>
-              </div>
-            ) : (
-              /* State 2: When File is Loaded -> Parameters & Options Studio Console */
+              {/* State 2: When File is Loaded -> Parameters & Options Studio Console */}
               <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 shadow-xl p-4 sm:p-5 space-y-3.5">
                 {/* 1. Tool Identity Header (Scissors icon in square + Title + Subtitle) */}
                 <div className="flex items-start gap-3">
@@ -1251,9 +1168,9 @@ export const PDFSplitStudio: React.FC = () => {
                   </span>
                 </div>
               </div>
-            )}
           </div>
         </div>
+        )}
       </div>
 
       {/* Page Inspection Lightbox Modal - Perfectly Centered, z-[999] above navbar, Viewport-bounded */}
