@@ -158,17 +158,8 @@ export const ToolDropZone: React.FC<ToolDropZoneProps> = ({
 
   return (
     <div className="max-w-7xl mx-auto pt-0.5 sm:pt-2">
-      {/* Mobile-Only Header Hero (Hidden on Laptop/PC where Right Card houses Identity Header) */}
-      <div className="lg:hidden text-center space-y-1 sm:space-y-2.5 mb-2.5 sm:mb-6">
-        {icon && (
-          <div className="w-10 h-10 sm:w-14 sm:h-14 rounded-xl sm:rounded-2xl bg-gradient-to-br from-brand-50 to-rose-50 dark:from-brand-950/60 dark:to-rose-950/40 border border-brand-200/80 dark:border-brand-800/60 flex items-center justify-center text-xl sm:text-2xl mx-auto shadow-sm">
-            {typeof icon === 'string' ? (
-              <span className="text-xl sm:text-2xl leading-none select-none">{icon}</span>
-            ) : (
-              icon
-            )}
-          </div>
-        )}
+      {/* Mobile & Tablet Header Hero (Icon lives once in the Details Card below to avoid duplicate icons) */}
+      <div className="lg:hidden text-center space-y-1 sm:space-y-2 mb-3 sm:mb-5">
         <h1 className="text-xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight leading-tight">
           {title}
         </h1>

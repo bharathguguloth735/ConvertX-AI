@@ -8,34 +8,8 @@ exports[`Visual Regression & Storybook Component Snapshots > Viewport: Desktop (
     class="max-w-7xl mx-auto pt-0.5 sm:pt-2"
   >
     <div
-      class="lg:hidden text-center space-y-1 sm:space-y-2.5 mb-2.5 sm:mb-6"
+      class="lg:hidden text-center space-y-1 sm:space-y-2 mb-3 sm:mb-5"
     >
-      <div
-        class="w-10 h-10 sm:w-14 sm:h-14 rounded-xl sm:rounded-2xl bg-gradient-to-br from-brand-50 to-rose-50 dark:from-brand-950/60 dark:to-rose-950/40 border border-brand-200/80 dark:border-brand-800/60 flex items-center justify-center text-xl sm:text-2xl mx-auto shadow-sm"
-      >
-        <svg
-          class="lucide lucide-layers w-8 h-8 text-brand-600"
-          fill="none"
-          height="24"
-          stroke="currentColor"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          stroke-width="2"
-          viewBox="0 0 24 24"
-          width="24"
-          xmlns="http://www.w3.org/2000/svg"
-        >
-          <path
-            d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"
-          />
-          <path
-            d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"
-          />
-          <path
-            d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"
-          />
-        </svg>
-      </div>
       <h1
         class="text-xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight leading-tight"
       >
@@ -657,34 +631,8 @@ exports[`Visual Regression & Storybook Component Snapshots > Viewport: Mobile (3
     class="max-w-7xl mx-auto pt-0.5 sm:pt-2"
   >
     <div
-      class="lg:hidden text-center space-y-1 sm:space-y-2.5 mb-2.5 sm:mb-6"
+      class="lg:hidden text-center space-y-1 sm:space-y-2 mb-3 sm:mb-5"
     >
-      <div
-        class="w-10 h-10 sm:w-14 sm:h-14 rounded-xl sm:rounded-2xl bg-gradient-to-br from-brand-50 to-rose-50 dark:from-brand-950/60 dark:to-rose-950/40 border border-brand-200/80 dark:border-brand-800/60 flex items-center justify-center text-xl sm:text-2xl mx-auto shadow-sm"
-      >
-        <svg
-          class="lucide lucide-layers w-8 h-8 text-brand-600"
-          fill="none"
-          height="24"
-          stroke="currentColor"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          stroke-width="2"
-          viewBox="0 0 24 24"
-          width="24"
-          xmlns="http://www.w3.org/2000/svg"
-        >
-          <path
-            d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"
-          />
-          <path
-            d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"
-          />
-          <path
-            d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"
-          />
-        </svg>
-      </div>
       <h1
         class="text-xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight leading-tight"
       >
@@ -1306,34 +1254,8 @@ exports[`Visual Regression & Storybook Component Snapshots > Viewport: Tablet (7
     class="max-w-7xl mx-auto pt-0.5 sm:pt-2"
   >
     <div
-      class="lg:hidden text-center space-y-1 sm:space-y-2.5 mb-2.5 sm:mb-6"
+      class="lg:hidden text-center space-y-1 sm:space-y-2 mb-3 sm:mb-5"
     >
-      <div
-        class="w-10 h-10 sm:w-14 sm:h-14 rounded-xl sm:rounded-2xl bg-gradient-to-br from-brand-50 to-rose-50 dark:from-brand-950/60 dark:to-rose-950/40 border border-brand-200/80 dark:border-brand-800/60 flex items-center justify-center text-xl sm:text-2xl mx-auto shadow-sm"
-      >
-        <svg
-          class="lucide lucide-layers w-8 h-8 text-brand-600"
-          fill="none"
-          height="24"
-          stroke="currentColor"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          stroke-width="2"
-          viewBox="0 0 24 24"
-          width="24"
-          xmlns="http://www.w3.org/2000/svg"
-        >
-          <path
-            d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"
-          />
-          <path
-            d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"
-          />
-          <path
-            d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"
-          />
-        </svg>
-      </div>
       <h1
         class="text-xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight leading-tight"
       >

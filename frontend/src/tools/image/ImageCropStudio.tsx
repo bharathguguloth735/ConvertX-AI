@@ -757,7 +757,7 @@ export const ImageCropStudio: React.FC = () => {
             <input {...getInputProps()} id="main-crop-file-input" />
             <div className="max-w-md mx-auto space-y-4 relative z-10">
               <div className="w-20 h-20 mx-auto rounded-3xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white flex items-center justify-center shadow-xl shadow-blue-500/20 transform -rotate-2 hover:rotate-0 transition-transform">
-                <Crop className="w-10 h-10" />
+                <Upload className="w-9 h-9 sm:w-10 sm:h-10" />
               </div>
               <div>
                 <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
