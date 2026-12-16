@@ -385,7 +385,7 @@ export const SocialMediaToolPage: React.FC<SocialMediaToolPageProps> = ({
           <h1 className="text-2xl sm:text-4xl lg:text-5xl font-black tracking-tight leading-tight mb-1.5 sm:mb-2 text-slate-900 dark:text-white px-1">
             {presetToolName}
           </h1>
-          <p className="text-slate-600 dark:text-slate-300 text-xs sm:text-sm lg:text-base max-w-sm sm:max-w-3xl mx-auto leading-relaxed font-medium px-2">
+          <p className="text-slate-600 dark:text-slate-300 text-xs sm:text-sm md:text-[13.5px] lg:text-base max-w-sm sm:max-w-5xl mx-auto leading-relaxed font-medium px-2 [text-wrap:balance] md:whitespace-nowrap">
             Download public Instagram Reels, Videos, Photos & Audio in full HD. Fast, authentic, and high quality.
           </p>
         </div>
