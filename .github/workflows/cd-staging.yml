@@ -34,7 +34,7 @@ jobs:
         uses: docker/setup-buildx-action@v3
 
       - name: Install Cosign for Container Supply Chain Security
-        uses: sigstore/cosign-installer@v3.8.1
+        uses: sigstore/cosign-installer@v4.1.4
 
       - name: Verify Cosign Installation
         run: cosign version
