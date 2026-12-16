@@ -23,7 +23,6 @@ import {
 import { useThemeStore, ThemeMode } from '@/store/themeStore';
 import { changeLanguage } from '@/i18n/config';
 import { DropdownPortal } from './navbar/DropdownPortal';
-import { resolveTourForPath } from './tour/tourPaths';
 
 const FONT_PRESETS = [
   { scale: 85, label: 'A-', title: 'Compact' },
@@ -252,7 +251,6 @@ export const UnifiedExperienceHub: React.FC = () => {
     setSoundEffects,
     isHubOpen,
     setHubOpen,
-    setShowOnboarding,
     resetAllPreferences,
   } = useThemeStore();
 
@@ -706,32 +704,6 @@ export const UnifiedExperienceHub: React.FC = () => {
             </button>
           </div>
         </div>
-      </div>
-
-      {/* Guided Tour / Welcome Walkthrough Launcher */}
-      <div className="flex-shrink-0 px-4 py-2.5 bg-brand-50/60 dark:bg-brand-950/40 border-t border-brand-100 dark:border-brand-900/60 flex items-center justify-between gap-2 text-xs">
-        <span className="font-semibold text-brand-900 dark:text-brand-200 flex items-center gap-1.5 min-w-0">
-          <span className="truncate">New to ConvertXAI?</span>
-          <span className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded-md bg-brand-100/90 dark:bg-brand-900/60 text-brand-700 dark:text-brand-300 text-[10px] font-bold shrink-0">
-            {resolveTourForPath(typeof window !== 'undefined' ? window.location.pathname : '/').label}
-          </span>
-        </span>
-        <button
-          type="button"
-          onClick={() => {
-            setHubOpen(false);
-            setShowOnboarding(true);
-          }}
-          className="group inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg font-bold text-brand-600 dark:text-brand-400 hover:text-white dark:hover:text-white hover:bg-brand-600 dark:hover:bg-brand-500 transition-all duration-200 active:scale-95 cursor-pointer shrink-0"
-        >
-          <span>Start Guided Tour</span>
-          <span
-            aria-hidden="true"
-            className="inline-block transition-transform duration-200 group-hover:translate-x-1"
-          >
-            →
-          </span>
-        </button>
       </div>
     </div>
   );

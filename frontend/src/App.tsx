@@ -8,7 +8,6 @@ import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { CookieConsentBanner } from '@/components/CookieConsentBanner';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { ResponsiveBottomNav } from '@/components/ResponsiveBottomNav';
-import { OnboardingModal } from '@/components/OnboardingModal';
 import { UnifiedExperienceHub } from '@/components/UnifiedExperienceHub';
 import { SiteChrome, SiteFooter } from '@/components/SiteChrome';
 import { ScrollToTop, RouteHistoryTracker } from '@/components/RouteHistoryTracker';
@@ -166,7 +165,6 @@ const App: React.FC = () => {
           </MaintenanceGatekeeper>
         </div>
         <UnifiedExperienceHub />
-        <OnboardingModal />
       </BrowserRouter>
     </QueryClientProvider>
   );

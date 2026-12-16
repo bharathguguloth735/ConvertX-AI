@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { UnifiedExperienceHub, WorkspaceHubNavButton } from '../UnifiedExperienceHub';
 import { useThemeStore } from '@/store/themeStore';
+import { useAuthStore } from '@/store/authStore';
 import { changeLanguage } from '@/i18n/config';
 
 // Mock i18n
@@ -284,14 +285,32 @@ describe('UnifiedExperienceHub', () => {
     }
   });
 
-  it('closes hub and launches guided tour when Start Guided Tour is clicked', () => {
+  it('does not render guided tour launcher for guest or authenticated users', () => {
+    useAuthStore.setState({ user: null, accessToken: null, isAuthenticated: false });
     useThemeStore.setState({ isHubOpen: true, showOnboarding: false });
-    render(<UnifiedExperienceHub />);
+    const { rerender } = render(<UnifiedExperienceHub />);
 
-    const tourBtn = screen.getByRole('button', { name: /start guided tour/i });
-    fireEvent.click(tourBtn);
+    expect(screen.queryByRole('button', { name: /start guided tour/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/new to convertxai\?/i)).not.toBeInTheDocument();
 
-    expect(useThemeStore.getState().isHubOpen).toBe(false);
-    expect(useThemeStore.getState().showOnboarding).toBe(true);
+    useAuthStore.setState({
+      user: {
+        id: 'u_pro',
+        email: 'pro@example.com',
+        username: 'prouser',
+        role: 'user',
+        plan: 'pro',
+        is_active: true,
+        is_email_verified: true,
+      } as any,
+      accessToken: 'tok_123',
+      isAuthenticated: true,
+    });
+    rerender(<UnifiedExperienceHub />);
+
+    expect(screen.queryByRole('button', { name: /start guided tour/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/new to convertxai\?/i)).not.toBeInTheDocument();
+    expect(useThemeStore.getState().showOnboarding).toBe(false);
+    useAuthStore.setState({ user: null, accessToken: null, isAuthenticated: false });
   });
 });
