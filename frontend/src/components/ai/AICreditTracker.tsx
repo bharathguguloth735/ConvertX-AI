@@ -101,7 +101,6 @@ export const AICreditTrackerBanner: React.FC<AICreditTrackerBannerProps> = ({
   compact = false,
 }) => {
   if (isGuest) {
-    const usedCount = guestTrial.exhausted ? 1 : 0;
     const remCount = guestTrial.exhausted ? 0 : 1;
     const statusText = guestTrial.exhausted
       ? 'Your 1-time guest AI trial is finished. Log in to unlock free starter AI credits.'
@@ -132,18 +131,16 @@ export const AICreditTrackerBanner: React.FC<AICreditTrackerBannerProps> = ({
             <span>Guest Trial Ticket</span>
           </span>
 
-          <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto text-xs font-bold">
-            <span className="inline-flex items-center justify-center sm:justify-start px-2.5 py-1 rounded-xl bg-white border border-slate-200 text-slate-700 whitespace-nowrap">
-              Used: {usedCount}/1
-            </span>
+          <div className="flex items-center w-full sm:w-auto text-xs font-bold">
             <span
+              data-testid="guest-trial-status"
               className={`inline-flex items-center justify-center sm:justify-start px-2.5 py-1 rounded-xl border whitespace-nowrap ${
                 remCount > 0
                   ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
                   : 'bg-rose-50 border-rose-200 text-rose-700'
               }`}
             >
-              Remaining: {remCount} Available
+              {remCount > 0 ? `Remaining: ${remCount}/1 Available` : 'Remaining: 0/1 Used'}
             </span>
           </div>
 

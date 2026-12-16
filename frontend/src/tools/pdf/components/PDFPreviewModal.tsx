@@ -83,6 +83,7 @@ export const PDFPreviewModal: React.FC<PDFPreviewModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     let cancelled = false;
+    setPages([]);
     setIsLoadingPages(true);
 
     void fetchPdfPageGridThumbnails({
@@ -214,17 +215,18 @@ export const PDFPreviewModal: React.FC<PDFPreviewModalProps> = ({
         </div>
 
         {/* Viewer Body: Page Grid (Default) vs Document Reader */}
-        <div className="p-3 sm:p-4 bg-slate-100 dark:bg-slate-950 flex-1 min-h-[300px] flex flex-col items-center justify-center overflow-hidden">
+        <div className="p-3 sm:p-4 bg-slate-100 dark:bg-slate-950 flex-1 min-h-0 flex flex-col items-center overflow-y-auto">
           {viewMode === 'grid' ? (
             <div
               role="region"
-              title={`PDF Viewer - ${title}`}
-              className="w-full flex flex-col gap-2"
+              aria-label={`PDF Viewer - ${title}`}
+              className="w-full my-auto flex flex-col gap-2"
             >
               <PDFPageGrid
                 pages={pages}
                 totalPages={displayedPageCount}
                 isLoading={isLoadingPages}
+                maxHeightClassName="max-h-none"
                 documentTitle={title}
               />
               {displayedPageCount > pages.length && pages.length > 0 && (

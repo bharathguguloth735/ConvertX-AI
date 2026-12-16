@@ -13,9 +13,11 @@ interface SafeApiClient {
 function getSafeApiClient(): SafeApiClient | null {
   try {
     const mod = apiClientModule as Record<string, unknown>;
-    return mod && typeof mod.default === 'object' && mod.default !== null
-      ? (mod.default as SafeApiClient)
-      : null;
+    const candidate = mod?.default;
+    if (candidate !== null && (typeof candidate === 'object' || typeof candidate === 'function')) {
+      return candidate as SafeApiClient;
+    }
+    return null;
   } catch {
     return null;
   }

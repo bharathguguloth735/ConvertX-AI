@@ -138,7 +138,9 @@ describe('PDFMergerTool Component', () => {
     const dialog = await screen.findByRole('dialog');
     expect(dialog).toBeDefined();
     expect(dialog.parentElement).toBe(document.body);
-    expect(screen.getByTitle('PDF Viewer - doc1.pdf')).toBeDefined();
+    const region = screen.getByRole('region', { name: 'PDF Viewer - doc1.pdf' });
+    expect(region).toBeDefined();
+    expect(region).not.toHaveAttribute('title');
     expect(screen.getByText(/PDF 1 of 2/i)).toBeDefined();
     expect(await screen.findByTestId('pdf-page-grid')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Inspect Page 1/i })).toBeInTheDocument();
@@ -152,7 +154,7 @@ describe('PDFMergerTool Component', () => {
 
     // Navigate to next PDF in merge order
     fireEvent.click(screen.getByRole('button', { name: /Next PDF/i }));
-    expect(await screen.findByTitle('PDF Viewer - doc2.pdf')).toBeDefined();
+    expect(await screen.findByRole('region', { name: 'PDF Viewer - doc2.pdf' })).toBeDefined();
     expect(screen.getByText(/PDF 2 of 2/i)).toBeDefined();
 
     // Pressing Escape should close the preview modal while preserving queued files

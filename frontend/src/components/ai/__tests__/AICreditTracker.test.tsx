@@ -116,8 +116,8 @@ describe('AI Credit System (Store, Tracker Ticket & Gate Modal)', () => {
     );
 
     expect(screen.getByTestId('ai-credit-ticket')).toBeInTheDocument();
-    expect(screen.getByText(/Used: 0\/1/i)).toBeInTheDocument();
-    expect(screen.getByText(/Remaining: 1 Available/i)).toBeInTheDocument();
+    expect(screen.getByTestId('guest-trial-status')).toHaveTextContent(/Remaining: 1\/1 Available/i);
+    expect(screen.queryByText(/Used: 0\/1/i)).not.toBeInTheDocument();
     expect(screen.getByText(/Ask 1 free follow-up question now/i)).toBeInTheDocument();
   });
 

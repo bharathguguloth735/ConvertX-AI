@@ -97,7 +97,6 @@ export const PDFPageGrid: React.FC<PDFPageGridProps> = ({
                       src={imgSrc}
                       alt={`Page ${pageNum}`}
                       className="w-full h-full object-contain rounded transition-transform duration-150 group-hover:scale-[1.02]"
-                      loading="lazy"
                       onError={() => {
                         setFailedImages((prev) => new Set(prev).add(pageNum));
                       }}
