@@ -9,7 +9,7 @@ import {
   Check, Instagram, Video, Globe, Link2
 } from 'lucide-react';
 import { socialApi } from '@/api/socialApi';
-import { downloadFile } from '@/utils/downloadHelper';
+import { downloadFile, getOpenUrlWithToken } from '@/utils/downloadHelper';
 import {
   SocialMediaMetadata,
   SocialMediaDownloadRecord,
@@ -551,7 +551,7 @@ export const SocialMediaToolPage: React.FC<SocialMediaToolPageProps> = ({
                     setImageError={setImageError}
                     fallbackVideoUrl={
                       downloadResult?.filename?.toLowerCase().endsWith('.mp4')
-                        ? downloadResult.download_url
+                        ? getOpenUrlWithToken(downloadResult.download_url, downloadResult.filename)
                         : null
                     }
                   />

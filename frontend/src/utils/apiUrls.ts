@@ -27,6 +27,46 @@ export function buildApiUrl(path: string, configuredBase: unknown = import.meta.
 }
 
 /**
+ * Resolves a backend asset/download URL (e.g. `/api/files/download/...` or `/files/...`)
+ * against the configured API base so cross-origin frontends (like Vercel -> Railway)
+ * never treat backend download links as frontend SPA routes, while leaving
+ * `http(s)://`, `//`, `blob:`, and `data:` URLs untouched.
+ */
+export function resolveApiAssetUrl(
+  url: string,
+  configuredBase: unknown = import.meta.env.VITE_API_URL
+): string {
+  if (!url || typeof url !== 'string') {
+    return url || '';
+  }
+
+  const trimmed = url.trim();
+  if (!trimmed) {
+    return '';
+  }
+
+  if (/^(?:https?:)?\/\/|^(?:blob|data):/i.test(trimmed)) {
+    return trimmed;
+  }
+
+  const normalizedPath = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+  const base = getApiBaseUrl(configuredBase);
+
+  if (normalizedPath === '/api' || normalizedPath.startsWith('/api/') || normalizedPath.startsWith('/api?')) {
+    if (base === '/') {
+      return normalizedPath;
+    }
+    if (base === '/api' || /\/api$/i.test(base)) {
+      const suffix = normalizedPath.slice(4);
+      return `${base}${suffix}`;
+    }
+    return `${base}${normalizedPath}`;
+  }
+
+  return buildApiUrl(normalizedPath, configuredBase);
+}
+
+/**
  * Builds a WebSocket (`ws:` / `wss:`) URL under the configured API base.
  * Converts `http://` -> `ws://` and `https://` -> `wss://`, or uses `window.location`
  * when `VITE_API_URL` is a relative path such as `'/api'`.

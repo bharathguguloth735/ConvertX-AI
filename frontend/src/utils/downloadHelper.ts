@@ -2,6 +2,7 @@
 import { useAuthStore } from '@/store/authStore';
 import { useNotificationStore } from '@/store/notificationStore';
 import toast from 'react-hot-toast';
+import { resolveApiAssetUrl } from './apiUrls';
 
 /**
  * Clean up and guarantee a safe, user-friendly filename with extension.
@@ -32,7 +33,11 @@ export function sanitizeDownloadFilename(filename?: string, fallbackExt?: string
 export function getDownloadUrlWithToken(url: string, preferredFilename?: string): string {
   const token = useAuthStore.getState().accessToken;
   const cleanFilename = sanitizeDownloadFilename(preferredFilename);
-  let finalUrl = url;
+  let finalUrl = resolveApiAssetUrl(url);
+
+  if (!finalUrl || /^(?:blob|data):/i.test(finalUrl)) {
+    return finalUrl;
+  }
 
   // If filename is not in path, append it for maximum URL-based resilience
   if (cleanFilename) {

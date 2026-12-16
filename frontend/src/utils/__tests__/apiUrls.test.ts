@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { buildApiUrl, buildApiWsUrl, getApiBaseUrl } from '../apiUrls';
+import { buildApiUrl, buildApiWsUrl, getApiBaseUrl, resolveApiAssetUrl } from '../apiUrls';
 
 describe('apiUrls utility', () => {
   afterEach(() => {
@@ -71,6 +71,50 @@ describe('apiUrls utility', () => {
     );
     expect(buildApiWsUrl('/workspaces/ws_1/ws?client_name=Alex')).toBe(
       'wss://convertx-ai-production.up.railway.app/api/workspaces/ws_1/ws?client_name=Alex'
+    );
+  });
+
+  it('resolves backend asset and download URLs across relative and cross-origin deployments', () => {
+    expect(resolveApiAssetUrl('/api/files/download/123/out.pdf?token=sig', undefined)).toBe(
+      '/api/files/download/123/out.pdf?token=sig'
+    );
+    expect(
+      resolveApiAssetUrl(
+        '/api/files/download/123/out.pdf?token=sig',
+        'https://convertx-ai-production.up.railway.app/api/'
+      )
+    ).toBe('https://convertx-ai-production.up.railway.app/api/files/download/123/out.pdf?token=sig');
+    expect(
+      resolveApiAssetUrl(
+        '/api/social/file/video.mp4',
+        'https://convertx-ai-production.up.railway.app'
+      )
+    ).toBe('https://convertx-ai-production.up.railway.app/api/social/file/video.mp4');
+    expect(
+      resolveApiAssetUrl('/files/f_1/download', 'https://convertx-ai-production.up.railway.app/api')
+    ).toBe('https://convertx-ai-production.up.railway.app/api/files/f_1/download');
+    expect(
+      resolveApiAssetUrl(
+        'https://convertx-ai-production.up.railway.app/api/files/download/123/out.pdf',
+        'https://convertx-ai-production.up.railway.app/api'
+      )
+    ).toBe('https://convertx-ai-production.up.railway.app/api/files/download/123/out.pdf');
+    expect(
+      resolveApiAssetUrl(
+        'blob:https://convertx-ai.vercel.app/uuid-1',
+        'https://convertx-ai-production.up.railway.app/api'
+      )
+    ).toBe('blob:https://convertx-ai.vercel.app/uuid-1');
+    expect(
+      resolveApiAssetUrl(
+        'data:image/png;base64,AAAA',
+        'https://convertx-ai-production.up.railway.app/api'
+      )
+    ).toBe('data:image/png;base64,AAAA');
+
+    vi.stubEnv('VITE_API_URL', 'https://convertx-ai-production.up.railway.app/api');
+    expect(resolveApiAssetUrl('/api/files/download/123/cert.pdf?token=hmac')).toBe(
+      'https://convertx-ai-production.up.railway.app/api/files/download/123/cert.pdf?token=hmac'
     );
   });
 });

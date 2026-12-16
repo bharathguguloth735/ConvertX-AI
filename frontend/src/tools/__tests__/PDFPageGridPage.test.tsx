@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { PDFPageGridPage } from '../PDFPageGridPage';
@@ -24,6 +24,10 @@ describe('PDFPageGridPage (New Tab Page Grid View)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   it('renders full-page PDF Page Grid from handoff entry with density & zoom interactions', async () => {
@@ -71,5 +75,32 @@ describe('PDFPageGridPage (New Tab Page Grid View)', () => {
 
     expect(await screen.findByText(/PDF Page Grid Session Expired/i)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Back to Merge PDF/i })).toHaveAttribute('href', '/tools/pdf/merge');
+  });
+
+  it('resolves relative backend download URLs against VITE_API_URL for cross-origin downloads', async () => {
+    vi.stubEnv('VITE_API_URL', 'https://convertx-ai-production.up.railway.app/api');
+    const id = 'grid_test_cross_origin';
+    await savePdfGridHandoff({
+      id,
+      title: 'merged_statement.pdf',
+      badgeText: 'Merged Output',
+      downloadUrl: '/api/files/download/abc-123/merged_statement.pdf?token=hmac_sig',
+      sizeBytes: 204800,
+      pageCount: 3,
+      createdAt: Date.now(),
+    });
+
+    const { container } = render(
+      <MemoryRouter initialEntries={[`/tools/pdf/page-grid?id=${id}`]}>
+        <PDFPageGridPage />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText('merged_statement.pdf')).toBeInTheDocument();
+    const downloadAnchor = container.querySelector('a[download="merged_statement.pdf"]');
+    expect(downloadAnchor).toHaveAttribute(
+      'href',
+      'https://convertx-ai-production.up.railway.app/api/files/download/abc-123/merged_statement.pdf?token=hmac_sig'
+    );
   });
 });

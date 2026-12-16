@@ -10,6 +10,7 @@ import {
 import BackToToolsButton from "@/components/BackToToolsButton";
 import { GuestModeBanner } from '../common/GuestModeBanner';
 import apiClient, { getUserFriendlyErrorMessage } from "@/api/client";
+import { getDownloadUrlWithToken, getOpenUrlWithToken } from "@/utils/downloadHelper";
 import toast from "react-hot-toast";
 import { SubscriptionDownloadGate } from "@/components/SubscriptionDownloadGate";
 import { useToolSubscriptionGate } from "@/hooks/useToolSubscriptionGate";
@@ -924,7 +925,7 @@ const ExamPhotoSignatureTool: React.FC = () => {
 
                         <div className="bg-slate-50 rounded-xl p-3.5 sm:p-4 flex flex-col items-center justify-center border border-slate-200">
                           <img
-                            src={result.downloadUrl}
+                            src={getOpenUrlWithToken(result.downloadUrl, result.filename)}
                             alt="Output"
                             className="max-h-[220px] object-contain rounded-lg bg-white shadow-sm border border-slate-200"
                           />
@@ -948,7 +949,7 @@ const ExamPhotoSignatureTool: React.FC = () => {
                           <div className="flex-1 min-w-0">
                             <SubscriptionDownloadGate gate={gate} actionLabel="downloading the exam-compliant file">
                               <a
-                                href={result.downloadUrl}
+                                href={getDownloadUrlWithToken(result.downloadUrl, result.filename)}
                                 download={result.filename}
                                 className="w-full py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm transition-all flex items-center justify-center gap-2 shadow-sm"
                               >

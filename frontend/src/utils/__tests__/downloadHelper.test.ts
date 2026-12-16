@@ -1,8 +1,16 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import toast from 'react-hot-toast';
-import { sanitizeDownloadFilename, getDownloadUrlWithToken, openFile } from '../downloadHelper';
+import {
+  sanitizeDownloadFilename,
+  getDownloadUrlWithToken,
+  getOpenUrlWithToken,
+  openFile,
+} from '../downloadHelper';
 
 describe('downloadHelper utility', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
   it('sanitizes filenames correctly', () => {
     expect(sanitizeDownloadFilename('my-report.pdf')).toBe('my-report.pdf');
     expect(sanitizeDownloadFilename('   document.docx   ')).toBe('document.docx');
@@ -92,5 +100,68 @@ describe('downloadHelper utility', () => {
     clickSpy.mockRestore();
     openSpy.mockRestore();
     toastErrSpy.mockRestore();
+  });
+
+  it('resolves cross-origin Railway backend URLs when VITE_API_URL is configured and preserves blob/absolute URLs', async () => {
+    const { downloadFile } = await import('../downloadHelper');
+    const { useAuthStore } = await import('@/store/authStore');
+    vi.stubEnv('VITE_API_URL', 'https://convertx-ai-production.up.railway.app/api');
+
+    expect(
+      getDownloadUrlWithToken(
+        '/api/files/download/12345678901234567890123456789012?token=hmac_sig',
+        'DA WCP 2025.pdf'
+      )
+    ).toBe(
+      'https://convertx-ai-production.up.railway.app/api/files/download/12345678901234567890123456789012/DA%20WCP%202025.pdf?token=hmac_sig'
+    );
+
+    expect(getOpenUrlWithToken('/api/social/file/clip.mp4', 'clip.mp4')).toBe(
+      'https://convertx-ai-production.up.railway.app/api/social/file/clip.mp4?inline=1'
+    );
+
+    expect(getDownloadUrlWithToken('/files/f_1/download')).toBe(
+      'https://convertx-ai-production.up.railway.app/api/files/f_1/download'
+    );
+
+    useAuthStore.getState().setTokens('jwt_tok_123', 'ref_123');
+    try {
+      expect(getDownloadUrlWithToken('blob:https://convertx-ai.vercel.app/1234', 'scan.jpg')).toBe(
+        'blob:https://convertx-ai.vercel.app/1234'
+      );
+      expect(
+        getDownloadUrlWithToken(
+          'https://convertx-ai-production.up.railway.app/api/files/download/abc-123/out.pdf',
+          'out.pdf'
+        )
+      ).toBe(
+        'https://convertx-ai-production.up.railway.app/api/files/download/abc-123/out.pdf?token=jwt_tok_123'
+      );
+    } finally {
+      useAuthStore.getState().logout();
+    }
+
+    let clickedHref = '';
+    const clickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(function (this: HTMLAnchorElement) {
+        clickedHref = this.href;
+      });
+    const fakeWin = { opener: window } as unknown as Window;
+    const openSpy = vi.spyOn(window, 'open').mockReturnValue(fakeWin);
+
+    downloadFile('/api/files/download/abc-123/out.pdf?token=hmac_sig', 'out.pdf');
+    expect(clickedHref).toBe(
+      'https://convertx-ai-production.up.railway.app/api/files/download/abc-123/out.pdf?token=hmac_sig'
+    );
+
+    openFile('/api/files/download/abc-123/out.pdf?token=hmac_sig', 'out.pdf');
+    expect(openSpy).toHaveBeenCalledWith(
+      'https://convertx-ai-production.up.railway.app/api/files/download/abc-123/out.pdf?token=hmac_sig&inline=1',
+      '_blank'
+    );
+
+    clickSpy.mockRestore();
+    openSpy.mockRestore();
   });
 });

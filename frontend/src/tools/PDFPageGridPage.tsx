@@ -16,6 +16,7 @@ import {
   PdfPageThumb,
 } from '@/utils/pdfPageGrid';
 import { PDFPageGrid } from './pdf/components/PDFPageGrid';
+import { getDownloadUrlWithToken, getOpenUrlWithToken } from '@/utils/downloadHelper';
 
 export const PDFPageGridPage: React.FC = () => {
   const [searchParams] = useSearchParams();
@@ -74,7 +75,10 @@ export const PDFPageGridPage: React.FC = () => {
     };
   }, [blobObjectUrl]);
 
-  const rawDocumentUrl = blobObjectUrl || entry?.downloadUrl || null;
+  const downloadDocumentUrl =
+    blobObjectUrl || (entry?.downloadUrl ? getDownloadUrlWithToken(entry.downloadUrl, entry.title) : null);
+  const viewerDocumentUrl =
+    blobObjectUrl || (entry?.downloadUrl ? getOpenUrlWithToken(entry.downloadUrl, entry.title) : null);
 
   useEffect(() => {
     if (!entry) return;
@@ -277,9 +281,9 @@ export const PDFPageGridPage: React.FC = () => {
               </button>
             </div>
 
-            {rawDocumentUrl && (
+            {downloadDocumentUrl && (
               <a
-                href={rawDocumentUrl}
+                href={downloadDocumentUrl}
                 download={entry.title}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold shadow-xs transition-colors whitespace-nowrap"
               >
@@ -325,9 +329,9 @@ export const PDFPageGridPage: React.FC = () => {
               </div>
             )}
           </div>
-        ) : rawDocumentUrl ? (
+        ) : viewerDocumentUrl ? (
           <iframe
-            src={rawDocumentUrl}
+            src={viewerDocumentUrl}
             title={`PDF Viewer - ${entry.title}`}
             className="w-full h-[82vh] rounded-2xl border border-slate-200 dark:border-slate-800 bg-white shadow-sm"
           />

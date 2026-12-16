@@ -660,7 +660,7 @@ export const ScanToPDFToolPage: React.FC = () => {
                 return (
                   <SubscriptionDownloadGate gate={gate} actionLabel="downloading this scanned document">
                     <a
-                      href={resultFormat === 'jpg' ? result.download_url : getDownloadUrlWithToken(result.download_url, dlName)}
+                      href={getDownloadUrlWithToken(result.download_url, dlName)}
                       download={dlName}
                       className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 bg-brand-600 hover:bg-brand-700 active:bg-brand-800 text-white font-bold text-xs sm:text-sm py-3 px-8 rounded-2xl shadow-md shadow-brand-500/25 transition-all hover:scale-[1.01] active:scale-[0.99]"
                     >
