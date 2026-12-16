@@ -6,7 +6,7 @@ import {
   Loader2, ArrowUp, ArrowDown, Plus, Sliders,
   Eye, ExternalLink
 } from 'lucide-react';
-import { VideoPreviewModal, openVideoSourceInNewTab } from './components/VideoPreviewModal';
+import { MediaPreviewModal, openMediaSourceInNewTab } from '../common/MediaPreviewModal';
 import { uploadWithProgress } from '@/api/client';
 import toast from 'react-hot-toast';
 import { getDownloadUrlWithToken } from '@/utils/downloadHelper';
@@ -89,10 +89,10 @@ export const VideoMergerTool: React.FC = () => {
           result.filename || `merged_video.${outputFormat}`,
           outputFormat
         );
-        openVideoSourceInNewTab(getDownloadUrlWithToken(result.download_url, mergedName));
+        openMediaSourceInNewTab(getDownloadUrlWithToken(result.download_url, mergedName));
         return;
       }
-      openVideoSourceInNewTab(source);
+      openMediaSourceInNewTab(source);
     },
     [result, customFilename, outputFormat]
   );
@@ -583,13 +583,15 @@ export const VideoMergerTool: React.FC = () => {
           : `Clip ${previewTarget.index + 1} of ${files.length}`;
 
         return (
-          <VideoPreviewModal
+          <MediaPreviewModal
             isOpen={true}
+            mediaType="video"
             title={modalTitle}
             previewUrl={previewUrl}
             badgeText={badgeText}
             sizeBytes={!isMerged && activeClip ? activeClip.size : null}
             subtitle={isMerged ? 'Merged Video Output' : 'Video Clip Verification'}
+            itemNoun="Clip"
             currentIndex={!isMerged ? previewTarget.index : undefined}
             totalCount={!isMerged ? files.length : undefined}
             onPrev={

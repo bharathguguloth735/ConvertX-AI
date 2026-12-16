@@ -234,4 +234,30 @@ describe('ToolResultCard', () => {
     fireEvent.click(openBtn);
     expect(screen.getByRole('dialog', { name: /Video Preview: trimmed_clip\.mp4/i })).toBeInTheDocument();
   });
+
+  it('shows Open Output Audio verification modal for audio outputs only', () => {
+    render(
+      <MemoryRouter>
+        <ToolResultCard
+          result={{
+            filename: 'compressed_song.mp3',
+            download_url: '/api/files/download/888/compressed_song.mp3',
+            size: 1048576,
+            processing_time_sec: 0.7,
+          }}
+          targetExtension="mp3"
+          onCopyLink={vi.fn()}
+          isCopied={false}
+          onReset={vi.fn()}
+        />
+      </MemoryRouter>
+    );
+
+    const openBtn = screen.getByRole('button', { name: /^Open compressed_song\.mp3$/i });
+    expect(openBtn).toHaveTextContent(/Open Output Audio/i);
+    expect(screen.getByRole('button', { name: /^Open compressed_song\.mp3 in new tab$/i })).toBeInTheDocument();
+
+    fireEvent.click(openBtn);
+    expect(screen.getByRole('dialog', { name: /Audio Preview: compressed_song\.mp3/i })).toBeInTheDocument();
+  });
 });

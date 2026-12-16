@@ -6,7 +6,7 @@ import {
   CheckCircle2, Zap, Download, Check, Copy, RefreshCw, FileText,
   ShieldCheck, Lock, ChevronLeft, ChevronRight, Maximize2, Minimize2, Code2, Eye, ExternalLink
 } from 'lucide-react';
-import { VideoPreviewModal, openVideoSourceInNewTab } from '../video/components/VideoPreviewModal';
+import { MediaPreviewModal, MediaPreviewKind, openMediaSourceInNewTab } from './MediaPreviewModal';
 import { getDownloadUrlWithToken } from '@/utils/downloadHelper';
 import { copyTextToClipboard } from '@/utils/clipboard';
 import { buildFinalFilename } from './CustomOutputNameField';
@@ -136,8 +136,8 @@ export interface ToolResultCardProps {
   showSecurityFooter?: boolean;
   toolId?: string;
   toolName?: string;
-  isVideoPreviewOpen?: boolean;
-  onVideoPreviewOpenChange?: (open: boolean) => void;
+  isMediaPreviewOpen?: boolean;
+  onMediaPreviewOpenChange?: (open: boolean) => void;
 }
 
 export const ToolResultCard: React.FC<ToolResultCardProps> = ({
@@ -153,8 +153,8 @@ export const ToolResultCard: React.FC<ToolResultCardProps> = ({
   showSecurityFooter = true,
   toolId,
   toolName,
-  isVideoPreviewOpen,
-  onVideoPreviewOpenChange,
+  isMediaPreviewOpen,
+  onMediaPreviewOpenChange,
 }) => {
   const { t } = useTranslation();
   const gate = useToolSubscriptionGate(toolId, toolName);
@@ -163,15 +163,15 @@ export const ToolResultCard: React.FC<ToolResultCardProps> = ({
   const [selectedPreviewPage, setSelectedPreviewPage] = useState<'all' | number>('all');
   const [isPreviewExpanded, setIsPreviewExpanded] = useState(false);
   const [mdViewMode, setMdViewMode] = useState<'formatted' | 'raw'>('raw');
-  const [internalVideoModalOpen, setInternalVideoModalOpen] = useState(false);
+  const [internalMediaModalOpen, setInternalMediaModalOpen] = useState(false);
   const navigate = useNavigate();
 
-  const resolvedVideoModalOpen = isVideoPreviewOpen ?? internalVideoModalOpen;
-  const setVideoModalOpen = (open: boolean) => {
-    if (onVideoPreviewOpenChange) {
-      onVideoPreviewOpenChange(open);
+  const resolvedMediaModalOpen = isMediaPreviewOpen ?? internalMediaModalOpen;
+  const setMediaModalOpen = (open: boolean) => {
+    if (onMediaPreviewOpenChange) {
+      onMediaPreviewOpenChange(open);
     } else {
-      setInternalVideoModalOpen(open);
+      setInternalMediaModalOpen(open);
     }
   };
 
@@ -453,40 +453,46 @@ export const ToolResultCard: React.FC<ToolResultCardProps> = ({
         {/* Custom Result Content (e.g. Split Parts list) */}
         {resultRenderer ? (resultRenderer as any)(result) : null}
 
-        {/* Video Output Verification Actions (Video outputs only) */}
-        {Boolean(result.download_url) && !gate.isSubscriptionLocked && /\.(mp4|mov|avi|mkv|webm)$/i.test(effectiveFilename) && (() => {
-          const videoDownloadUrl = getDownloadUrlWithToken(String(result.download_url), effectiveFilename);
+        {/* Media Output Verification Actions (Video & Audio outputs only) */}
+        {Boolean(result.download_url) && !gate.isSubscriptionLocked && /\.(mp4|mov|avi|mkv|webm|mp3|wav|aac|ogg|flac|m4a|opus)$/i.test(effectiveFilename) && (() => {
+          const mediaOutputKind: MediaPreviewKind = /\.(mp4|mov|avi|mkv|webm)$/i.test(effectiveFilename) ? 'video' : 'audio';
+          const mediaDownloadUrl = getDownloadUrlWithToken(String(result.download_url), effectiveFilename);
           return (
             <>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setVideoModalOpen(true)}
+                  onClick={() => setMediaModalOpen(true)}
                   aria-label={`Open ${effectiveFilename}`}
-                  className="flex-1 py-2.5 px-3 rounded-xl border border-rose-200 dark:border-rose-800 bg-rose-50/90 dark:bg-rose-950/50 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer"
+                  className={`flex-1 py-2.5 px-3 rounded-xl border font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                    mediaOutputKind === 'audio'
+                      ? 'border-violet-200 dark:border-violet-800 bg-violet-50/90 dark:bg-violet-950/50 hover:bg-violet-100 dark:hover:bg-violet-900/60 text-violet-700 dark:text-violet-300'
+                      : 'border-rose-200 dark:border-rose-800 bg-rose-50/90 dark:bg-rose-950/50 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300'
+                  }`}
                 >
                   <Eye className="w-3.5 h-3.5 shrink-0" />
-                  <span>Open Output Video</span>
+                  <span>{mediaOutputKind === 'audio' ? 'Open Output Audio' : 'Open Output Video'}</span>
                 </button>
                 <button
                   type="button"
-                  onClick={() => openVideoSourceInNewTab(videoDownloadUrl)}
+                  onClick={() => openMediaSourceInNewTab(mediaDownloadUrl)}
                   aria-label={`Open ${effectiveFilename} in new tab`}
                   title="Open in New Tab"
-                  className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-950/50 hover:border-rose-200 text-slate-700 dark:text-slate-200 transition cursor-pointer shrink-0"
+                  className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-brand-50 dark:hover:bg-brand-950/50 hover:border-brand-200 text-slate-700 dark:text-slate-200 transition cursor-pointer shrink-0"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
                 </button>
               </div>
-              <VideoPreviewModal
-                isOpen={resolvedVideoModalOpen}
+              <MediaPreviewModal
+                isOpen={resolvedMediaModalOpen}
+                mediaType={mediaOutputKind}
                 title={effectiveFilename}
-                previewUrl={videoDownloadUrl}
-                badgeText="Processed Video"
+                previewUrl={mediaDownloadUrl}
+                badgeText={mediaOutputKind === 'audio' ? 'Processed Audio' : 'Processed Video'}
                 sizeBytes={typeof result.size === 'number' ? result.size : null}
-                subtitle="Output Video Verification"
-                onOpenInNewTab={() => openVideoSourceInNewTab(videoDownloadUrl)}
-                onClose={() => setVideoModalOpen(false)}
+                subtitle={mediaOutputKind === 'audio' ? 'Output Audio Verification' : 'Output Video Verification'}
+                onOpenInNewTab={() => openMediaSourceInNewTab(mediaDownloadUrl)}
+                onClose={() => setMediaModalOpen(false)}
               />
             </>
           );

@@ -833,8 +833,8 @@ const FileToolPage: React.FC<FileToolPageProps> = ({
                 }
               }}
               onClear={reset}
-              isVideoPreviewOpen={isInputVideoModalOpen}
-              onVideoPreviewOpenChange={setIsInputVideoModalOpen}
+              isMediaPreviewOpen={isInputVideoModalOpen}
+              onMediaPreviewOpenChange={setIsInputVideoModalOpen}
               canvasContent={canvasContent}
               canvasContext={{
                 file,
@@ -915,8 +915,8 @@ const FileToolPage: React.FC<FileToolPageProps> = ({
                       showSecurityFooter={false}
                       toolId={resolvedToolId}
                       toolName={displayTitle}
-                      isVideoPreviewOpen={isResultVideoModalOpen}
-                      onVideoPreviewOpenChange={setIsResultVideoModalOpen}
+                      isMediaPreviewOpen={isResultVideoModalOpen}
+                      onMediaPreviewOpenChange={setIsResultVideoModalOpen}
                     />
                   )}
 

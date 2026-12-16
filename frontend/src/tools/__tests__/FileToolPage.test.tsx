@@ -123,4 +123,40 @@ describe('FileToolPage Security Footer', () => {
     });
     expect(screen.getByText('demo_clip.mp4')).toBeInTheDocument();
   });
+
+  it('shows Open verification preview modal for uploaded audio tools and closes only modal on Escape', async () => {
+    const createObjectUrlMock = vi.fn(() => 'blob:mock-audio');
+    const revokeObjectUrlMock = vi.fn();
+    Object.defineProperty(URL, 'createObjectURL', { configurable: true, writable: true, value: createObjectUrlMock });
+    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, writable: true, value: revokeObjectUrlMock });
+
+    const { container } = render(
+      <MemoryRouter>
+        <FileToolPage
+          title="Audio Converter"
+          description="Convert audio between formats"
+          icon="🎧"
+          acceptedFormats={['mp3', 'wav']}
+          endpoint="/audio/convert"
+          previewType="audio"
+        />
+      </MemoryRouter>
+    );
+
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const audioFile = new File(['mp3-bytes'], 'podcast_intro.mp3', { type: 'audio/mpeg' });
+    fireEvent.change(input, { target: { files: [audioFile] } });
+
+    const openBtn = await waitFor(() => screen.getByRole('button', { name: /^Open podcast_intro\.mp3$/i }));
+    expect(screen.getByRole('button', { name: /^Open podcast_intro\.mp3 in new tab$/i })).toBeInTheDocument();
+
+    fireEvent.click(openBtn);
+    expect(await screen.findByRole('dialog', { name: /Audio Preview: podcast_intro\.mp3/i })).toBeInTheDocument();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    expect(screen.getAllByText('podcast_intro.mp3').length).toBeGreaterThan(0);
+  });
 });

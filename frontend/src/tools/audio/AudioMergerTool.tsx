@@ -1,10 +1,12 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import { useDropzone } from 'react-dropzone';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   X, Music, CheckCircle, Download, RefreshCw,
-  Loader2, ArrowUp, ArrowDown, Plus, Sliders
+  Loader2, ArrowUp, ArrowDown, Plus, Sliders,
+  Eye, ExternalLink
 } from 'lucide-react';
+import { MediaPreviewModal, openMediaSourceInNewTab } from '../common/MediaPreviewModal';
 import { uploadWithProgress } from '@/api/client';
 import toast from 'react-hot-toast';
 import { getDownloadUrlWithToken } from '@/utils/downloadHelper';
@@ -22,6 +24,8 @@ interface MergeResult {
   download_url: string;
 }
 
+type AudioPreviewTarget = { kind: 'queue'; index: number } | { kind: 'merged' } | null;
+
 export const AudioMergerTool: React.FC = () => {
   const gate = useToolSubscriptionGate('audio-merge', 'Audio Merger');
   const [files, setFiles] = useState<File[]>([]);
@@ -31,6 +35,67 @@ export const AudioMergerTool: React.FC = () => {
   const [uploadPercent, setUploadPercent] = useState(0);
   const [result, setResult] = useState<MergeResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [previewTarget, setPreviewTarget] = useState<AudioPreviewTarget>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!previewTarget) {
+      setPreviewUrl(null);
+      return;
+    }
+
+    if (previewTarget.kind === 'merged') {
+      if (!result?.download_url) {
+        setPreviewUrl(null);
+        return;
+      }
+      const mergedName = buildFinalFilename(
+        customFilename,
+        result.filename || `merged_audio.${outputFormat}`,
+        outputFormat
+      );
+      setPreviewUrl(getDownloadUrlWithToken(result.download_url, mergedName));
+      return;
+    }
+
+    const activeTrack = files[previewTarget.index];
+    if (!activeTrack) {
+      setPreviewTarget(null);
+      setPreviewUrl(null);
+      return;
+    }
+
+    if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+      setPreviewUrl(null);
+      return;
+    }
+
+    const objectUrl = URL.createObjectURL(activeTrack);
+    setPreviewUrl(objectUrl);
+
+    return () => {
+      if (typeof URL.revokeObjectURL === 'function') {
+        URL.revokeObjectURL(objectUrl);
+      }
+    };
+  }, [previewTarget, files, result, customFilename, outputFormat]);
+
+  const openAudioInNewTab = useCallback(
+    (source: File | 'merged') => {
+      if (source === 'merged') {
+        if (!result?.download_url) return;
+        const mergedName = buildFinalFilename(
+          customFilename,
+          result.filename || `merged_audio.${outputFormat}`,
+          outputFormat
+        );
+        openMediaSourceInNewTab(getDownloadUrlWithToken(result.download_url, mergedName));
+        return;
+      }
+      openMediaSourceInNewTab(source);
+    },
+    [result, customFilename, outputFormat]
+  );
 
   const onDrop = useCallback((accepted: File[]) => {
     const validFiles = accepted.filter(f => f.size <= 100 * 1024 * 1024);
@@ -58,6 +123,12 @@ export const AudioMergerTool: React.FC = () => {
 
   const removeFile = (index: number) => {
     setFiles(prev => prev.filter((_, i) => i !== index));
+    setPreviewTarget((prev) => {
+      if (!prev || prev.kind !== 'queue') return prev;
+      if (prev.index === index) return null;
+      if (prev.index > index) return { kind: 'queue', index: prev.index - 1 };
+      return prev;
+    });
   };
 
   const moveFile = (fromIndex: number, toIndex: number) => {
@@ -109,7 +180,7 @@ export const AudioMergerTool: React.FC = () => {
     }
   };
 
-  // Fast access: Global Ctrl+V paste, Enter to merge & Esc to reset
+  // Fast access: Global Ctrl+V paste, Enter to merge & Esc to close preview or reset
   useToolKeyboardAndPaste({
     acceptExtensions: ['audio/*'],
     multiple: true,
@@ -117,9 +188,16 @@ export const AudioMergerTool: React.FC = () => {
     pasteToastLabel: 'Audio Merger',
     unsupportedPasteMessage: 'Please paste audio files (MP3, WAV, AAC, OGG, FLAC, M4A).',
     onSubmit: () => handleProcess(),
-    canSubmit: files.length >= 2 && !uploading && !result,
-    onEscape: () => reset(),
-    canEscape: files.length > 0 && !uploading,
+    canSubmit: files.length >= 2 && !uploading && !result && !previewTarget,
+    onEscape: () => {
+      if (previewTarget !== null) {
+        setPreviewTarget(null);
+        return;
+      }
+      reset();
+    },
+    canEscape: previewTarget !== null || (files.length > 0 && !uploading),
+    allowEscapeInDialog: previewTarget !== null,
   });
 
   const reset = () => {
@@ -127,6 +205,8 @@ export const AudioMergerTool: React.FC = () => {
     setResult(null);
     setError(null);
     setUploadPercent(0);
+    setPreviewTarget(null);
+    setPreviewUrl(null);
   };
 
   const totalSizeMb = files.reduce((acc, f) => acc + f.size, 0) / (1024 * 1024);
@@ -184,7 +264,7 @@ export const AudioMergerTool: React.FC = () => {
                     <div className="min-w-0">
                       <h2 className="text-base font-bold text-slate-900">Audio Track Timeline</h2>
                       <p className="text-xs text-slate-500 font-medium">
-                        {files.length} tracks queued • Drag or reorder sequence
+                        {files.length} {files.length === 1 ? 'track' : 'tracks'} queued • Open to verify or reorder sequence
                       </p>
                     </div>
                   </div>
@@ -210,9 +290,9 @@ export const AudioMergerTool: React.FC = () => {
                           initial={{ opacity: 0, y: 5 }}
                           animate={{ opacity: 1, y: 0 }}
                           exit={{ opacity: 0, x: -10 }}
-                          className="flex items-center justify-between gap-2 p-2.5 sm:p-3 rounded-xl sm:rounded-2xl bg-slate-50 hover:bg-slate-100/80 border border-slate-200/80 transition-all text-xs group"
+                          className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 p-2.5 sm:p-3 rounded-xl sm:rounded-2xl bg-slate-50 hover:bg-slate-100/80 border border-slate-200/80 transition-all text-xs group"
                         >
-                          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
+                          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1 basis-[180px]">
                             <span className="w-6 h-6 rounded-lg bg-white border border-slate-200 text-slate-600 font-mono text-[11px] font-bold flex items-center justify-center shrink-0">
                               {idx + 1}
                             </span>
@@ -220,14 +300,33 @@ export const AudioMergerTool: React.FC = () => {
                               <Music className="w-4 h-4" />
                             </div>
                             <div className="min-w-0 flex-1">
-                              <p className="font-bold text-slate-900 truncate">{file.name}</p>
+                              <p className="font-bold text-slate-900 truncate" title={file.name}>{file.name}</p>
                               <p className="text-[11px] text-slate-500 font-medium whitespace-nowrap">
                                 {(file.size / (1024 * 1024)).toFixed(2)} MB • Audio Track
                               </p>
                             </div>
                           </div>
 
-                          <div className="flex items-center gap-1 shrink-0">
+                          <div className="flex items-center gap-1 shrink-0 ml-auto">
+                            <button
+                              type="button"
+                              onClick={() => setPreviewTarget({ kind: 'queue', index: idx })}
+                              aria-label={`Open ${file.name}`}
+                              title="Open & verify audio track before merge"
+                              className="px-2.5 py-1.5 rounded-lg border border-violet-200 bg-violet-50/90 hover:bg-violet-100 text-violet-700 text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                            >
+                              <Eye className="w-3.5 h-3.5 shrink-0" />
+                              <span>Open</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openAudioInNewTab(file)}
+                              aria-label={`Open ${file.name} in new tab`}
+                              title="Open in New Tab"
+                              className="p-1.5 rounded-lg text-slate-500 hover:text-violet-700 hover:bg-violet-50 border border-slate-200/80 bg-white hover:border-violet-200 transition cursor-pointer"
+                            >
+                              <ExternalLink className="w-3.5 h-3.5" />
+                            </button>
                             <button
                               type="button"
                               disabled={idx === 0 || uploading}
@@ -250,7 +349,7 @@ export const AudioMergerTool: React.FC = () => {
                               type="button"
                               disabled={uploading}
                               onClick={() => removeFile(idx)}
-                              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 ml-1 transition cursor-pointer"
+                              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 ml-0.5 transition cursor-pointer"
                               title="Remove Track"
                             >
                               <X className="w-3.5 h-3.5" />
@@ -411,12 +510,33 @@ export const AudioMergerTool: React.FC = () => {
 
                       {/* Audio Player */}
                       {result.download_url && !gate.isSubscriptionLocked && (
-                        <div className="bg-white p-2.5 rounded-xl border border-slate-200 shadow-2xs">
-                          <audio
-                            controls
-                            className="w-full h-9"
-                            src={getDownloadUrlWithToken(result.download_url, dlName)}
-                          />
+                        <div className="space-y-2">
+                          <div className="bg-white p-2.5 rounded-xl border border-slate-200 shadow-2xs">
+                            <audio
+                              controls
+                              className="w-full h-9"
+                              src={getDownloadUrlWithToken(result.download_url, dlName)}
+                            />
+                          </div>
+                          <div className="flex items-center justify-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setPreviewTarget({ kind: 'merged' })}
+                              className="flex-1 py-2 px-3 rounded-xl border border-violet-200 bg-violet-50/90 hover:bg-violet-100 text-violet-700 font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer"
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                              <span>Open Merged Audio</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openAudioInNewTab('merged')}
+                              aria-label="Open merged audio in new tab"
+                              title="Open in New Tab"
+                              className="p-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 transition cursor-pointer"
+                            >
+                              <ExternalLink className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
                         </div>
                       )}
 
@@ -447,6 +567,58 @@ export const AudioMergerTool: React.FC = () => {
           </div>
         )}
       </div>
+
+      {/* Audio Verification Preview Modal */}
+      {previewTarget && (() => {
+        const isMerged = previewTarget.kind === 'merged';
+        const activeTrack = !isMerged ? files[previewTarget.index] : undefined;
+        if (!isMerged && !activeTrack) return null;
+
+        const mergedName = result
+          ? buildFinalFilename(customFilename, result.filename || `merged_audio.${outputFormat}`, outputFormat)
+          : `merged_audio.${outputFormat}`;
+        const modalTitle = isMerged ? mergedName : activeTrack!.name;
+        const badgeText = isMerged
+          ? 'Merged Output'
+          : `Track ${previewTarget.index + 1} of ${files.length}`;
+
+        return (
+          <MediaPreviewModal
+            isOpen={true}
+            mediaType="audio"
+            title={modalTitle}
+            previewUrl={previewUrl}
+            badgeText={badgeText}
+            sizeBytes={!isMerged && activeTrack ? activeTrack.size : null}
+            subtitle={isMerged ? 'Merged Audio Output' : 'Audio Track Verification'}
+            itemNoun="Track"
+            currentIndex={!isMerged ? previewTarget.index : undefined}
+            totalCount={!isMerged ? files.length : undefined}
+            onPrev={
+              !isMerged
+                ? () =>
+                    setPreviewTarget((prev) =>
+                      prev && prev.kind === 'queue' && prev.index > 0
+                        ? { kind: 'queue', index: prev.index - 1 }
+                        : prev
+                    )
+                : undefined
+            }
+            onNext={
+              !isMerged
+                ? () =>
+                    setPreviewTarget((prev) =>
+                      prev && prev.kind === 'queue' && prev.index < files.length - 1
+                        ? { kind: 'queue', index: prev.index + 1 }
+                        : prev
+                    )
+                : undefined
+            }
+            onOpenInNewTab={() => openAudioInNewTab(isMerged ? 'merged' : activeTrack!)}
+            onClose={() => setPreviewTarget(null)}
+          />
+        );
+      })()}
     </div>
   );
 };

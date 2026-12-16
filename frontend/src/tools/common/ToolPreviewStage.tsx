@@ -15,7 +15,7 @@ import {
   Eye,
   ExternalLink,
 } from 'lucide-react';
-import { VideoPreviewModal, openVideoSourceInNewTab } from '../video/components/VideoPreviewModal';
+import { MediaPreviewModal, openMediaSourceInNewTab } from './MediaPreviewModal';
 
 export interface ToolPreviewStageProps {
   file: File;
@@ -33,8 +33,8 @@ export interface ToolPreviewStageProps {
   acceptedMimeTypes: string;
   onReplaceFile: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onClear: () => void;
-  isVideoPreviewOpen?: boolean;
-  onVideoPreviewOpenChange?: (open: boolean) => void;
+  isMediaPreviewOpen?: boolean;
+  onMediaPreviewOpenChange?: (open: boolean) => void;
   canvasContent?: React.ReactNode | ((context: any) => React.ReactNode);
   canvasContext?: any;
 }
@@ -55,23 +55,24 @@ export const ToolPreviewStage: React.FC<ToolPreviewStageProps> = ({
   acceptedMimeTypes,
   onReplaceFile,
   onClear,
-  isVideoPreviewOpen,
-  onVideoPreviewOpenChange,
+  isMediaPreviewOpen,
+  onMediaPreviewOpenChange,
   canvasContent,
   canvasContext,
 }) => {
   const [internalPage, setInternalPage] = useState<number>(1);
   const [viewMode, setViewMode] = useState<'single' | 'grid'>('single');
   const [pageInput, setPageInput] = useState<string>('1');
-  const [internalVideoPreviewOpen, setInternalVideoPreviewOpen] = useState<boolean>(false);
+  const [internalMediaPreviewOpen, setInternalMediaPreviewOpen] = useState<boolean>(false);
 
-  const isVideoTool = activeFileType === 'video';
-  const resolvedVideoModalOpen = isVideoPreviewOpen ?? internalVideoPreviewOpen;
-  const setVideoModalOpen = (open: boolean) => {
-    if (onVideoPreviewOpenChange) {
-      onVideoPreviewOpenChange(open);
+  const isMediaTool = activeFileType === 'video' || activeFileType === 'audio';
+  const mediaKind = activeFileType === 'audio' ? 'audio' : 'video';
+  const resolvedMediaModalOpen = isMediaPreviewOpen ?? internalMediaPreviewOpen;
+  const setMediaModalOpen = (open: boolean) => {
+    if (onMediaPreviewOpenChange) {
+      onMediaPreviewOpenChange(open);
     } else {
-      setInternalVideoPreviewOpen(open);
+      setInternalMediaPreviewOpen(open);
     }
   };
 
@@ -79,7 +80,7 @@ export const ToolPreviewStage: React.FC<ToolPreviewStageProps> = ({
     setInternalPage(1);
     setViewMode('single');
     setPageInput('1');
-    setInternalVideoPreviewOpen(false);
+    setInternalMediaPreviewOpen(false);
   }, [file]);
 
   const resolvedPages: Record<number, string> = React.useMemo(() => {
@@ -164,26 +165,30 @@ export const ToolPreviewStage: React.FC<ToolPreviewStageProps> = ({
             </div>
           </div>
 
-          {/* Fast Swap / Clear / Video Verification Buttons */}
+          {/* Fast Swap / Clear / Media Verification Buttons */}
           <div className="flex items-center gap-2 flex-wrap">
-            {isVideoTool && (
+            {isMediaTool && (
               <>
                 <button
                   type="button"
-                  onClick={() => setVideoModalOpen(true)}
+                  onClick={() => setMediaModalOpen(true)}
                   aria-label={`Open ${file.name}`}
-                  title="Open & verify uploaded video"
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  title={`Open & verify uploaded ${mediaKind}`}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                    mediaKind === 'audio'
+                      ? 'bg-violet-50 dark:bg-violet-950/50 hover:bg-violet-100 dark:hover:bg-violet-900/60 text-violet-700 dark:text-violet-300 border-violet-200 dark:border-violet-800'
+                      : 'bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800'
+                  }`}
                 >
                   <Eye className="w-3.5 h-3.5 shrink-0" />
                   <span>Open</span>
                 </button>
                 <button
                   type="button"
-                  onClick={() => openVideoSourceInNewTab(file)}
+                  onClick={() => openMediaSourceInNewTab(file)}
                   aria-label={`Open ${file.name} in new tab`}
                   title="Open in New Tab"
-                  className="p-1.5 rounded-xl text-slate-600 dark:text-slate-300 hover:text-rose-700 dark:hover:text-rose-300 bg-slate-100 dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-950/50 border border-slate-200 dark:border-slate-700 hover:border-rose-200 dark:hover:border-rose-800 transition-colors cursor-pointer shrink-0"
+                  className="p-1.5 rounded-xl text-slate-600 dark:text-slate-300 hover:text-brand-700 dark:hover:text-brand-300 bg-slate-100 dark:bg-slate-800 hover:bg-brand-50 dark:hover:bg-brand-950/50 border border-slate-200 dark:border-slate-700 hover:border-brand-200 dark:hover:border-brand-800 transition-colors cursor-pointer shrink-0"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
                 </button>
@@ -514,17 +519,17 @@ export const ToolPreviewStage: React.FC<ToolPreviewStageProps> = ({
         )}
       </div>
 
-      {/* Uploaded Video Verification Modal (Video tools only) */}
-      {isVideoTool && (
-        <VideoPreviewModal
-          isOpen={resolvedVideoModalOpen}
+      {/* Uploaded Video / Audio Verification Modal (Video & Audio tools only) */}
+      {isMediaTool && (
+        <MediaPreviewModal
+          isOpen={resolvedMediaModalOpen}
+          mediaType={mediaKind}
           title={file.name}
           previewUrl={preview}
-          badgeText="Uploaded Video"
+          badgeText={mediaKind === 'audio' ? 'Uploaded Audio' : 'Uploaded Video'}
           sizeBytes={file.size}
-          subtitle="Video Verification"
-          onOpenInNewTab={() => openVideoSourceInNewTab(file)}
-          onClose={() => setVideoModalOpen(false)}
+          onOpenInNewTab={() => openMediaSourceInNewTab(file)}
+          onClose={() => setMediaModalOpen(false)}
         />
       )}
     </div>
