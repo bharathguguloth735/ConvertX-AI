@@ -84,14 +84,6 @@ export const CookieConsentBanner: React.FC = () => {
             {/* Main content */}
             <div className="p-4 sm:p-5">
               <div className="flex items-start gap-3 mb-3">
-                {/* Icon */}
-                <div
-                  className="flex-shrink-0 w-9 h-9 rounded-xl flex items-center justify-center text-lg"
-                  style={{ background: 'linear-gradient(135deg, #fef2f2, #fee2e2)' }}
-                >
-                  🍪
-                </div>
-
                 {/* Text */}
                 <div className="flex-1 min-w-0 pr-1">
                   <p className="text-sm font-bold text-slate-900 leading-snug mb-1">

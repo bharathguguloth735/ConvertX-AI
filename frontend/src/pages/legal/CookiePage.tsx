@@ -38,7 +38,7 @@ export const CookiePage: React.FC = () => {
   };
 
   return (
-    <LegalShell title="Cookie Policy" lastUpdated="December 2026" badge="🍪 Privacy Consent & Tracking">
+    <LegalShell title="Cookie Policy" lastUpdated="December 2026" badge="Privacy Consent & Tracking">
       <div className="bg-purple-50 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-800/60 rounded-xl p-4 mb-8 text-sm text-purple-800 dark:text-purple-200">
         <strong>Summary:</strong> Essential cookies keep ConvertXAI secure. Optional analytics tracking (<code className="text-xs">df_sid</code>) is disabled by default under India&apos;s Data Protection Act and never activates for minor accounts (&lt;18) or without your explicit opt-in.
       </div>

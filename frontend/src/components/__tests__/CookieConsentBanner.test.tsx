@@ -32,6 +32,7 @@ describe('CookieConsentBanner Component', () => {
 
     expect(screen.getByRole('dialog', { name: /Cookie consent/i })).toBeInTheDocument();
     expect(screen.getByText('We use cookies')).toBeInTheDocument();
+    expect(screen.queryByText('🍪')).not.toBeInTheDocument();
   });
 
   it('does not appear when consent is already recorded in localStorage', () => {
