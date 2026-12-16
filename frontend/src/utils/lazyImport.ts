@@ -2,12 +2,31 @@ import React from 'react';
 
 const RELOAD_STORAGE_KEY = 'cx_lazy_chunk_reload_ts';
 const RELOAD_COOLDOWN_MS = 10_000;
+export const CURRENT_SW_CACHE = 'convertxai-v4';
 
 export function isChunkLoadError(error: unknown): boolean {
   const msg = error instanceof Error ? error.message : String(error ?? '');
-  return /chunkloaderror|loading chunk|dynamically imported module|importing a module script|unable to preload css|failed to fetch/i.test(
+  return /chunkloaderror|loading chunk|dynamically imported module|importing a module script|module script|mime type|expected a javascript|unable to preload css|failed to fetch/i.test(
     msg
   );
+}
+
+/**
+ * Deletes legacy or poisoned Service Worker caches cleanly without breaking restricted environments.
+ */
+export function clearLegacyCachesSafely(purgeAll: boolean = false): void {
+  if (typeof window === 'undefined' || !('caches' in window)) return;
+  try {
+    void window.caches.keys().then((keys) => {
+      for (const key of keys) {
+        if (purgeAll || key !== CURRENT_SW_CACHE) {
+          void window.caches.delete(key);
+        }
+      }
+    });
+  } catch {
+    // Ignore Cache API errors in restricted contexts
+  }
 }
 
 export function reloadOnceSafely(cooldownMs: number = RELOAD_COOLDOWN_MS): boolean {
@@ -22,6 +41,7 @@ export function reloadOnceSafely(cooldownMs: number = RELOAD_COOLDOWN_MS): boole
   } catch {
     // Ignore storage access failures in restricted environments
   }
+  clearLegacyCachesSafely(true);
   window.location.reload();
   return true;
 }
@@ -33,11 +53,15 @@ async function importWithRetry<T>(factory: () => Promise<T>): Promise<T> {
     if (!isChunkLoadError(firstErr)) {
       throw firstErr;
     }
+    clearLegacyCachesSafely(true);
     await new Promise((resolve) => setTimeout(resolve, 180));
     try {
       return await factory();
     } catch (secondErr) {
-      reloadOnceSafely();
+      if (isChunkLoadError(secondErr) && reloadOnceSafely()) {
+        // Hold Suspense fallback cleanly while hard reload fetches the new manifest
+        return new Promise<T>(() => {});
+      }
       throw secondErr;
     }
   }

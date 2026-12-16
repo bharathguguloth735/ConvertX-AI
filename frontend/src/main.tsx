@@ -6,10 +6,15 @@ import { I18nextProvider } from 'react-i18next'
 import i18n from './i18n/config'
 import { initWebVitals } from './utils/webVitals'
 import { initDevAccessibility } from './utils/devAccessibility'
+import { clearLegacyCachesSafely, reloadOnceSafely } from './utils/lazyImport'
 
 // Initialize real-user Web Vitals monitoring (CLS, LCP, INP, FCP, TTFB)
 if (typeof window !== 'undefined') {
   initWebVitals();
+  window.addEventListener('vite:preloadError', (event) => {
+    event.preventDefault();
+    reloadOnceSafely();
+  });
   if (import.meta.env.VITE_SENTRY_DSN) {
     void import('./utils/errorReporter').then(({ initErrorReporter }) => {
       initErrorReporter();
@@ -55,10 +60,16 @@ if (asyncMainCssLink && asyncMainCssLink.media === 'print' && !asyncMainCssLink.
 // In development, automatically unregister any existing service worker and clear caches to prevent stale caching/blank page issues.
 if ('serviceWorker' in navigator) {
   if (import.meta.env.PROD) {
+    clearLegacyCachesSafely(false);
     window.addEventListener('load', () => {
-      navigator.serviceWorker.register('/sw.js').catch((err) => {
-        console.warn('Service Worker registration notice:', err);
-      });
+      navigator.serviceWorker
+        .register('/sw.js', { updateViaCache: 'none' })
+        .then((registration) => {
+          void registration.update().catch(() => {});
+        })
+        .catch((err) => {
+          console.warn('Service Worker registration notice:', err);
+        });
     });
   } else {
     navigator.serviceWorker.getRegistrations().then((registrations) => {

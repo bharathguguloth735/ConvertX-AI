@@ -35,15 +35,15 @@ const MyFilesPage = lazyImport(() => import('@/pages/dashboard'), 'MyFilesPage')
 const WorkspacePage = lazyImport(() => import('@/pages/dashboard'), 'WorkspacePage');
 
 // Legal Pages
-const PrivacyPage = React.lazy(() => import('@/pages/legal/PrivacyPage'));
-const TermsPage = React.lazy(() => import('@/pages/legal/TermsPage'));
-const CancellationPage = React.lazy(() => import('@/pages/legal/CancellationPage'));
-const RefundPage = React.lazy(() => import('@/pages/legal/RefundPage'));
-const CookiePage = React.lazy(() => import('@/pages/legal/CookiePage'));
-const AccessibilityPage = React.lazy(() => import('@/pages/legal/AccessibilityPage'));
+const PrivacyPage = lazyDefault(() => import('@/pages/legal/PrivacyPage'));
+const TermsPage = lazyDefault(() => import('@/pages/legal/TermsPage'));
+const CancellationPage = lazyDefault(() => import('@/pages/legal/CancellationPage'));
+const RefundPage = lazyDefault(() => import('@/pages/legal/RefundPage'));
+const CookiePage = lazyDefault(() => import('@/pages/legal/CookiePage'));
+const AccessibilityPage = lazyDefault(() => import('@/pages/legal/AccessibilityPage'));
 
 // ─── Code-Split Lazy Loaded Tools & Pages ─────────────────────────────────────
-const AllToolsPage = React.lazy(() => import('@/pages/AllToolsPage'));
+const AllToolsPage = lazyDefault(() => import('@/pages/AllToolsPage'));
 
 const PDFCompressTool = lazyImport(() => import('@/tools/FileToolPage'), 'PDFCompressTool');
 const ImageCropTool = lazyImport(() => import('@/tools/FileToolPage'), 'ImageCropTool');
@@ -68,50 +68,50 @@ const PDFSplitTool = lazyImport(() => import('@/tools/FileToolPage'), 'PDFSplitT
 const PDFRotateTool = lazyImport(() => import('@/tools/FileToolPage'), 'PDFRotateTool');
 const PDFWatermarkTool = lazyImport(() => import('@/tools/FileToolPage'), 'PDFWatermarkTool');
 const PDFRepairTool = lazyImport(() => import('@/tools/FileToolPage'), 'PDFRepairTool');
-const PDFCropTool = React.lazy(() => import('@/tools/pdf/PdfTools').then(m => ({ default: m.PDFCropTool })));
+const PDFCropTool = lazyImport(() => import('@/tools/pdf/PdfTools'), 'PDFCropTool');
 
-const PDFMergerTool = React.lazy(() => import('@/tools/PDFMergerTool'));
-const PDFPageGridPage = React.lazy(() => import('@/tools/PDFPageGridPage'));
-const ImagesToPDFTool = React.lazy(() => import('@/tools/ImagesToPDFTool'));
-const AudioMergerTool = React.lazy(() => import('@/tools/audio/AudioMergerTool'));
-const VideoMergerTool = React.lazy(() => import('@/tools/video/VideoMergerTool'));
-const VideoConverterTool = React.lazy(() => import('@/tools/video/VideoTools').then(m => ({ default: m.VideoConverterTool })));
-const VideoToGifTool = React.lazy(() => import('@/tools/video/VideoTools').then(m => ({ default: m.VideoToGifTool })));
+const PDFMergerTool = lazyDefault(() => import('@/tools/PDFMergerTool'));
+const PDFPageGridPage = lazyDefault(() => import('@/tools/PDFPageGridPage'));
+const ImagesToPDFTool = lazyDefault(() => import('@/tools/ImagesToPDFTool'));
+const AudioMergerTool = lazyDefault(() => import('@/tools/audio/AudioMergerTool'));
+const VideoMergerTool = lazyDefault(() => import('@/tools/video/VideoMergerTool'));
+const VideoConverterTool = lazyImport(() => import('@/tools/video/VideoTools'), 'VideoConverterTool');
+const VideoToGifTool = lazyImport(() => import('@/tools/video/VideoTools'), 'VideoToGifTool');
 
-const PDFSignatureStudioPage = React.lazy(() => import('@/tools/PDFSignatureStudioPage').then(m => ({ default: m.PDFSignatureStudioPage })));
-const BatchConverterPage = React.lazy(() => import('@/tools/BatchConverterPage').then(m => ({ default: m.BatchConverterPage })));
-const PDFOrganizeStudioPage = React.lazy(() => import('@/tools/PDFOrganizeStudioPage'));
-const ScanToPDFToolPage = React.lazy(() => import('@/tools/ScanToPDFToolPage'));
-const PDFCompareTool = React.lazy(() => import('@/tools/PDFCompareTool').then(m => ({ default: m.PDFCompareTool })));
-const ExamPhotoSignatureTool = React.lazy(() => import('@/tools/image/ExamPhotoSignatureTool'));
-const OCRTool = React.lazy(() => import('@/tools/OCRTool'));
+const PDFSignatureStudioPage = lazyImport(() => import('@/tools/PDFSignatureStudioPage'), 'PDFSignatureStudioPage');
+const BatchConverterPage = lazyImport(() => import('@/tools/BatchConverterPage'), 'BatchConverterPage');
+const PDFOrganizeStudioPage = lazyDefault(() => import('@/tools/PDFOrganizeStudioPage'));
+const ScanToPDFToolPage = lazyDefault(() => import('@/tools/ScanToPDFToolPage'));
+const PDFCompareTool = lazyImport(() => import('@/tools/PDFCompareTool'), 'PDFCompareTool');
+const ExamPhotoSignatureTool = lazyDefault(() => import('@/tools/image/ExamPhotoSignatureTool'));
+const OCRTool = lazyDefault(() => import('@/tools/OCRTool'));
 
-const InvoiceAIPage = React.lazy(() => import('@/pages/ai/InvoiceAIPage'));
-const ResumeAIPage = React.lazy(() => import('@/pages/ai/ResumeAIPage'));
-const AITranslatorPage = React.lazy(() => import('@/pages/ai/AITranslatorPage'));
-const AskDocumentPage = React.lazy(() => import('@/pages/ai/AskDocumentPage'));
-const AIDocumentClassifierPage = React.lazy(() => import('@/pages/ai/AIDocumentClassifierPage'));
-const AudioTranscriptionPage = React.lazy(() => import('@/pages/ai/AudioTranscriptionPage'));
-const AIDocumentAnalyzerPage = React.lazy(() => import('@/pages/AIDocumentAnalyzerPage'));
+const InvoiceAIPage = lazyDefault(() => import('@/pages/ai/InvoiceAIPage'));
+const ResumeAIPage = lazyDefault(() => import('@/pages/ai/ResumeAIPage'));
+const AITranslatorPage = lazyDefault(() => import('@/pages/ai/AITranslatorPage'));
+const AskDocumentPage = lazyDefault(() => import('@/pages/ai/AskDocumentPage'));
+const AIDocumentClassifierPage = lazyDefault(() => import('@/pages/ai/AIDocumentClassifierPage'));
+const AudioTranscriptionPage = lazyDefault(() => import('@/pages/ai/AudioTranscriptionPage'));
+const AIDocumentAnalyzerPage = lazyDefault(() => import('@/pages/AIDocumentAnalyzerPage'));
 
-const SocialMediaToolPage = React.lazy(() => import('@/tools/SocialMediaToolPage'));
+const SocialMediaToolPage = lazyDefault(() => import('@/tools/SocialMediaToolPage'));
 const AdminPage = lazyDefault(() => import('@/pages/AdminPage'));
-const AdminLoginPage = React.lazy(() => import('@/pages/AdminLoginPage').then(m => ({ default: m.AdminLoginPage })));
+const AdminLoginPage = lazyImport(() => import('@/pages/AdminLoginPage'), 'AdminLoginPage');
 const SubscriptionPage = lazyDefault(() => import('@/pages/SubscriptionPage'));
-const DashboardSettingsPage = React.lazy(() => import('@/pages/DashboardSettingsPage').then(m => ({ default: m.DashboardSettingsPage })));
-const DashboardFavoritesPage = React.lazy(() => import('@/pages/DashboardFavoritesPage').then(m => ({ default: m.DashboardFavoritesPage })));
-const DashboardUsagePage = React.lazy(() => import('@/pages/DashboardUsagePage').then(m => ({ default: m.DashboardUsagePage })));
+const DashboardSettingsPage = lazyImport(() => import('@/pages/DashboardSettingsPage'), 'DashboardSettingsPage');
+const DashboardFavoritesPage = lazyImport(() => import('@/pages/DashboardFavoritesPage'), 'DashboardFavoritesPage');
+const DashboardUsagePage = lazyImport(() => import('@/pages/DashboardUsagePage'), 'DashboardUsagePage');
 
-const AboutPage = React.lazy(() => import('@/pages/company/AboutPage'));
-const BlogPage = React.lazy(() => import('@/pages/company/BlogPage'));
-const PricingPage = React.lazy(() => import('@/pages/company/PricingPage'));
-const ContactPage = React.lazy(() => import('@/pages/company/ContactPage'));
-const ApiDocsPage = React.lazy(() => import('@/pages/company/ApiDocsPage'));
-const KnowledgeBasePage = React.lazy(() => import('@/pages/company/KnowledgeBasePage'));
-const CareersPage = React.lazy(() => import('@/pages/company/CareersPage'));
-const NotFoundPage = React.lazy(() => import('@/pages/NotFoundPage'));
-const ResetPasswordPage = React.lazy(() => import('@/pages/ResetPasswordPage'));
-const WorkspaceInvitePage = React.lazy(() => import('@/pages/WorkspaceInvitePage'));
+const AboutPage = lazyDefault(() => import('@/pages/company/AboutPage'));
+const BlogPage = lazyDefault(() => import('@/pages/company/BlogPage'));
+const PricingPage = lazyDefault(() => import('@/pages/company/PricingPage'));
+const ContactPage = lazyDefault(() => import('@/pages/company/ContactPage'));
+const ApiDocsPage = lazyDefault(() => import('@/pages/company/ApiDocsPage'));
+const KnowledgeBasePage = lazyDefault(() => import('@/pages/company/KnowledgeBasePage'));
+const CareersPage = lazyDefault(() => import('@/pages/company/CareersPage'));
+const NotFoundPage = lazyDefault(() => import('@/pages/NotFoundPage'));
+const ResetPasswordPage = lazyDefault(() => import('@/pages/ResetPasswordPage'));
+const WorkspaceInvitePage = lazyDefault(() => import('@/pages/WorkspaceInvitePage'));
 
 // ─── Declarative Route Configuration Manifest ─────────────────────────────────
 
@@ -173,7 +173,7 @@ export const routesConfig: RouteObject[] = [
   { path: '/tools/pdf-to-txt', element: <Navigate to="/tools/pdf/to-txt" replace /> },
   { path: '/tools/pdf/compress', element: <ToolRoute section="PDF Compress"><PDFCompressTool /></ToolRoute> },
   { path: '/tools/pdf/merge', element: <ToolRoute section="PDF Merge"><PDFMergerTool /></ToolRoute> },
-  { path: '/tools/pdf/page-grid', element: <ErrorBoundary sectionName="PDF Page Grid"><PDFPageGridPage /></ErrorBoundary> },
+  { path: '/tools/pdf/page-grid', element: <ToolRoute section="PDF Page Grid"><PDFPageGridPage /></ToolRoute> },
   { path: '/tools/pdf/split', element: <ToolRoute section="PDF Split"><PDFSplitTool /></ToolRoute> },
   { path: '/tools/pdf/rotate', element: <ToolRoute section="PDF Rotate"><PDFRotateTool /></ToolRoute> },
   { path: '/tools/pdf/watermark', element: <ToolRoute section="PDF Watermark"><PDFWatermarkTool /></ToolRoute> },

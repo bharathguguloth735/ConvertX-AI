@@ -1,6 +1,6 @@
 import { Component, ErrorInfo, Fragment, ReactNode } from 'react';
 import { AlertTriangle, RefreshCw, Home, ArrowLeft, ShieldCheck } from 'lucide-react';
-import { isChunkLoadError, reloadOnceSafely } from '@/utils/lazyImport';
+import { clearLegacyCachesSafely, isChunkLoadError, reloadOnceSafely } from '@/utils/lazyImport';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -89,6 +89,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   };
 
   handleReload = () => {
+    clearLegacyCachesSafely(true);
     window.location.reload();
   };
 

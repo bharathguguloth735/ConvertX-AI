@@ -82,6 +82,19 @@
       ]
     },
     {
+      "source": "/sw.js",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "application/javascript; charset=utf-8"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=0, must-revalidate"
+        }
+      ]
+    },
+    {
       "source": "/(logo\\.png|logo\\.jpg|all_file_converter\\.png|all_file_converter\\.webp|favicon\\.png|favicon\\.svg|favicon\\.ico|favicon-32\\.png|favicon-192\\.png|favicon-512\\.png)",
       "headers": [
         {
@@ -93,7 +106,7 @@
   ],
   "rewrites": [
     {
-      "source": "/((?!llms\\.txt|robots\\.txt|sitemap\\.xml|manifest\\.json|google[a-z0-9]+\\.html|\\.well-known/).*)",
+      "source": "/((?!assets/|sw\\.js|llms\\.txt|robots\\.txt|sitemap\\.xml|manifest\\.json|google[a-z0-9]+\\.html|\\.well-known/).*)",
       "destination": "/index.html"
     }
   ]

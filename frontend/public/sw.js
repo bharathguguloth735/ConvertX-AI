@@ -1,8 +1,6 @@
-// ConvertXAI — Progressive Web App Service Worker (v3)
-const CACHE_NAME = 'convertxai-v3';
+// ConvertXAI — Progressive Web App Service Worker (v4)
+const CACHE_NAME = 'convertxai-v4';
 const PRECACHE_ASSETS = [
-  '/',
-  '/index.html',
   '/manifest.json',
   '/offline.html',
   '/favicon.png',
@@ -13,7 +11,7 @@ const PRECACHE_ASSETS = [
   '/logo.png',
 ];
 
-// ── Install: Precache shell assets including offline fallback ─────────────────
+// ── Install: Precache offline shell assets ───────────────────────────────────
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
@@ -37,14 +35,16 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// ── Fetch: Network-first for navigation, Cache-first for static assets ────────
+// ── Fetch: Network-first navigation, never cache hashed /assets/ or HTML-as-JS ─
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
 
-  // Skip non-GET requests, API calls, and browser-extension requests
+  // Skip non-GET requests, API calls, immutable hashed /assets/, sw.js, and third-party origins
   if (
     event.request.method !== 'GET' ||
     url.pathname.startsWith('/api/') ||
+    url.pathname.startsWith('/assets/') ||
+    url.pathname === '/sw.js' ||
     url.pathname.startsWith('/docs') ||
     url.pathname.startsWith('/health') ||
     !url.origin.startsWith(self.location.origin)
@@ -52,29 +52,28 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Navigation requests: Network-first → SPA index → offline fallback
+  // Navigation requests: Network-first → offline fallback (never serve stale precached HTML)
   if (event.request.mode === 'navigate') {
     event.respondWith(
       fetch(event.request)
-        .catch(() =>
-          caches.match('/index.html')
-            .then((cached) => cached || caches.match('/offline.html'))
-        )
+        .catch(() => caches.match('/offline.html'))
     );
     return;
   }
 
-  // Static assets (.js, .css, images, fonts): Cache-first, then network + cache
+  // Static public assets (icons, images, manifest): Cache-first, never caching HTML fallbacks
   event.respondWith(
     caches.match(event.request).then((cachedResponse) => {
       if (cachedResponse) {
         return cachedResponse;
       }
       return fetch(event.request).then((networkResponse) => {
+        const contentType = networkResponse.headers.get('content-type') || '';
         if (
           !networkResponse ||
           networkResponse.status !== 200 ||
-          networkResponse.type !== 'basic'
+          networkResponse.type !== 'basic' ||
+          contentType.includes('text/html')
         ) {
           return networkResponse;
         }
@@ -84,7 +83,7 @@ self.addEventListener('fetch', (event) => {
         });
         return networkResponse;
       }).catch(() => {
-        // For image/font requests that fail offline, return a transparent response
+        // For image requests that fail offline, return a transparent response
         if (event.request.destination === 'image') {
           return new Response('', { status: 200, headers: { 'Content-Type': 'image/svg+xml' } });
         }
