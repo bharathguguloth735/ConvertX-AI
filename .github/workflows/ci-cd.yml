@@ -24,7 +24,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4.2.2
+      - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
 
@@ -113,7 +113,7 @@ jobs:
       PYTHONPATH: .
 
     steps:
-      - uses: actions/checkout@v4.2.2
+      - uses: actions/checkout@v7.0.1
 
       - name: Set up Python 3.13
         uses: actions/setup-python@v5
@@ -192,7 +192,7 @@ jobs:
     needs: [lint]
 
     steps:
-      - uses: actions/checkout@v4.2.2
+      - uses: actions/checkout@v7.0.1
 
       - name: Set up Node.js 24
         uses: actions/setup-node@v4
@@ -263,7 +263,7 @@ jobs:
     needs: [frontend-ci]
 
     steps:
-      - uses: actions/checkout@v4.2.2
+      - uses: actions/checkout@v7.0.1
 
       - name: Set up Node.js 24
         uses: actions/setup-node@v4
@@ -316,7 +316,7 @@ jobs:
       packages: write
 
     steps:
-      - uses: actions/checkout@v4.2.2
+      - uses: actions/checkout@v7.0.1
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -375,7 +375,7 @@ jobs:
       url: https://staging.convertxai.com
 
     steps:
-      - uses: actions/checkout@v4.2.2
+      - uses: actions/checkout@v7.0.1
 
       - name: Alembic Auto-Migration (Staging Database)
         run: |
@@ -421,7 +421,7 @@ jobs:
       url: https://convertxai.com
 
     steps:
-      - uses: actions/checkout@v4.2.2
+      - uses: actions/checkout@v7.0.1
 
       - name: Alembic Auto-Migration (Production Database)
         run: |
