@@ -1,0 +1,17 @@
+{
+  "specVersion": "0.91",
+  "entries": [
+    {
+      "identifier": "urn:air:convertx-ai.vercel.app:docs:llms-txt",
+      "displayName": "ConvertXAI Documentation and Tool Catalog",
+      "type": "text/markdown",
+      "description": "Machine-readable directory of ConvertXAI AI document analysis, PDF conversion, OCR, resume, invoice, and media tools.",
+      "url": "https://convertx-ai.vercel.app/llms.txt",
+      "representativeQueries": [
+        "What PDF, OCR, and AI document tools does ConvertXAI offer?",
+        "How do I analyze a document, parse an invoice, or convert a PDF on ConvertXAI?",
+        "Where is the ConvertXAI API documentation and tool catalog?"
+      ]
+    }
+  ]
+}

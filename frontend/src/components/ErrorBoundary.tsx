@@ -1,6 +1,5 @@
 import { Component, ErrorInfo, Fragment, ReactNode } from 'react';
 import { AlertTriangle, RefreshCw, Home, ArrowLeft, ShieldCheck } from 'lucide-react';
-import { captureError } from '@/utils/errorReporter';
 import { isChunkLoadError, reloadOnceSafely } from '@/utils/lazyImport';
 
 interface ErrorBoundaryProps {
@@ -38,9 +37,11 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo) {
     console.error(`ConvertXAI ErrorBoundary [${this.props.sectionName || 'Global'}] caught error:`, error, errorInfo);
-    captureError(error, {
-      sectionName: this.props.sectionName || 'Global',
-      componentStack: errorInfo.componentStack,
+    void import('@/utils/errorReporter').then(({ captureError }) => {
+      captureError(error, {
+        sectionName: this.props.sectionName || 'Global',
+        componentStack: errorInfo.componentStack,
+      });
     });
 
     // If user just clicked "Try Resetting" and the exact same subtree immediately threw again,

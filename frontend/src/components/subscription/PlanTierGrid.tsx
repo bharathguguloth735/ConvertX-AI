@@ -122,7 +122,7 @@ export const PlanTierGrid: React.FC<PlanTierGridProps> = ({
                     <div>
                       <div className="flex items-baseline gap-1.5">
                         <span className="text-2xl font-black text-amber-600">₹99</span>
-                        <span className="text-slate-400 line-through text-xs font-semibold">₹499</span>
+                        <span className="text-slate-600 dark:text-slate-400 line-through text-xs font-semibold">₹499</span>
                         <span className="text-slate-500 text-xs font-medium ml-1">/month</span>
                       </div>
                       <p className="text-[11px] text-amber-700 font-semibold mt-1">
@@ -143,7 +143,7 @@ export const PlanTierGrid: React.FC<PlanTierGridProps> = ({
                   {plan.features.map((f) => (
                     <li
                       key={f.label}
-                      className={`flex items-start gap-1.5 ${f.included ? 'text-slate-700' : 'text-slate-400 line-through'}`}
+                      className={`flex items-start gap-1.5 ${f.included ? 'text-slate-700' : 'text-slate-600 dark:text-slate-400 line-through'}`}
                     >
                       <Check
                         className={`w-3.5 h-3.5 flex-shrink-0 mt-0.5 ${f.included ? 'text-emerald-600 font-bold' : 'text-slate-300'}`}

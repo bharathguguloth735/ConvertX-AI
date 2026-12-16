@@ -44,6 +44,9 @@ export default defineConfig({
     port: 5175,
     strictPort: true,
   },
+  esbuild: {
+    legalComments: 'none',
+  },
   build: {
     chunkSizeWarningLimit: 600,
     rollupOptions: {
@@ -51,9 +54,8 @@ export default defineConfig({
         manualChunks: {
           'vendor-react': ['react', 'react-dom', 'react-dom/client', 'react-router-dom'],
           'vendor-ui': ['lucide-react', 'framer-motion'],
-          'vendor-utils': ['@tanstack/react-query', 'axios', 'zustand', 'date-fns', 'clsx', 'react-hot-toast', 'react-dropzone', 'qrcode'],
+          'vendor-utils': ['@tanstack/react-query', 'axios', 'zustand', 'clsx', 'react-hot-toast'],
           'vendor-i18n': ['i18next', 'react-i18next'],
-          'vendor-sentry': ['@sentry/react'],
           'vendor-pdf': ['pdf-lib'],
           'vendor-charts': ['recharts'],
         },

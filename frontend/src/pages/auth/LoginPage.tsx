@@ -250,7 +250,7 @@ export const LoginPage: React.FC = () => {
           {/* Social Divider */}
           <div className="flex items-center gap-3 my-5">
             <div className="h-px flex-1 bg-slate-200" />
-            <span className="text-[11px] text-slate-400 font-medium">or login with</span>
+            <span className="text-[11px] text-slate-600 dark:text-slate-400 font-medium">or login with</span>
             <div className="h-px flex-1 bg-slate-200" />
           </div>
 

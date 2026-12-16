@@ -56,7 +56,7 @@ describe('ResponsiveBottomNav', () => {
     expect(document.getElementById('mobile-file-browse')).toBeInTheDocument();
   });
 
-  it('opens upload sheet and shows quick jump actions', () => {
+  it('opens upload sheet and shows quick jump actions', async () => {
     render(
       <MemoryRouter initialEntries={['/']}>
         <ResponsiveBottomNav />
@@ -64,7 +64,7 @@ describe('ResponsiveBottomNav', () => {
     );
 
     fireEvent.click(screen.getByLabelText('Upload and Scan Files'));
-    expect(screen.getByText('Upload & Create')).toBeInTheDocument();
+    expect(await screen.findByText('Upload & Create')).toBeInTheDocument();
     expect(screen.getByText('Take Photo / Scan')).toBeInTheDocument();
 
     const sheet = screen.getByTestId('mobile-quick-upload-sheet');
@@ -81,7 +81,7 @@ describe('ResponsiveBottomNav', () => {
     expect(mockNavigate).toHaveBeenCalledWith('/tools/pdf/edit', expect.anything());
   });
 
-  it('opens conversion options when a file is selected and handles camera fallback', () => {
+  it('opens conversion options when a file is selected and handles camera fallback', async () => {
     render(
       <MemoryRouter initialEntries={['/tools']}>
         <ResponsiveBottomNav />
@@ -92,7 +92,7 @@ describe('ResponsiveBottomNav', () => {
     const pdfFile = new File(['%PDF-1.4'], 'contract.pdf', { type: 'application/pdf' });
     fireEvent.change(fileInput, { target: { files: [pdfFile] } });
 
-    expect(screen.getByText('Convert File')).toBeInTheDocument();
+    expect(await screen.findByText('Convert File')).toBeInTheDocument();
     expect(screen.getByText('contract.pdf')).toBeInTheDocument();
     expect(screen.getByText('Microsoft Word')).toBeInTheDocument();
 

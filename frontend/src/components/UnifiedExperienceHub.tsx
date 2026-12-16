@@ -144,11 +144,8 @@ export const WorkspaceHubNavButton: React.FC<WorkspaceHubNavButtonProps> = ({
 
   const isRecentTouch = () => Date.now() - lastTouchAtRef.current < 1200;
 
-  useEffect(() => {
-    if (buttonRef.current && buttonRef.current.offsetWidth > 0) {
-      workspaceHubAnchor.current = buttonRef.current;
-    }
-  });
+  // Anchor is captured directly on pointer/click interaction (handleMouseEnter, handleTouchStart, handleClick)
+  // or lazily resolved when the hub opens, avoiding forced reflows on initial mount.
 
   const handleMouseEnter = () => {
     if (isTouchOrMobileViewport() || isRecentTouch()) {
@@ -256,12 +253,17 @@ export const UnifiedExperienceHub: React.FC = () => {
 
   const targetAnchorRef = useRef<HTMLElement | null>(null);
 
-  const visibleTrigger = getVisibleWorkspaceHubTrigger();
-  if (visibleTrigger) {
-    targetAnchorRef.current = visibleTrigger;
+  if (workspaceHubAnchor.current && workspaceHubAnchor.current.isConnected) {
+    targetAnchorRef.current = workspaceHubAnchor.current;
+  } else if (isHubOpen) {
+    const visibleTrigger = getVisibleWorkspaceHubTrigger();
+    if (visibleTrigger) {
+      targetAnchorRef.current = visibleTrigger;
+    }
   }
 
   useEffect(() => {
+    if (!isHubOpen) return;
     const syncAnchor = () => {
       const el = getVisibleWorkspaceHubTrigger();
       if (el) {

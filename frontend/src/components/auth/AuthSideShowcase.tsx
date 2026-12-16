@@ -46,7 +46,7 @@ export const AuthSideShowcase: React.FC = () => {
           </div>
           <div>
             <p className="text-xs font-bold text-slate-800 leading-tight">100+ Formats</p>
-            <p className="text-[10px] text-slate-500">PDF, DOCX, MP4, MP3</p>
+            <p className="text-[10px] text-slate-600">PDF, DOCX, MP4, MP3</p>
           </div>
         </div>
 
@@ -56,7 +56,7 @@ export const AuthSideShowcase: React.FC = () => {
           </div>
           <div>
             <p className="text-xs font-bold text-slate-800 leading-tight">AI Neural Engine</p>
-            <p className="text-[10px] text-slate-500">Summarize & Insights</p>
+            <p className="text-[10px] text-slate-600">Summarize &amp; Insights</p>
           </div>
         </div>
 
@@ -66,7 +66,7 @@ export const AuthSideShowcase: React.FC = () => {
           </div>
           <div>
             <p className="text-xs font-bold text-slate-800 leading-tight">100% Private</p>
-            <p className="text-[10px] text-slate-500">Auto-delete after 1h</p>
+            <p className="text-[10px] text-slate-600">Auto-delete after 1h</p>
           </div>
         </div>
 
@@ -76,7 +76,7 @@ export const AuthSideShowcase: React.FC = () => {
           </div>
           <div>
             <p className="text-xs font-bold text-slate-800 leading-tight">Zero Loss Quality</p>
-            <p className="text-[10px] text-slate-500">Crystal-clear results</p>
+            <p className="text-[10px] text-slate-600">Crystal-clear results</p>
           </div>
         </div>
       </div>

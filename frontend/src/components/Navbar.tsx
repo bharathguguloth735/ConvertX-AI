@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { X, Menu, LogOut } from 'lucide-react';
@@ -26,22 +26,50 @@ export const Navbar: React.FC = () => {
   );
   const navRef = useRef<HTMLElement>(null);
 
-  useLayoutEffect(() => {
+  useEffect(() => {
+    const getFallback = () =>
+      typeof window !== 'undefined' && window.innerWidth < 1024
+        ? scrolled
+          ? 54
+          : 58
+        : scrolled
+          ? 60
+          : 64;
+
+    const el = navRef.current;
+    if (!el) {
+      setNavHeight(getFallback());
+      return;
+    }
+
+    if (typeof ResizeObserver !== 'undefined') {
+      const observer = new ResizeObserver((entries) => {
+        const entry = entries[0];
+        const blockSize = entry?.borderBoxSize?.[0]?.blockSize ?? entry?.contentRect?.height ?? 0;
+        const next = blockSize > 0 ? Math.round(blockSize) : getFallback();
+        setNavHeight((prev) => (prev === next ? prev : next));
+      });
+      observer.observe(el);
+      return () => observer.disconnect();
+    }
+
+    let rafId = 0;
     const syncNavHeight = () => {
-      const measured = navRef.current?.getBoundingClientRect().height || 0;
-      const fallback =
-        typeof window !== 'undefined' && window.innerWidth < 1024
-          ? scrolled
-            ? 54
-            : 58
-          : scrolled
-            ? 60
-            : 64;
-      setNavHeight(measured > 0 ? Math.round(measured) : fallback);
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => {
+        rafId = 0;
+        const measured = navRef.current?.getBoundingClientRect().height || 0;
+        const next = measured > 0 ? Math.round(measured) : getFallback();
+        setNavHeight((prev) => (prev === next ? prev : next));
+      });
     };
+
     syncNavHeight();
-    window.addEventListener('resize', syncNavHeight);
-    return () => window.removeEventListener('resize', syncNavHeight);
+    window.addEventListener('resize', syncNavHeight, { passive: true });
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', syncNavHeight);
+    };
   }, [scrolled]);
 
   useEffect(() => {
@@ -202,6 +230,9 @@ export const Navbar: React.FC = () => {
           <img
             src="/logo.png"
             alt="ConvertXAI Logo"
+            width={36}
+            height={36}
+            decoding="async"
             className="w-8 h-8 xl:w-9 xl:h-9 object-contain group-hover:scale-105 transition-transform drop-shadow-sm shrink-0"
           />
           <span className="font-black text-base sm:text-lg lg:text-xl tracking-tight text-slate-900 dark:text-white whitespace-nowrap">
@@ -216,7 +247,7 @@ export const Navbar: React.FC = () => {
             onClick={handleHomeOrBrandClick}
             className={`inline-flex items-center gap-1.5 py-1.5 px-2 xl:px-2.5 rounded-lg transition-colors whitespace-nowrap shrink-0 ${
               location.pathname === '/'
-                ? 'text-brand-600 dark:text-brand-400 bg-brand-50 dark:bg-brand-950/60 font-semibold'
+                ? 'text-brand-700 dark:text-brand-400 bg-brand-50 dark:bg-brand-950/60 font-semibold'
                 : 'hover:text-brand-600 dark:hover:text-brand-400 hover:bg-slate-100/80 dark:hover:bg-slate-800/80'
             }`}
           >

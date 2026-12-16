@@ -95,6 +95,10 @@ export const Footer: React.FC = () => {
               <img
                 src="/logo.png"
                 alt="ConvertXAI Logo"
+                width={36}
+                height={36}
+                loading="lazy"
+                decoding="async"
                 className="w-9 h-9 object-contain group-hover:scale-105 transition-transform drop-shadow-sm"
               />
               <span className="font-black text-xl tracking-tight text-slate-900 dark:text-white">

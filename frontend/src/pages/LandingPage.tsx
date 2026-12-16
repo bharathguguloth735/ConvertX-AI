@@ -416,7 +416,7 @@ const HeroAndToolsSection: React.FC = () => {
         {/* Unified Search & Category Controls — Responsive Box Designer (PC & Mobile) */}
         <motion.div
           id="search-category-designer-box"
-          initial={{ opacity: 0, y: 10 }}
+          initial={false}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.3, delay: 0.05 }}
           className="w-fit max-w-full mx-auto mb-4 sm:mb-6 px-2 sm:px-0"
@@ -700,7 +700,7 @@ const PlatformOverviewSection: React.FC = () => {
       desc: 'Format passport photos and signatures for UPSC, SSC, JEE, NEET, and state portals with exact pixel and KB targets.',
       route: '/tools/image/exam-resizer',
       cta: 'Open Exam & Image Tools',
-      accent: 'text-emerald-600 dark:text-emerald-400',
+      accent: 'text-emerald-700 dark:text-emerald-400',
     },
     {
       title: 'Media & Batch Processing',
@@ -708,7 +708,7 @@ const PlatformOverviewSection: React.FC = () => {
       desc: 'Convert multiple files in parallel ZIP batches, merge audio or video clips, create GIFs, and export social clips cleanly.',
       route: '/tools/batch-converter',
       cta: 'Open Batch & Media',
-      accent: 'text-amber-600 dark:text-amber-400',
+      accent: 'text-amber-800 dark:text-amber-400',
     },
   ];
 
@@ -778,17 +778,17 @@ const HowItWorksSection: React.FC = () => {
     {
       title: t('landing.step1Title', '1. Upload Your File'),
       desc: t('landing.step1Desc', 'Simply drag and drop your document, image, or media file into our secure, intuitive upload zone.'),
-      img: "/steps/step_1.jpg",
+      img: "/steps/step_1.webp",
     },
     {
       title: t('landing.step2Title', '2. Process & Convert'),
       desc: t('landing.step2Desc', 'Select from over 50+ AI-powered tools to instantly convert, compress, edit, or analyze your file.'),
-      img: "/steps/step_2.jpg",
+      img: "/steps/step_2.webp",
     },
     {
       title: t('landing.step3Title', '3. Download Instantly'),
       desc: t('landing.step3Desc', 'Grab your perfectly processed file in seconds. All original formatting and quality are perfectly preserved.'),
-      img: "/steps/step_3.jpg",
+      img: "/steps/step_3.webp",
     },
   ];
 
@@ -823,6 +823,10 @@ const HowItWorksSection: React.FC = () => {
                   <img
                     src={step.img}
                     alt={step.title}
+                    width={720}
+                    height={402}
+                    loading="lazy"
+                    decoding="async"
                     className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
                   />
                   {/* Floating Number */}

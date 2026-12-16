@@ -12,6 +12,7 @@ import { useDarkMode } from '../hooks/useMobileDetect';
 import apiClient from '@/api/client';
 import { executeSmartBack } from '@/utils/navigationTracker';
 import { NotificationCenter } from '@/components/NotificationCenter';
+import '../mobile.css';
 
 /* ─── Bottom Navigation ──────────────────────────────────────────────────────── */
 

@@ -1,19 +1,20 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App.tsx'
-import './preloader.css'
 import './index.css'
-import './mobile/mobile.css'
 import { I18nextProvider } from 'react-i18next'
 import i18n from './i18n/config'
 import { initWebVitals } from './utils/webVitals'
-import { initErrorReporter } from './utils/errorReporter'
 import { initDevAccessibility } from './utils/devAccessibility'
 
 // Initialize real-user Web Vitals monitoring (CLS, LCP, INP, FCP, TTFB)
 if (typeof window !== 'undefined') {
   initWebVitals();
-  initErrorReporter();
+  if (import.meta.env.VITE_SENTRY_DSN) {
+    void import('./utils/errorReporter').then(({ initErrorReporter }) => {
+      initErrorReporter();
+    });
+  }
   if (import.meta.env.DEV) {
     initDevAccessibility();
   }

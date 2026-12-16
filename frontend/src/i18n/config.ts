@@ -8,14 +8,20 @@ import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
 
 import en from './locales/en.json';
-import hi from './locales/hi.json';
-import te from './locales/te.json';
 
-const localeModules = import.meta.glob<Record<string, unknown>>('./locales/*.json', { eager: true });
-const resolveLocale = (code: string, fallback: Record<string, unknown> = en) => {
-  const mod = localeModules[`./locales/${code}.json`];
-  if (!mod) return fallback;
-  return ((mod as { default?: Record<string, unknown> }).default ?? mod) || fallback;
+const localeLoaders = import.meta.glob<{ default?: Record<string, unknown> } | Record<string, unknown>>('./locales/*.json');
+
+const loadLocale = async (code: string): Promise<void> => {
+  if (!code || code === 'en' || i18n.hasResourceBundle(code, 'translation')) return;
+  const loader = localeLoaders[`./locales/${code}.json`];
+  if (!loader) return;
+  try {
+    const mod = await loader();
+    const bundle = ((mod as { default?: Record<string, unknown> }).default ?? mod) || en;
+    i18n.addResourceBundle(code, 'translation', bundle, true, true);
+  } catch (err) {
+    console.warn(`Failed to lazy-load locale "${code}":`, err);
+  }
 };
 
 /** LocalStorage key for persisting user language preference. */
@@ -75,13 +81,6 @@ i18n
   .init({
     resources: {
       en: { translation: en },
-      hi: { translation: hi },
-      te: { translation: te },
-      es: { translation: resolveLocale('es') },
-      fr: { translation: resolveLocale('fr') },
-      de: { translation: resolveLocale('de') },
-      ja: { translation: resolveLocale('ja') },
-      ar: { translation: resolveLocale('ar') },
     },
     lng: initialLanguage,
     fallbackLng: 'en',
@@ -94,6 +93,10 @@ i18n
       escapeValue: false,
     },
   });
+
+if (initialLanguage !== 'en') {
+  void loadLocale(initialLanguage);
+}
 
 if (typeof document !== 'undefined') {
   document.documentElement.lang = initialLanguage;
@@ -109,10 +112,15 @@ if (typeof document !== 'undefined') {
 export const changeLanguage = async (lng: string): Promise<void> => {
   try {
     localStorage.setItem(STORAGE_LANG_KEY, lng);
-    await i18n.changeLanguage(lng);
     if (typeof document !== 'undefined') {
       document.documentElement.lang = lng;
       document.documentElement.dir = lng === 'ar' ? 'rtl' : 'ltr';
+    }
+    const initialSwitch = i18n.changeLanguage(lng);
+    await loadLocale(lng);
+    await initialSwitch;
+    if (i18n.language === lng && lng !== 'en') {
+      await i18n.changeLanguage(lng);
     }
   } catch (err) {
     console.warn('Failed to switch language:', err);

@@ -1,10 +1,15 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useCallback, Suspense } from 'react';
 import { useLocation, Link, useNavigate } from 'react-router-dom';
 import { Home, Wrench, MessageSquare, User, Upload } from 'lucide-react';
-import { MobileCameraModal } from './navbar/MobileCameraModal';
-import { MobileQuickUploadSheet } from './navbar/MobileQuickUploadSheet';
 import { useAutoCameraScanner } from '@/hooks/useAutoCameraScanner';
 import type { AlignedCaptureResult } from '@/utils/documentScanner';
+
+const MobileCameraModal = React.lazy(() =>
+  import('./navbar/MobileCameraModal').then((m) => ({ default: m.MobileCameraModal }))
+);
+const MobileQuickUploadSheet = React.lazy(() =>
+  import('./navbar/MobileQuickUploadSheet').then((m) => ({ default: m.MobileQuickUploadSheet }))
+);
 import {
   registerCameraStream,
   releaseStreamTracks,
@@ -247,57 +252,65 @@ export const ResponsiveBottomNav: React.FC = () => {
         aria-label="Select files from device"
       />
 
-      <MobileCameraModal
-        open={cameraModalOpen}
-        capturedPhoto={capturedPhoto}
-        cameraLoading={cameraLoading}
-        cameraError={cameraError}
-        shutterFlash={shutterFlash}
-        activeFacingMode={activeFacingMode}
-        videoRef={videoRef}
-        scannerState={{
-          detection,
-          corners: smoothedCorners,
-          videoSize,
-          isSteady,
-          stabilityProgress,
-          awaitingNewItem,
-        }}
-        onResetCaptureLock={resetCaptureLock}
-        onToggleFacingMode={() => {
-          const next = activeFacingMode === 'environment' ? 'user' : 'environment';
-          setActiveFacingMode(next);
-          startCamera(next);
-        }}
-        onStopCamera={stopCamera}
-        onRetryCamera={(facing) => startCamera(facing)}
-        onCapturePhoto={capturePhoto}
-        onRetakePhoto={() => {
-          setCapturedPhoto(null);
-          setCapturedFile(null);
-          resetCaptureLock();
-          startCamera(activeFacingMode);
-        }}
-        onUseCapturedPhoto={handleUseCapturedPhoto}
-      />
+      {cameraModalOpen && (
+        <Suspense fallback={null}>
+          <MobileCameraModal
+            open={cameraModalOpen}
+            capturedPhoto={capturedPhoto}
+            cameraLoading={cameraLoading}
+            cameraError={cameraError}
+            shutterFlash={shutterFlash}
+            activeFacingMode={activeFacingMode}
+            videoRef={videoRef}
+            scannerState={{
+              detection,
+              corners: smoothedCorners,
+              videoSize,
+              isSteady,
+              stabilityProgress,
+              awaitingNewItem,
+            }}
+            onResetCaptureLock={resetCaptureLock}
+            onToggleFacingMode={() => {
+              const next = activeFacingMode === 'environment' ? 'user' : 'environment';
+              setActiveFacingMode(next);
+              startCamera(next);
+            }}
+            onStopCamera={stopCamera}
+            onRetryCamera={(facing) => startCamera(facing)}
+            onCapturePhoto={capturePhoto}
+            onRetakePhoto={() => {
+              setCapturedPhoto(null);
+              setCapturedFile(null);
+              resetCaptureLock();
+              startCamera(activeFacingMode);
+            }}
+            onUseCapturedPhoto={handleUseCapturedPhoto}
+          />
+        </Suspense>
+      )}
 
-      <MobileQuickUploadSheet
-        open={modalOpen}
-        selectedFile={selectedFileForConvert}
-        selectedFiles={selectedFilesForConvert}
-        pathname={pathname}
-        onClose={() => setModalOpen(false)}
-        onClearFile={() => {
-          setSelectedFileForConvert(null);
-          setSelectedFilesForConvert([]);
-        }}
-        onOpenCamera={() => {
-          setModalOpen(false);
-          setCameraModalOpen(true);
-          startCamera(activeFacingMode);
-        }}
-        onNavigate={(path, state) => navigate(path, state ? { state } : undefined)}
-      />
+      {modalOpen && (
+        <Suspense fallback={null}>
+          <MobileQuickUploadSheet
+            open={modalOpen}
+            selectedFile={selectedFileForConvert}
+            selectedFiles={selectedFilesForConvert}
+            pathname={pathname}
+            onClose={() => setModalOpen(false)}
+            onClearFile={() => {
+              setSelectedFileForConvert(null);
+              setSelectedFilesForConvert([]);
+            }}
+            onOpenCamera={() => {
+              setModalOpen(false);
+              setCameraModalOpen(true);
+              startCamera(activeFacingMode);
+            }}
+            onNavigate={(path, state) => navigate(path, state ? { state } : undefined)}
+          />
+        </Suspense>
+      )}
 
       <nav
         id="responsive-bottom-nav"

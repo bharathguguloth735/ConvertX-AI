@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { WifiOff, Wifi, AlertTriangle, RefreshCw, Download, X } from 'lucide-react';
 import { LOW_NETWORK_LATENCY_MS, useNetworkStore } from '@/store/networkStore';
 
@@ -26,6 +26,7 @@ export const OfflineBanner: React.FC = () => {
   const setBannerHeight = useNetworkStore((s) => s.setBannerHeight);
 
   const bannerRef = useRef<HTMLElement | null>(null);
+  const hasWrittenVarRef = useRef(false);
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isInstallDismissed, setIsInstallDismissed] = useState<boolean>(false);
 
@@ -104,10 +105,14 @@ export const OfflineBanner: React.FC = () => {
 
   const syncBannerHeight = useCallback(() => {
     if (!hasActiveBanner || !bannerRef.current) {
-      setBannerHeight(0);
-      document.documentElement.style.setProperty('--network-banner-height', '0px');
+      if (hasWrittenVarRef.current) {
+        setBannerHeight(0);
+        document.documentElement.style.setProperty('--network-banner-height', '0px');
+        hasWrittenVarRef.current = false;
+      }
       return;
     }
+    hasWrittenVarRef.current = true;
     const measured =
       bannerRef.current.getBoundingClientRect().height || bannerRef.current.offsetHeight || 0;
     const nextHeight = Math.ceil(measured);
@@ -115,14 +120,12 @@ export const OfflineBanner: React.FC = () => {
     document.documentElement.style.setProperty('--network-banner-height', `${nextHeight}px`);
   }, [hasActiveBanner, setBannerHeight]);
 
-  useLayoutEffect(() => {
-    syncBannerHeight();
+  useEffect(() => {
     if (!hasActiveBanner || !bannerRef.current) {
-      return () => {
-        setBannerHeight(0);
-        document.documentElement.style.setProperty('--network-banner-height', '0px');
-      };
+      syncBannerHeight();
+      return;
     }
+    syncBannerHeight();
 
     const el = bannerRef.current;
     let observer: ResizeObserver | null = null;
@@ -144,8 +147,11 @@ export const OfflineBanner: React.FC = () => {
         observer.disconnect();
       }
       window.removeEventListener('resize', syncBannerHeight);
-      setBannerHeight(0);
-      document.documentElement.style.setProperty('--network-banner-height', '0px');
+      if (hasWrittenVarRef.current) {
+        setBannerHeight(0);
+        document.documentElement.style.setProperty('--network-banner-height', '0px');
+        hasWrittenVarRef.current = false;
+      }
     };
   }, [hasActiveBanner, syncBannerHeight, setBannerHeight, status, effectiveType, latencyMs, isChecking]);
 

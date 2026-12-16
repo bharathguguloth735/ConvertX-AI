@@ -313,7 +313,7 @@ export const PricingPage: React.FC = () => {
                       <div>
                         <div className="flex items-baseline gap-2">
                           <span className="text-3xl font-black text-amber-600">₹99</span>
-                          <span className="text-slate-400 line-through text-sm font-semibold">₹499</span>
+                          <span className="text-slate-600 dark:text-slate-400 line-through text-sm font-semibold">₹499</span>
                           <span className="text-slate-500 text-sm font-medium ml-1">/month</span>
                         </div>
                         <p className="text-[11px] text-amber-700 font-semibold mt-1">
@@ -335,7 +335,7 @@ export const PricingPage: React.FC = () => {
                     {plan.features.map((f) => (
                       <li
                         key={f.label}
-                        className={`flex items-start gap-2 text-xs sm:text-sm font-medium ${f.included ? 'text-slate-700' : 'text-slate-400 line-through'
+                        className={`flex items-start gap-2 text-xs sm:text-sm font-medium ${f.included ? 'text-slate-700' : 'text-slate-600 dark:text-slate-400 line-through'
                           }`}
                       >
                         <Check

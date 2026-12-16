@@ -1,0 +1,42 @@
+# ConvertXAI
+
+> ConvertXAI is a fast, privacy-first online workspace for AI document analysis, PDF conversion and editing, OCR text extraction, resume optimization, invoice parsing, and image, audio, and video processing.
+
+ConvertXAI runs browser-ready utilities and cloud AI pipelines without watermarks. Visitors can use core document, PDF, exam image, and media tools directly or explore developer API documentation.
+
+## Core Platform & Discovery
+
+- [Home](https://convertx-ai.vercel.app/): Interactive ConvertXAI landing page with quick search across 50+ AI and file conversion tools.
+- [All Tools Catalog](https://convertx-ai.vercel.app/tools): Complete searchable directory of PDF, AI, image, audio, video, and batch conversion tools.
+- [Batch Converter](https://convertx-ai.vercel.app/tools/batch-converter): Convert and process multiple documents or images together in a single batch workflow.
+- [Pricing & Plans](https://convertx-ai.vercel.app/pricing): Compare Free, Pro, and Team usage limits, AI credits, and workspace plans.
+- [Developer API Docs](https://convertx-ai.vercel.app/docs): REST API endpoints, authentication details, and integration examples.
+- [Knowledge Base & Help](https://convertx-ai.vercel.app/help): Guides, FAQs, and troubleshooting for file formats and processing limits.
+
+## AI Document & Intelligence Tools
+
+- [AI Document Analyzer](https://convertx-ai.vercel.app/tools/ai/analyzer): Extract structured summaries, key entities, tables, and insights from uploaded documents and images.
+- [Ask Your Document](https://convertx-ai.vercel.app/tools/ai/ask): Interactive document Q&A chat grounded in your uploaded PDF or office file.
+- [AI Document Classifier](https://convertx-ai.vercel.app/tools/ai/classify): Automatically categorize and tag incoming documents by document type.
+- [Invoice AI](https://convertx-ai.vercel.app/tools/ai/invoice): Parse invoice line items, totals, dates, vendors, and tax fields into structured exports.
+- [Resume AI](https://convertx-ai.vercel.app/tools/ai/resume): Analyze resumes for structure, clarity, keyword coverage, and role tailoring suggestions.
+- [AI Translator](https://convertx-ai.vercel.app/tools/ai/translate): Translate document content while preserving layout and terminology across multiple languages.
+- [Audio Transcription](https://convertx-ai.vercel.app/tools/transcribe): Transcribe speech from audio and video files into editable text.
+
+## PDF, OCR & Image Tools
+
+- [PDF Converter](https://convertx-ai.vercel.app/tools/pdf/convert): Convert PDFs to Word, Excel, PowerPoint, Markdown, TXT, and JPG formats.
+- [PDF Editor & Sign Studio](https://convertx-ai.vercel.app/tools/pdf/edit): Edit PDF text, fill forms, add signatures, and redact sensitive content.
+- [PDF Compress](https://convertx-ai.vercel.app/tools/pdf/compress): Reduce PDF file size while retaining readable typography and graphics.
+- [PDF Merge](https://convertx-ai.vercel.app/tools/pdf/merge): Combine multiple PDF documents into one ordered file.
+- [PDF Split](https://convertx-ai.vercel.app/tools/pdf/split): Split PDFs by page range or extract individual pages.
+- [OCR Text Extraction](https://convertx-ai.vercel.app/tools/ocr): Extract selectable text from scanned PDFs and photos.
+- [Exam Photo & Signature Resizer](https://convertx-ai.vercel.app/tools/image/exam-resizer): Resize photos and signatures to exact KB, pixel, and aspect-ratio requirements.
+- [Image Converter & Compressor](https://convertx-ai.vercel.app/tools/image/convert): Convert and compress JPG, PNG, and WebP images.
+
+## Optional
+
+- [About ConvertXAI](https://convertx-ai.vercel.app/about): Company mission, architecture, and platform overview.
+- [Privacy Policy](https://convertx-ai.vercel.app/privacy): Data handling, auto-deletion, and security practices.
+- [Terms of Service](https://convertx-ai.vercel.app/terms): Acceptable use and subscription terms.
+- [Accessibility Statement](https://convertx-ai.vercel.app/accessibility): Commitment to accessible contrast, keyboard navigation, and screen-reader support.

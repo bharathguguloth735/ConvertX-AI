@@ -373,7 +373,7 @@ const AllToolsPage: React.FC = () => {
                     </span>
                   ))}
                   {tool.acceptedFormats.length > 3 && (
-                    <span className="text-[10px] sm:text-xs text-slate-400 font-medium">+{tool.acceptedFormats.length - 3}</span>
+                    <span className="text-[10px] sm:text-xs text-slate-600 dark:text-slate-400 font-medium">+{tool.acceptedFormats.length - 3}</span>
                   )}
                 </div>
                 <ArrowRight className="w-3.5 h-3.5 text-brand-600 dark:text-brand-400 opacity-60 sm:opacity-0 sm:group-hover:opacity-100 group-hover:translate-x-0.5 transition-all flex-shrink-0 ml-1" />
