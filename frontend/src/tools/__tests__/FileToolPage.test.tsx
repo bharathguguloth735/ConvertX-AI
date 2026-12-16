@@ -85,5 +85,42 @@ describe('FileToolPage Security Footer', () => {
     expect(footer).toHaveTextContent('Zero-Retention Policy');
     expect(footer).not.toHaveTextContent('Auto-deletes in 2 hours');
     expect(footer).not.toHaveTextContent('•');
+    expect(screen.queryByRole('button', { name: /^Open certificate\.png$/i })).toBeNull();
+  });
+
+  it('shows Open verification preview modal for uploaded video tools and closes only modal on Escape', async () => {
+    const createObjectUrlMock = vi.fn(() => 'blob:mock-video');
+    const revokeObjectUrlMock = vi.fn();
+    Object.defineProperty(URL, 'createObjectURL', { configurable: true, writable: true, value: createObjectUrlMock });
+    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, writable: true, value: revokeObjectUrlMock });
+
+    const { container } = render(
+      <MemoryRouter>
+        <FileToolPage
+          title="Video Converter"
+          description="Convert video between formats"
+          icon="🎬"
+          acceptedFormats={['mp4', 'mov']}
+          endpoint="/video/convert"
+          previewType="video"
+        />
+      </MemoryRouter>
+    );
+
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const videoFile = new File(['mp4-bytes'], 'demo_clip.mp4', { type: 'video/mp4' });
+    fireEvent.change(input, { target: { files: [videoFile] } });
+
+    const openBtn = await waitFor(() => screen.getByRole('button', { name: /^Open demo_clip\.mp4$/i }));
+    expect(screen.getByRole('button', { name: /^Open demo_clip\.mp4 in new tab$/i })).toBeInTheDocument();
+
+    fireEvent.click(openBtn);
+    expect(await screen.findByRole('dialog', { name: /Video Preview: demo_clip\.mp4/i })).toBeInTheDocument();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    expect(screen.getByText('demo_clip.mp4')).toBeInTheDocument();
   });
 });

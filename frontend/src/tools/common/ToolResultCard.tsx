@@ -4,8 +4,9 @@ import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   CheckCircle2, Zap, Download, Check, Copy, RefreshCw, FileText,
-  ShieldCheck, Lock, ChevronLeft, ChevronRight, Maximize2, Minimize2, Code2, Eye
+  ShieldCheck, Lock, ChevronLeft, ChevronRight, Maximize2, Minimize2, Code2, Eye, ExternalLink
 } from 'lucide-react';
+import { VideoPreviewModal, openVideoSourceInNewTab } from '../video/components/VideoPreviewModal';
 import { getDownloadUrlWithToken } from '@/utils/downloadHelper';
 import { copyTextToClipboard } from '@/utils/clipboard';
 import { buildFinalFilename } from './CustomOutputNameField';
@@ -135,6 +136,8 @@ export interface ToolResultCardProps {
   showSecurityFooter?: boolean;
   toolId?: string;
   toolName?: string;
+  isVideoPreviewOpen?: boolean;
+  onVideoPreviewOpenChange?: (open: boolean) => void;
 }
 
 export const ToolResultCard: React.FC<ToolResultCardProps> = ({
@@ -150,6 +153,8 @@ export const ToolResultCard: React.FC<ToolResultCardProps> = ({
   showSecurityFooter = true,
   toolId,
   toolName,
+  isVideoPreviewOpen,
+  onVideoPreviewOpenChange,
 }) => {
   const { t } = useTranslation();
   const gate = useToolSubscriptionGate(toolId, toolName);
@@ -158,7 +163,17 @@ export const ToolResultCard: React.FC<ToolResultCardProps> = ({
   const [selectedPreviewPage, setSelectedPreviewPage] = useState<'all' | number>('all');
   const [isPreviewExpanded, setIsPreviewExpanded] = useState(false);
   const [mdViewMode, setMdViewMode] = useState<'formatted' | 'raw'>('raw');
+  const [internalVideoModalOpen, setInternalVideoModalOpen] = useState(false);
   const navigate = useNavigate();
+
+  const resolvedVideoModalOpen = isVideoPreviewOpen ?? internalVideoModalOpen;
+  const setVideoModalOpen = (open: boolean) => {
+    if (onVideoPreviewOpenChange) {
+      onVideoPreviewOpenChange(open);
+    } else {
+      setInternalVideoModalOpen(open);
+    }
+  };
 
   const fallbackName = String(result.filename || 'converted_file');
   const serverExt = fallbackName.includes('.') ? fallbackName.split('.').pop()?.toLowerCase() : undefined;
@@ -437,6 +452,45 @@ export const ToolResultCard: React.FC<ToolResultCardProps> = ({
 
         {/* Custom Result Content (e.g. Split Parts list) */}
         {resultRenderer ? (resultRenderer as any)(result) : null}
+
+        {/* Video Output Verification Actions (Video outputs only) */}
+        {Boolean(result.download_url) && !gate.isSubscriptionLocked && /\.(mp4|mov|avi|mkv|webm)$/i.test(effectiveFilename) && (() => {
+          const videoDownloadUrl = getDownloadUrlWithToken(String(result.download_url), effectiveFilename);
+          return (
+            <>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setVideoModalOpen(true)}
+                  aria-label={`Open ${effectiveFilename}`}
+                  className="flex-1 py-2.5 px-3 rounded-xl border border-rose-200 dark:border-rose-800 bg-rose-50/90 dark:bg-rose-950/50 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer"
+                >
+                  <Eye className="w-3.5 h-3.5 shrink-0" />
+                  <span>Open Output Video</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openVideoSourceInNewTab(videoDownloadUrl)}
+                  aria-label={`Open ${effectiveFilename} in new tab`}
+                  title="Open in New Tab"
+                  className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-950/50 hover:border-rose-200 text-slate-700 dark:text-slate-200 transition cursor-pointer shrink-0"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <VideoPreviewModal
+                isOpen={resolvedVideoModalOpen}
+                title={effectiveFilename}
+                previewUrl={videoDownloadUrl}
+                badgeText="Processed Video"
+                sizeBytes={typeof result.size === 'number' ? result.size : null}
+                subtitle="Output Video Verification"
+                onOpenInNewTab={() => openVideoSourceInNewTab(videoDownloadUrl)}
+                onClose={() => setVideoModalOpen(false)}
+              />
+            </>
+          );
+        })()}
 
         {/* Primary Download Button with Swiss Crimson (gated at download if tool requires subscription) */}
         {result.download_url && (

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { ToolResultCard } from '../ToolResultCard';
 
@@ -206,5 +206,32 @@ describe('ToolResultCard', () => {
 
     expect(document.getElementById('download-result-btn')).toBeInTheDocument();
     expect(screen.queryByTestId('subscription-download-gate')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Open Output Video/i })).not.toBeInTheDocument();
+  });
+
+  it('shows Open Output Video verification modal for video outputs only', () => {
+    render(
+      <MemoryRouter>
+        <ToolResultCard
+          result={{
+            filename: 'trimmed_clip.mp4',
+            download_url: '/api/files/download/999/trimmed_clip.mp4',
+            size: 5242880,
+            processing_time_sec: 1.2,
+          }}
+          targetExtension="mp4"
+          onCopyLink={vi.fn()}
+          isCopied={false}
+          onReset={vi.fn()}
+        />
+      </MemoryRouter>
+    );
+
+    const openBtn = screen.getByRole('button', { name: /^Open trimmed_clip\.mp4$/i });
+    expect(openBtn).toHaveTextContent(/Open Output Video/i);
+    expect(screen.getByRole('button', { name: /^Open trimmed_clip\.mp4 in new tab$/i })).toBeInTheDocument();
+
+    fireEvent.click(openBtn);
+    expect(screen.getByRole('dialog', { name: /Video Preview: trimmed_clip\.mp4/i })).toBeInTheDocument();
   });
 });

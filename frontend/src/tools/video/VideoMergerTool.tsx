@@ -1,12 +1,12 @@
 import React, { useState, useCallback, useEffect } from 'react';
-import { createPortal } from 'react-dom';
 import { useDropzone } from 'react-dropzone';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   X, Video, CheckCircle, Download, RefreshCw,
   Loader2, ArrowUp, ArrowDown, Plus, Sliders,
-  Eye, ExternalLink, ChevronLeft, ChevronRight
+  Eye, ExternalLink
 } from 'lucide-react';
+import { VideoPreviewModal, openVideoSourceInNewTab } from './components/VideoPreviewModal';
 import { uploadWithProgress } from '@/api/client';
 import toast from 'react-hot-toast';
 import { getDownloadUrlWithToken } from '@/utils/downloadHelper';
@@ -80,20 +80,8 @@ export const VideoMergerTool: React.FC = () => {
     };
   }, [previewTarget, files, result, customFilename, outputFormat]);
 
-  useEffect(() => {
-    if (!previewTarget || typeof document === 'undefined') return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = prevOverflow;
-    };
-  }, [previewTarget]);
-
   const openVideoInNewTab = useCallback(
     (source: File | 'merged') => {
-      let targetUrl = '';
-      let isEphemeralBlob = false;
-
       if (source === 'merged') {
         if (!result?.download_url) return;
         const mergedName = buildFinalFilename(
@@ -101,30 +89,10 @@ export const VideoMergerTool: React.FC = () => {
           result.filename || `merged_video.${outputFormat}`,
           outputFormat
         );
-        targetUrl = getDownloadUrlWithToken(result.download_url, mergedName);
-      } else {
-        if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') return;
-        targetUrl = URL.createObjectURL(source);
-        isEphemeralBlob = true;
+        openVideoSourceInNewTab(getDownloadUrlWithToken(result.download_url, mergedName));
+        return;
       }
-
-      const win = window.open(targetUrl, '_blank');
-      if (win) {
-        try {
-          win.opener = null;
-        } catch {
-          // ignore cross-origin restrictions
-        }
-        win.focus();
-        if (isEphemeralBlob && typeof URL.revokeObjectURL === 'function') {
-          window.setTimeout(() => URL.revokeObjectURL(targetUrl), 60_000);
-        }
-      } else {
-        if (isEphemeralBlob && typeof URL.revokeObjectURL === 'function') {
-          URL.revokeObjectURL(targetUrl);
-        }
-        toast('Popup blocked — use the in-app Open preview or allow popups.', { icon: 'ℹ️' });
-      }
+      openVideoSourceInNewTab(source);
     },
     [result, customFilename, outputFormat]
   );
@@ -613,148 +581,41 @@ export const VideoMergerTool: React.FC = () => {
         const badgeText = isMerged
           ? 'Merged Output'
           : `Clip ${previewTarget.index + 1} of ${files.length}`;
-        const sizeMb = !isMerged && activeClip
-          ? (activeClip.size / (1024 * 1024)).toFixed(2)
-          : null;
 
-        const modalContent = (
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label={`Video Preview: ${modalTitle}`}
-            onClick={(e) => {
-              if (e.target === e.currentTarget) setPreviewTarget(null);
-            }}
-            className="fixed inset-0 z-[9999] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
-          >
-            <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl max-w-4xl w-full max-h-[90vh] flex flex-col border border-slate-200 dark:border-slate-800 overflow-hidden">
-              {/* Modal Header */}
-              <div className="px-4 sm:px-5 py-3.5 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-900 shrink-0">
-                <div className="flex items-center gap-3 min-w-0 flex-1 basis-[220px]">
-                  <div className="w-9 h-9 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 flex items-center justify-center text-rose-600 dark:text-rose-400 shrink-0">
-                    <Video className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 shrink-0">
-                        {badgeText}
-                      </span>
-                      <h3
-                        className="font-bold text-slate-900 dark:text-white text-sm sm:text-base truncate max-w-[200px] sm:max-w-md"
-                        title={modalTitle}
-                      >
-                        {modalTitle}
-                      </h3>
-                    </div>
-                    {sizeMb && (
-                      <p className="text-xs text-slate-500 dark:text-slate-400 font-mono mt-0.5">
-                        {sizeMb} MB • Video Clip Verification
-                      </p>
-                    )}
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => openVideoInNewTab(isMerged ? 'merged' : activeClip!)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-brand-600 hover:bg-brand-500 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                    title="Open video in a dedicated browser tab"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-                    <span>Open in New Tab</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPreviewTarget(null)}
-                    aria-label="Close preview"
-                    title="Close preview (Esc)"
-                    className="p-2 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-700 transition-colors cursor-pointer shrink-0"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-
-              {/* Video Stage */}
-              <div className="p-3 sm:p-4 bg-slate-950 flex-1 min-h-0 flex items-center justify-center">
-                {previewUrl ? (
-                  <video
-                    key={previewUrl}
-                    controls
-                    autoPlay
-                    playsInline
-                    src={previewUrl}
-                    aria-label={`Video Player - ${modalTitle}`}
-                    className="w-full max-h-[60vh] rounded-xl bg-black shadow-2xl"
-                  />
-                ) : (
-                  <div className="text-center p-8 text-slate-400 text-xs">
-                    Preview unavailable in this environment.
-                  </div>
-                )}
-              </div>
-
-              {/* Modal Footer */}
-              <div className="px-4 sm:px-5 py-3.5 border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-wrap items-center justify-between gap-3 shrink-0">
-                {!isMerged && files.length > 1 ? (
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={previewTarget.index <= 0}
-                      onClick={() =>
-                        setPreviewTarget((prev) =>
-                          prev && prev.kind === 'queue' && prev.index > 0
-                            ? { kind: 'queue', index: prev.index - 1 }
-                            : prev
-                        )
-                      }
-                      className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1 cursor-pointer"
-                    >
-                      <ChevronLeft className="w-3.5 h-3.5" />
-                      <span>Previous Clip</span>
-                    </button>
-                    <span className="text-xs font-mono text-slate-500 dark:text-slate-400 px-1">
-                      {previewTarget.index + 1} / {files.length}
-                    </span>
-                    <button
-                      type="button"
-                      disabled={previewTarget.index >= files.length - 1}
-                      onClick={() =>
-                        setPreviewTarget((prev) =>
-                          prev && prev.kind === 'queue' && prev.index < files.length - 1
-                            ? { kind: 'queue', index: prev.index + 1 }
-                            : prev
-                        )
-                      }
-                      className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1 cursor-pointer"
-                    >
-                      <span>Next Clip</span>
-                      <ChevronRight className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                ) : (
-                  <span className="text-xs text-slate-500 dark:text-slate-400">
-                    Inspect video playback and audio before merging or downloading.
-                  </span>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => setPreviewTarget(null)}
-                  className="px-4 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer ml-auto"
-                >
-                  Close
-                </button>
-              </div>
-            </div>
-          </div>
+        return (
+          <VideoPreviewModal
+            isOpen={true}
+            title={modalTitle}
+            previewUrl={previewUrl}
+            badgeText={badgeText}
+            sizeBytes={!isMerged && activeClip ? activeClip.size : null}
+            subtitle={isMerged ? 'Merged Video Output' : 'Video Clip Verification'}
+            currentIndex={!isMerged ? previewTarget.index : undefined}
+            totalCount={!isMerged ? files.length : undefined}
+            onPrev={
+              !isMerged
+                ? () =>
+                    setPreviewTarget((prev) =>
+                      prev && prev.kind === 'queue' && prev.index > 0
+                        ? { kind: 'queue', index: prev.index - 1 }
+                        : prev
+                    )
+                : undefined
+            }
+            onNext={
+              !isMerged
+                ? () =>
+                    setPreviewTarget((prev) =>
+                      prev && prev.kind === 'queue' && prev.index < files.length - 1
+                        ? { kind: 'queue', index: prev.index + 1 }
+                        : prev
+                    )
+                : undefined
+            }
+            onOpenInNewTab={() => openVideoInNewTab(isMerged ? 'merged' : activeClip!)}
+            onClose={() => setPreviewTarget(null)}
+          />
         );
-
-        if (typeof document !== 'undefined' && document.body) {
-          return createPortal(modalContent, document.body);
-        }
-        return modalContent;
       })()}
     </div>
   );

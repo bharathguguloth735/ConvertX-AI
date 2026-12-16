@@ -91,6 +91,8 @@ const FileToolPage: React.FC<FileToolPageProps> = ({
   const [pdfPageCount, setPdfPageCount] = useState<number | null>(null);
   const [isLoadingThumb, setIsLoadingThumb] = useState(false);
   const [isLoadingPage, setIsLoadingPage] = useState(false);
+  const [isInputVideoModalOpen, setIsInputVideoModalOpen] = useState(false);
+  const [isResultVideoModalOpen, setIsResultVideoModalOpen] = useState(false);
   const previewRequestIdRef = useRef(0);
   const [uploading, setUploading] = useState(false);
   const [uploadPercent, setUploadPercent] = useState(0);
@@ -293,6 +295,8 @@ const FileToolPage: React.FC<FileToolPageProps> = ({
     setPreviewFileId(null);
     setPdfPageCount(null);
     setIsLoadingPage(false);
+    setIsInputVideoModalOpen(false);
+    setIsResultVideoModalOpen(false);
     setCustomFilename(`${f.name.replace(/\.[^/.]+$/, '')}.${targetExt}`);
 
     const detectedType = getFileType(f);
@@ -452,6 +456,8 @@ const FileToolPage: React.FC<FileToolPageProps> = ({
     }
   }, [location.state, onDrop, file]);
 
+  const isAnyVideoModalOpen = isInputVideoModalOpen || isResultVideoModalOpen;
+
   // Faster Access: Global Ctrl+V Paste, Enter Execution & Esc Reset
   useToolKeyboardAndPaste({
     acceptExtensions: acceptedFormats,
@@ -460,9 +466,20 @@ const FileToolPage: React.FC<FileToolPageProps> = ({
     pasteToastLabel: title,
     unsupportedPasteMessage: `Please paste a supported file format (${acceptedFormats.map((f) => f.toUpperCase()).join(', ')}).`,
     onSubmit: () => handleProcess(),
-    canSubmit: Boolean(file && !uploading && !result),
-    onEscape: () => reset(),
-    canEscape: Boolean(file && !uploading),
+    canSubmit: Boolean(file && !uploading && !result && !isAnyVideoModalOpen),
+    onEscape: () => {
+      if (isResultVideoModalOpen) {
+        setIsResultVideoModalOpen(false);
+        return;
+      }
+      if (isInputVideoModalOpen) {
+        setIsInputVideoModalOpen(false);
+        return;
+      }
+      reset();
+    },
+    canEscape: Boolean(isAnyVideoModalOpen || (file && !uploading)),
+    allowEscapeInDialog: isAnyVideoModalOpen,
   });
 
   const mimeMap: Record<string, string[]> = {
@@ -602,6 +619,8 @@ const FileToolPage: React.FC<FileToolPageProps> = ({
     setError(null);
     setUploadPercent(0);
     setShowRating(false);
+    setIsInputVideoModalOpen(false);
+    setIsResultVideoModalOpen(false);
     setCustomFilename('');
     resetCopyState();
     if (preview) URL.revokeObjectURL(preview);
@@ -814,6 +833,8 @@ const FileToolPage: React.FC<FileToolPageProps> = ({
                 }
               }}
               onClear={reset}
+              isVideoPreviewOpen={isInputVideoModalOpen}
+              onVideoPreviewOpenChange={setIsInputVideoModalOpen}
               canvasContent={canvasContent}
               canvasContext={{
                 file,
@@ -894,6 +915,8 @@ const FileToolPage: React.FC<FileToolPageProps> = ({
                       showSecurityFooter={false}
                       toolId={resolvedToolId}
                       toolName={displayTitle}
+                      isVideoPreviewOpen={isResultVideoModalOpen}
+                      onVideoPreviewOpenChange={setIsResultVideoModalOpen}
                     />
                   )}
 
