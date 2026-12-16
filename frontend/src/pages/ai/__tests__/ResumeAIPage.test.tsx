@@ -43,7 +43,7 @@ describe('ResumeAIPage ATS Score & Structure Analysis', () => {
     });
   });
 
-  it('sends target_role & job_description and renders ATS score, breakdown, checklist, keywords & tips', async () => {
+  it('hides ATS Target Benchmark inputs for all users and analyzes resume directly on upload', async () => {
     vi.mocked(uploadWithProgress).mockResolvedValueOnce({
       data: {
         filename: 'ananya_resume.pdf',
@@ -156,10 +156,9 @@ describe('ResumeAIPage ATS Score & Structure Analysis', () => {
       </MemoryRouter>
     );
 
-    const roleInput = screen.getByLabelText(/Target Role or Industry/i);
-    const jdInput = screen.getByLabelText(/Job Description for Keyword Match/i);
-    fireEvent.change(roleInput, { target: { value: 'Backend Architect' } });
-    fireEvent.change(jdInput, { target: { value: 'Requires Python, FastAPI, Kubernetes, Redis' } });
+    expect(screen.queryByText(/ATS Target Benchmark/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Target Role or Industry/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Job Description for Keyword Match/i)).not.toBeInTheDocument();
 
     const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
     const resumeFile = new File(['dummy resume'], 'ananya_resume.pdf', { type: 'application/pdf' });
@@ -172,8 +171,8 @@ describe('ResumeAIPage ATS Score & Structure Analysis', () => {
     const uploadCall = vi.mocked(uploadWithProgress).mock.calls[0];
     expect(uploadCall[0]).toBe('/ai/analyze-resume');
     const submittedFormData = uploadCall[1] as FormData;
-    expect(submittedFormData.get('target_role')).toBe('Backend Architect');
-    expect(submittedFormData.get('job_description')).toBe('Requires Python, FastAPI, Kubernetes, Redis');
+    expect(submittedFormData.get('target_role')).toBeNull();
+    expect(submittedFormData.get('job_description')).toBeNull();
 
     expect(screen.getByTestId('ats-score-value')).toHaveTextContent('84');
     expect(screen.getByText('Weighted ATS Calculation (84 / 100 pts)')).toBeInTheDocument();
@@ -183,5 +182,26 @@ describe('ResumeAIPage ATS Score & Structure Analysis', () => {
     expect(screen.getByTestId('ats-keyword-audit')).toHaveTextContent('50% Match Rate');
     expect(screen.getByTestId('ats-keyword-audit')).toHaveTextContent('+ Kubernetes');
     expect(screen.getByTestId('ats-recommendations')).toHaveTextContent('+5 pts');
+  });
+
+  it('also keeps ATS Target Benchmark inputs removed for guest users', async () => {
+    useAuthStore.setState({
+      user: null,
+      accessToken: null,
+      isAuthenticated: false,
+    });
+
+    render(
+      <MemoryRouter>
+        <ResumeAIPage />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText(/Drag & Drop File Here/i)).toBeInTheDocument();
+    });
+    expect(screen.queryByText(/ATS Target Benchmark/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Target Role or Industry/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Job Description for Keyword Match/i)).not.toBeInTheDocument();
   });
 });

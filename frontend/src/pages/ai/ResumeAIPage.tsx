@@ -13,7 +13,6 @@ import {
   User,
   Mail,
   Phone,
-  Sliders,
   CheckCircle2,
   AlertCircle,
   Target,
@@ -133,8 +132,6 @@ export const ResumeAIPage: React.FC = () => {
   const [uploading, setUploading] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [uploadingFileName, setUploadingFileName] = useState<string | null>(null);
-  const [targetRole, setTargetRole] = useState('');
-  const [jobDescription, setJobDescription] = useState('');
   const [copied, setCopied] = useState(false);
 
   const onDrop = async (files: File[]) => {
@@ -147,12 +144,6 @@ export const ResumeAIPage: React.FC = () => {
     try {
       const fd = new FormData();
       fd.append('file', f);
-      if (targetRole.trim()) {
-        fd.append('target_role', targetRole.trim());
-      }
-      if (jobDescription.trim()) {
-        fd.append('job_description', jobDescription.trim());
-      }
       const { data } = await uploadWithProgress('/ai/analyze-resume', fd, () => { });
       setResult(data);
       aiCredits.syncCredits(data?.credits);
@@ -286,103 +277,51 @@ export const ResumeAIPage: React.FC = () => {
 
         {/* Horizontal 2-Column Studio Workbench */}
         {!result ? (
-          <div className="space-y-4">
-            {/* Target Role & Job Description Benchmark Inputs (Visible Before Upload) */}
-            <div className="rounded-2xl bg-white border border-slate-200/90 shadow-sm p-3.5 sm:p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                <span className="flex items-center gap-1.5 text-xs font-bold text-slate-700 uppercase tracking-wider">
-                  <Sliders className="w-3.5 h-3.5 text-brand-600 shrink-0" />
-                  <span>ATS Target Benchmark (Optional — Set Before Upload)</span>
-                </span>
-                <span className="text-[11px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2.5 py-0.5 rounded-full whitespace-nowrap">
-                  100-pt Structure &amp; Keyword Audit
-                </span>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-                <div className="md:col-span-5">
-                  <label
-                    htmlFor="resume-target-role"
-                    className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1"
-                  >
-                    Target Role or Industry (Optional)
-                  </label>
-                  <input
-                    id="resume-target-role"
-                    type="text"
-                    disabled={uploading}
-                    value={targetRole}
-                    onChange={(e) => setTargetRole(e.target.value)}
-                    placeholder="e.g. Senior Fullstack Engineer, Product Manager"
-                    className="w-full bg-slate-50/70 border border-slate-200 rounded-xl px-3.5 py-2 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-brand-500 shadow-2xs disabled:opacity-60"
-                  />
-                </div>
-                <div className="md:col-span-7">
-                  <label
-                    htmlFor="resume-job-description"
-                    className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1"
-                  >
-                    Job Description for Keyword Match (Optional)
-                  </label>
-                  <textarea
-                    id="resume-job-description"
-                    rows={1}
-                    disabled={uploading}
-                    value={jobDescription}
-                    onChange={(e) => setJobDescription(e.target.value)}
-                    placeholder="Paste key job requirements or skills to check exact ATS keyword alignment..."
-                    className="w-full bg-slate-50/70 border border-slate-200 rounded-xl px-3.5 py-2 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-brand-500 shadow-2xs resize-y min-h-[38px] disabled:opacity-60"
-                  />
-                </div>
-              </div>
-            </div>
-
-            <ToolDropZone
-              title="Resume & CV AI"
-              description="Calculate your 100-point ATS compatibility score, audit section structure & role keywords, and extract candidate profiles."
-              icon={<Briefcase className="w-7 h-7 text-brand-600" />}
-              acceptedFormats={['pdf', 'docx', 'txt', 'png', 'jpg']}
-              maxSizeMB={25}
-              getRootProps={getRootProps}
-              getInputProps={getInputProps}
-              isDragActive={isDragActive}
-              selectedFile={selectedFile}
-              uploadedFileName={uploadingFileName || selectedFile?.name}
-              uploadedFileSize={selectedFile?.size}
-              isUploading={uploading}
-              uploadStatusText="Scoring ATS & Parsing Resume..."
-              onClearFile={() => {
-                setSelectedFile(null);
-                setUploadingFileName(null);
-                setResult(null);
-              }}
-              extraFieldsNode={
-                <div className="rounded-2xl p-4 bg-slate-50/70 border border-slate-200/80 space-y-3">
-                  {uploading ? (
-                    <div className="flex items-center gap-2.5 p-3.5 bg-sky-50/80 border border-sky-200 rounded-xl text-xs text-sky-900 font-medium">
-                      <Loader2 className="w-4 h-4 text-sky-600 animate-spin shrink-0" />
-                      <span>Computing 100-pt ATS score, structure audit &amp; candidate profile...</span>
+          <ToolDropZone
+            title="Resume & CV AI"
+            description="Calculate your 100-point ATS compatibility score, audit section structure & role keywords, and extract candidate profiles."
+            icon={<Briefcase className="w-7 h-7 text-brand-600" />}
+            acceptedFormats={['pdf', 'docx', 'txt', 'png', 'jpg']}
+            maxSizeMB={25}
+            getRootProps={getRootProps}
+            getInputProps={getInputProps}
+            isDragActive={isDragActive}
+            selectedFile={selectedFile}
+            uploadedFileName={uploadingFileName || selectedFile?.name}
+            uploadedFileSize={selectedFile?.size}
+            isUploading={uploading}
+            uploadStatusText="Scoring ATS & Parsing Resume..."
+            onClearFile={() => {
+              setSelectedFile(null);
+              setUploadingFileName(null);
+              setResult(null);
+            }}
+            extraFieldsNode={
+              <div className="rounded-2xl p-4 bg-slate-50/70 border border-slate-200/80 space-y-3">
+                {uploading ? (
+                  <div className="flex items-center gap-2.5 p-3.5 bg-sky-50/80 border border-sky-200 rounded-xl text-xs text-sky-900 font-medium">
+                    <Loader2 className="w-4 h-4 text-sky-600 animate-spin shrink-0" />
+                    <span>Computing 100-pt ATS score, structure audit &amp; candidate profile...</span>
+                  </div>
+                ) : (
+                  <div className="text-xs text-slate-500 space-y-1.5">
+                    <div className="flex items-start justify-between gap-3">
+                      <span className="shrink-0 whitespace-nowrap text-slate-500">Target Role:</span>
+                      <span className="flex-1 min-w-0 text-right font-semibold text-slate-800 truncate">
+                        Auto-detected from CV
+                      </span>
                     </div>
-                  ) : (
-                    <div className="text-xs text-slate-500 space-y-1.5">
-                      <div className="flex items-start justify-between gap-3">
-                        <span className="shrink-0 whitespace-nowrap text-slate-500">Target Role:</span>
-                        <span className="flex-1 min-w-0 text-right font-semibold text-slate-800 truncate">
-                          {targetRole.trim() || 'Auto-detected from CV'}
-                        </span>
-                      </div>
-                      <div className="flex items-start justify-between gap-3">
-                        <span className="shrink-0 whitespace-nowrap text-slate-500">ATS Engine:</span>
-                        <span className="flex-1 min-w-0 text-right font-semibold text-emerald-700">
-                          100-pt Structure, Impact &amp; Keyword Audit
-                        </span>
-                      </div>
+                    <div className="flex items-start justify-between gap-3">
+                      <span className="shrink-0 whitespace-nowrap text-slate-500">ATS Engine:</span>
+                      <span className="flex-1 min-w-0 text-right font-semibold text-emerald-700">
+                        100-pt Structure, Impact &amp; Keyword Audit
+                      </span>
                     </div>
-                  )}
-                </div>
-              }
-            />
-          </div>
+                  </div>
+                )}
+              </div>
+            }
+          />
         ) : (
           /* Result Stage: Hero ATS Dashboard + 2-Column Responsive Studio */
           <div className="space-y-5">

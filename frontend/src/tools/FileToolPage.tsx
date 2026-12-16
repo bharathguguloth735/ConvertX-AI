@@ -886,12 +886,13 @@ const FileToolPage: React.FC<FileToolPageProps> = ({
                   )}
 
                   {/* Footer Security Guarantee (single unified footer) */}
-                  <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 flex-wrap text-[11px] text-slate-400 font-mono">
+                  <div
+                    data-testid="file-tool-security-footer"
+                    className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 flex-wrap text-[11px] text-slate-400 font-mono"
+                  >
                     <span className="flex items-center gap-1">
                       <Lock className="w-3 h-3 text-slate-400 shrink-0" />
-                      <span>
-                        {t('toolDetails.ssl256Encrypted', '256-bit SSL Encrypted')} • {t('common.autoDeletes', 'Auto-deletes in 2 hours')}
-                      </span>
+                      <span>{t('toolDetails.ssl256Encrypted', '256-bit SSL Encrypted')}</span>
                     </span>
                     <span>{t('toolDetails.zeroRetentionPolicy', 'Zero-Retention Policy')}</span>
                   </div>
