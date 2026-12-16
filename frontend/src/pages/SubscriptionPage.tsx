@@ -120,7 +120,7 @@ export const SubscriptionPage: React.FC = () => {
   const storagePct = storageMaxGb > 0 ? Math.min(100, Math.round((storageUsedGb / storageMaxGb) * 100)) : 0;
 
   return (
-    <div className="space-y-6 sm:space-y-8 animate-fade-in w-full pb-12 overflow-x-hidden">
+    <div className="space-y-6 sm:space-y-8 animate-fade-in w-full pb-12 overflow-x-clip">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
         <div className="min-w-0">

@@ -92,6 +92,9 @@ describe('ScanToPDFToolPage Component', () => {
       expect(screen.queryByText('Word Document')).toBeNull();
       expect(screen.queryByText('Excel Sheet')).toBeNull();
       expect(screen.queryByText('Plain Text')).toBeNull();
+      const actionBar = screen.getByTestId('scan-action-bar');
+      expect(actionBar.className).not.toContain('sticky');
+      expect(actionBar.className).not.toContain('fixed');
     });
   });
 

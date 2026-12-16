@@ -469,14 +469,15 @@ export const DashboardUsagePage: React.FC = () => {
             ) : nextPlan ? (
               <Link
                 to="/dashboard/subscription"
-                className="btn-primary w-full text-center text-xs py-2.5 flex items-center justify-center gap-1.5 shadow-xs"
+                className="btn-primary w-full px-3 text-center text-xs py-2.5 flex items-center justify-center gap-1.5 shadow-xs whitespace-normal leading-tight"
               >
-                <Zap className="w-3.5 h-3.5" /> Upgrade to {nextPlan.name} (₹{nextPlan.price})
+                <Zap className="w-3.5 h-3.5 shrink-0" />
+                <span>Upgrade to {nextPlan.name} (₹{nextPlan.price})</span>
               </Link>
             ) : (
               <Link
                 to="/dashboard/subscription"
-                className="btn-secondary w-full text-center text-xs py-2.5 flex items-center justify-center gap-1.5 shadow-xs"
+                className="btn-secondary w-full px-3 text-center text-xs py-2.5 flex items-center justify-center gap-1.5 shadow-xs whitespace-normal leading-tight"
               >
                 Manage Subscription
               </Link>

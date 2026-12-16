@@ -41,7 +41,7 @@ export const StudentBanner: React.FC<StudentBannerProps> = ({
                   setIsStudentModalOpen(true);
                 }
               }}
-              className="w-full md:w-auto py-3.5 px-6 rounded-2xl font-bold text-xs sm:text-sm shadow-md flex items-center justify-center gap-2 whitespace-nowrap bg-gradient-to-r from-amber-500 to-blue-600 text-white hover:opacity-95 transition-transform active:scale-95 cursor-pointer shrink-0"
+              className="w-full md:w-auto py-3 px-4 sm:px-6 rounded-2xl font-bold text-xs sm:text-sm shadow-md flex items-center justify-center gap-2 text-center leading-tight whitespace-normal bg-gradient-to-r from-amber-500 to-blue-600 text-white hover:opacity-95 transition-transform active:scale-95 cursor-pointer shrink-0"
             >
               <GraduationCap className="w-4 h-4 text-white shrink-0" />
               <span>{studentEligibility.bannerCtaLabel}</span>

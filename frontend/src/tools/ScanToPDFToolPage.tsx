@@ -1180,8 +1180,11 @@ export const ScanToPDFToolPage: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Bottom Action Floating Bar */}
-                <div className="sticky bottom-[72px] md:bottom-6 bg-white/95 backdrop-blur-xl border border-slate-200/90 rounded-2xl p-3 sm:p-4 shadow-xl max-w-xl mx-auto flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 sm:gap-4 z-30">
+                {/* Bottom Action Bar (rendered in normal document flow below options to prevent overlapping fields) */}
+                <div
+                  data-testid="scan-action-bar"
+                  className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-3.5 sm:p-4 shadow-sm max-w-xl mx-auto flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 sm:gap-4"
+                >
                   <div className="text-xs text-slate-600 text-center sm:text-left">
                     <span className="font-bold text-slate-900">{pages.length} Page{pages.length > 1 ? 's' : ''}</span> • Converting to <span className="font-bold uppercase text-brand-600">{outputFormat}</span>
                   </div>

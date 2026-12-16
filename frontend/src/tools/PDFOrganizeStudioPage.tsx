@@ -550,8 +550,11 @@ export const PDFOrganizeStudioPage: React.FC = () => {
               ))}
             </div>
 
-            {/* Bottom Floating Action Bar */}
-            <div className="sticky bottom-6 bg-white/95 backdrop-blur-xl border border-slate-200/90 rounded-2xl p-4 shadow-xl max-w-xl mx-auto flex items-center justify-between gap-4 z-30">
+            {/* Bottom Action Bar */}
+            <div
+              data-testid="organize-action-bar"
+              className="bg-white border border-slate-200/90 rounded-2xl p-3.5 sm:p-4 shadow-sm max-w-xl mx-auto flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3"
+            >
               <div className="text-xs text-slate-600">
                 <span className="font-bold text-slate-900">{pages.length} Pages</span> organized in sequence
               </div>

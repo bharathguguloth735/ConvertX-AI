@@ -9,6 +9,16 @@ import { SUBSCRIPTION_PLANS, getNextPlan, isLastSubscription, getPlanTierIndex, 
 import { useAuthStore } from '@/store/authStore';
 import { PaymentModal, PaymentPlan } from '@/components/payment/PaymentModal';
 import { StudentProgramModal } from '@/components/student/StudentProgramModal';
+import {
+  DEFAULT_PLAN_CARD_THEME,
+  PLAN_CARD_CTA_CURRENT_CLASS,
+  PLAN_CARD_CTA_LOCKED_CLASS,
+  PLAN_CARD_CTA_PRIMARY_CLASS,
+  PLAN_CARD_CTA_SECONDARY_CLASS,
+  PLAN_CARD_CTA_STUDENT_CLASS,
+  PLAN_CARD_THEMES_PUBLIC,
+  getPlanTopBadge,
+} from '@/components/subscription/planCardHelpers';
 
 // ─── PRICING PAGE ─────────────────────────────────────────────────────────────
 
@@ -115,7 +125,7 @@ export const PricingPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen pt-[72px] sm:pt-20 pb-8 sm:pb-10 px-3.5 sm:px-6 relative z-10 overflow-x-hidden">
+    <div className="min-h-screen pt-[72px] sm:pt-20 pb-8 sm:pb-10 px-3.5 sm:px-6 relative z-10 overflow-x-clip">
       <div className="max-w-7xl mx-auto space-y-5">
         {/* Header */}
         <div className="text-center">
@@ -214,7 +224,7 @@ export const PricingPage: React.FC = () => {
         )}
 
         {/* Pricing Cards — Stacked cleanly on Mobile, 5 in One Line on Desktop */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-6 sm:gap-5 lg:gap-4 pt-1">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 xl:gap-5 pt-1">
           {SUBSCRIPTION_PLANS.map((plan) => {
             const isCurrent = !!user && plan.id === activePlan;
             const isStudent = plan.id === 'student';
@@ -222,38 +232,13 @@ export const PricingPage: React.FC = () => {
             const isNextUpgrade = !!user && nextPlan?.id === plan.id;
             const isLowerTier = !!user && planTierIndex < activeTierIndex;
             const isLocked = isCurrent || isEnterprise || isLowerTier;
-
-            const planTheme = {
-              free: {
-                titleColor: 'text-slate-900',
-                priceColor: 'text-slate-900',
-                border: 'border-slate-200 bg-white',
-              },
-              student: {
-                titleColor: 'text-amber-600',
-                priceColor: 'text-amber-600',
-                border: 'border-amber-300 ring-2 ring-amber-400/20 bg-amber-50/15',
-              },
-              pro: {
-                titleColor: 'text-brand-600',
-                priceColor: 'text-brand-600',
-                border: 'border-brand-400 ring-2 ring-brand-500/15 bg-brand-50/10 shadow-sm',
-              },
-              business: {
-                titleColor: 'text-slate-900',
-                priceColor: 'text-slate-900',
-                border: 'border-slate-300 bg-white',
-              },
-              enterprise: {
-                titleColor: 'text-brand-700',
-                priceColor: 'text-brand-700',
-                border: 'border-brand-300 ring-2 ring-brand-500/20 bg-brand-50/10 shadow-sm',
-              },
-            }[plan.id as 'free' | 'student' | 'pro' | 'business' | 'enterprise'] || {
-              titleColor: 'text-slate-900',
-              priceColor: 'text-slate-900',
-              border: 'border-slate-200 bg-white',
-            };
+            const planTheme = PLAN_CARD_THEMES_PUBLIC[plan.id] || DEFAULT_PLAN_CARD_THEME;
+            const topBadge = getPlanTopBadge({
+              planId: plan.id,
+              isCurrent,
+              isNextUpgrade,
+              studentBadgeLabel: studentEligibility.badgeLabel,
+            });
 
             return (
               <div
@@ -265,7 +250,7 @@ export const PricingPage: React.FC = () => {
                     handlePlanClick(plan);
                   }
                 }}
-                className={`relative rounded-2xl p-5 pt-6 flex flex-col justify-between transition-all border ${planTheme.border} ${isLocked ? 'cursor-not-allowed' : 'cursor-pointer hover:shadow-md'
+                className={`relative min-w-0 rounded-2xl p-4 xl:p-5 flex flex-col justify-between transition-all border ${planTheme.border} ${isLocked ? 'cursor-not-allowed' : 'cursor-pointer hover:shadow-md'
                   } ${isCurrent
                     ? 'ring-2 ring-emerald-500 bg-emerald-50/20'
                     : requestedTier === plan.id
@@ -275,48 +260,30 @@ export const PricingPage: React.FC = () => {
                         : ''
                   }`}
               >
-                {isCurrent && (
-                  <div className="absolute -top-3 left-1/2 -translate-x-1/2 whitespace-nowrap bg-emerald-600 text-white text-[9.5px] sm:text-[10px] font-black uppercase px-3 py-0.5 rounded-full shadow-md tracking-wide flex items-center justify-center flex-nowrap shrink-0 z-10">
-                    <span className="whitespace-nowrap shrink-0">
-                      {plan.id === 'enterprise' ? 'Already Current Plan • Final Tier' : 'Already Current Plan'}
-                    </span>
-                  </div>
-                )}
-                {!isCurrent && isNextUpgrade && (
-                  <div className="absolute -top-3 left-1/2 -translate-x-1/2 whitespace-nowrap bg-brand-600 text-white text-[9px] font-black uppercase px-3 py-0.5 rounded-full shadow-md tracking-wider flex items-center justify-center flex-nowrap shrink-0 z-10">
-                    <span className="whitespace-nowrap shrink-0">Recommended Next Upgrade</span>
-                  </div>
-                )}
-                {!isCurrent && !isNextUpgrade && plan.id === 'enterprise' && (
-                  <div className="absolute -top-3 left-1/2 -translate-x-1/2 whitespace-nowrap bg-slate-900 text-white text-[9.5px] sm:text-[10px] font-black uppercase px-3 py-0.5 rounded-full shadow-sm tracking-wider flex items-center justify-center flex-nowrap shrink-0 z-10">
-                    <span className="whitespace-nowrap shrink-0">Enterprise • Final Tier</span>
-                  </div>
-                )}
-                {!isCurrent && !isNextUpgrade && plan.id === 'pro' && !isStudent && (
-                  <div className="absolute -top-3 left-1/2 -translate-x-1/2 whitespace-nowrap bg-brand-600 text-white text-[9.5px] sm:text-[10px] font-black uppercase px-3 py-0.5 rounded-full shadow-sm tracking-wider flex items-center justify-center flex-nowrap shrink-0 z-10">
-                    <span className="whitespace-nowrap shrink-0">Most Popular</span>
-                  </div>
-                )}
-                {!isCurrent && !isNextUpgrade && isStudent && (
-                  <div className="absolute -top-3 left-1/2 -translate-x-1/2 whitespace-nowrap bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 text-[9.5px] sm:text-[10px] font-black uppercase px-3 py-0.5 rounded-full shadow-md flex items-center justify-center flex-nowrap shrink-0 gap-1 z-10">
-                    <GraduationCap className="w-3.5 h-3.5 shrink-0" />
-                    <span className="whitespace-nowrap shrink-0">{studentEligibility.badgeLabel}</span>
-                  </div>
-                )}
                 <div>
+                  <div className="min-h-[34px] mb-2 flex items-center justify-center">
+                    {topBadge && (
+                      <div
+                        className={`max-w-full inline-flex items-center justify-center gap-1 px-2.5 py-0.5 rounded-full text-[9.5px] font-black uppercase text-center leading-tight ${topBadge.className}`}
+                      >
+                        {topBadge.showGraduationCap && <GraduationCap className="w-3.5 h-3.5 shrink-0" />}
+                        <span>{topBadge.label}</span>
+                      </div>
+                    )}
+                  </div>
                   <h3 className={`font-black text-xl mb-1 flex items-center gap-1.5 ${planTheme.titleColor}`}>
                     {plan.name}
-                    {isStudent && <GraduationCap className="w-4 h-4 text-amber-500" />}
+                    {isStudent && <GraduationCap className="w-4 h-4 text-amber-500 shrink-0" />}
                   </h3>
                   <div className="mb-4">
                     {isStudent ? (
                       <div>
-                        <div className="flex items-baseline gap-2">
-                          <span className="text-3xl font-black text-amber-600">₹99</span>
+                        <div className="flex flex-wrap items-baseline gap-2">
+                          <span className="text-3xl font-black text-amber-600 dark:text-amber-400">₹99</span>
                           <span className="text-slate-600 dark:text-slate-400 line-through text-sm font-semibold">₹499</span>
-                          <span className="text-slate-500 text-sm font-medium ml-1">/month</span>
+                          <span className="text-slate-500 dark:text-slate-400 text-sm font-medium">/month</span>
                         </div>
-                        <p className="text-[11px] text-amber-700 font-semibold mt-1">
+                        <p className="text-[11px] text-amber-700 dark:text-amber-300 font-semibold mt-1">
                           {studentEligibility.subtitle}
                         </p>
                       </div>
@@ -325,7 +292,7 @@ export const PricingPage: React.FC = () => {
                         <span className={`text-3xl font-black ${planTheme.priceColor}`}>
                           {plan.price === 0 ? '₹0' : `₹${plan.price}`}
                         </span>
-                        <span className="text-slate-500 text-sm font-medium">
+                        <span className="text-slate-500 dark:text-slate-400 text-sm font-medium">
                           {plan.price === 0 ? '/forever' : '/month'}
                         </span>
                       </div>
@@ -335,17 +302,17 @@ export const PricingPage: React.FC = () => {
                     {plan.features.map((f) => (
                       <li
                         key={f.label}
-                        className={`flex items-start gap-2 text-xs sm:text-sm font-medium ${f.included ? 'text-slate-700' : 'text-slate-600 dark:text-slate-400 line-through'
+                        className={`flex items-start gap-2 text-xs sm:text-sm font-medium ${f.included ? 'text-slate-700 dark:text-slate-200' : 'text-slate-600 dark:text-slate-400 line-through'
                           }`}
                       >
                         <Check
-                          className={`w-4 h-4 flex-shrink-0 mt-0.5 ${f.included ? 'text-emerald-600 font-bold' : 'text-slate-300'
+                          className={`w-4 h-4 flex-shrink-0 mt-0.5 ${f.included ? 'text-emerald-600 font-bold' : 'text-slate-300 dark:text-slate-600'
                             }`}
                         />
                         <span>{f.label}</span>
                       </li>
                     ))}
-                    <li className="flex items-start gap-2 text-xs sm:text-sm font-medium text-slate-700">
+                    <li className="flex items-start gap-2 text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200">
                       <Check className="w-4 h-4 flex-shrink-0 mt-0.5 text-emerald-600 font-bold" />
                       <span>{plan.sessionExpiryLabel} active session</span>
                     </li>
@@ -358,7 +325,7 @@ export const PricingPage: React.FC = () => {
                       type="button"
                       disabled
                       aria-disabled="true"
-                      className="w-full py-2.5 px-3 rounded-xl bg-emerald-100 border border-emerald-300 text-emerald-800 font-bold text-xs sm:text-sm cursor-not-allowed flex items-center justify-center gap-1.5 shadow-2xs"
+                      className={PLAN_CARD_CTA_CURRENT_CLASS}
                     >
                       <Check className="w-4 h-4 text-emerald-600 font-bold shrink-0" />
                       <span>{plan.id === 'enterprise' ? 'Already Current Plan • Final Tier' : 'Already Current Plan'}</span>
@@ -368,7 +335,7 @@ export const PricingPage: React.FC = () => {
                       type="button"
                       disabled
                       aria-disabled="true"
-                      className="w-full text-center py-2.5 px-3 rounded-xl bg-slate-100 text-slate-500 font-semibold text-xs border border-slate-200 cursor-not-allowed"
+                      className={PLAN_CARD_CTA_LOCKED_CLASS}
                     >
                       Included in Enterprise Tier
                     </button>
@@ -377,7 +344,7 @@ export const PricingPage: React.FC = () => {
                       type="button"
                       disabled
                       aria-disabled="true"
-                      className="w-full text-center py-2.5 px-3 rounded-xl bg-slate-100 text-slate-500 font-semibold text-xs border border-slate-200 cursor-not-allowed"
+                      className={PLAN_CARD_CTA_LOCKED_CLASS}
                     >
                       Included in {activePlanObj.name} Tier
                     </button>
@@ -385,19 +352,16 @@ export const PricingPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => handlePlanClick(plan)}
-                      className="w-full py-2.5 rounded-xl font-bold text-sm transition-all bg-gradient-to-r from-amber-500 to-orange-500 hover:opacity-90 text-white shadow-md flex items-center justify-center gap-2 active:scale-95 cursor-pointer"
+                      className={PLAN_CARD_CTA_STUDENT_CLASS}
                     >
-                      <GraduationCap className="w-4 h-4" />
+                      <GraduationCap className="w-4 h-4 shrink-0" />
                       <span>{studentEligibility.cardCtaLabel}</span>
                     </button>
                   ) : (
                     <button
                       type="button"
                       onClick={() => handlePlanClick(plan)}
-                      className={`w-full block text-center py-2.5 rounded-xl font-bold text-sm transition-all duration-200 active:scale-95 cursor-pointer ${isNextUpgrade || plan.id === 'pro'
-                        ? 'bg-brand-600 hover:bg-brand-700 text-white shadow-md shadow-brand-500/20'
-                        : 'btn-secondary text-slate-800 font-semibold'
-                        }`}
+                      className={isNextUpgrade || plan.id === 'pro' ? PLAN_CARD_CTA_PRIMARY_CLASS : PLAN_CARD_CTA_SECONDARY_CLASS}
                     >
                       {isNextUpgrade ? `Next Upgrade • ${plan.name}` : plan.price === 0 ? 'Get Started Free' : `Upgrade to ${plan.name}`}
                     </button>
