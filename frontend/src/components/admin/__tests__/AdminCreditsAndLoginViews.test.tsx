@@ -413,4 +413,14 @@ describe('AdminLoginActivityView', () => {
     expect(adminSidebar.getAttribute('data-hover-expanded')).toBe('true');
     expect(within(adminSidebar).getByText('Credit System')).toBeInTheDocument();
   });
+
+  it('shows an explicit retry alert in AdminOverview when analytics fails instead of silent zero cards', async () => {
+    const { Overview } = await import('../AdminOverview');
+    vi.spyOn(apiClient, 'get').mockRejectedValueOnce(new Error('500 Server Error'));
+
+    renderWithQuery(<Overview />);
+
+    expect(await screen.findByText(/Unable to load live platform analytics right now\./i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Retry/i })).toBeInTheDocument();
+  });
 });

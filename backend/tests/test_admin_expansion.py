@@ -239,3 +239,59 @@ async def test_tool_registry_canonical_ids_and_download_gating():
         assert maint_exc.value.status_code == 503
     finally:
         tool_registry.update_tool("pdf-split", {"maintenance_mode": False, "maintenance_reason": ""})
+
+
+@pytest.mark.asyncio
+async def test_admin_analytics_aggregation_supports_datetime_and_postgres_safe_queries(
+    mock_admin, admin_auth_headers, async_client
+):
+    """Analytics endpoint avoids dialect-specific func.substr(timestamp) errors and populates trends accurately."""
+    from datetime import datetime, timezone
+
+    from app.api.admin_system import _to_date_key
+    from app.models.core import PaymentTransaction
+    from app.models.student import StudentVerification
+
+    aware_dt = datetime(2026, 12, 17, 19, 30, 0, tzinfo=timezone.utc)
+    naive_dt = datetime(2026, 12, 17, 12, 0, 0)
+    assert _to_date_key(aware_dt, "%Y-%m-%d") == "2026-12-17"
+    assert _to_date_key(naive_dt, "%Y-%m") == "2026-12"
+    assert _to_date_key("2026-12-17 19:30:00", "%Y-%m-%d") == "2026-12-17"
+
+    async with AsyncSessionLocal() as db:
+        db.add(
+            PaymentTransaction(
+                id=str(uuid.uuid4()),
+                order_id=f"ORD_{uuid.uuid4().hex[:8]}",
+                transaction_id=f"TXN_{uuid.uuid4().hex[:8]}",
+                user_id=mock_admin.id,
+                plan="pro",
+                amount=499.0,
+                currency="INR",
+                payment_method="upi",
+                payment_status="success",
+            )
+        )
+        db.add(
+            StudentVerification(
+                id=str(uuid.uuid4()),
+                user_id=mock_admin.id,
+                student_name="Test Scholar",
+                college_name="Osmania University",
+                student_id_number=f"OSM_{uuid.uuid4().hex[:6]}",
+                id_card_filename="id.png",
+                id_card_path="student_ids/id.png",
+                ai_confidence_score=0.85,
+                status="approved",
+            )
+        )
+        await db.commit()
+
+    res = await async_client.get("/api/admin/analytics?refresh=true", headers=admin_auth_headers)
+    assert res.status_code == 200
+    payload = res.json()
+    assert payload["users"]["total"] >= 1
+    assert len(payload["users"]["daily_trend"]) == 30
+    assert len(payload["users"]["monthly_trend"]) == 12
+    assert payload["revenue"]["gross_revenue"] >= 499.0
+    assert payload["students"]["active_verified"] >= 1

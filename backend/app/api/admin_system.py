@@ -31,6 +31,15 @@ from app.utils.cache import cache_get, cache_set
 router = APIRouter(tags=["Admin System & Diagnostics"])
 
 
+def _to_date_key(dt_val: object, fmt: str) -> str:
+    """Format a datetime or ISO date string safely across PostgreSQL and SQLite dialects."""
+    if isinstance(dt_val, datetime):
+        normalized = dt_val.astimezone(timezone.utc).replace(tzinfo=None) if dt_val.tzinfo else dt_val
+        return normalized.strftime(fmt)
+    raw = str(dt_val or "")
+    return raw[:10] if fmt == "%Y-%m-%d" else raw[:7]
+
+
 def audit(db: AsyncSession, admin_id: str, action: str, details: str = "") -> None:
     """Record a privileged action without exposing sensitive contents."""
     db.add(AuditLog(id=str(uuid.uuid4()), user_id=admin_id, action=action, details=details))
@@ -226,58 +235,53 @@ async def get_analytics(
         },
     ]
 
-    # 5. Temporal Daily & Monthly Aggregations
-    daily_user_rows = (
-        await db.execute(select(func.substr(User.created_at, 1, 10).label("day"), func.count(User.id)).group_by("day"))
-    ).fetchall()
-    daily_user_map = {row[0]: row[1] for row in daily_user_rows if row[0]}
+    # 5. Temporal Daily & Monthly Aggregations (dialect-agnostic across PostgreSQL & SQLite)
+    twelve_months_ago = today_start - timedelta(days=366)
 
-    monthly_user_rows = (
-        await db.execute(
-            select(func.substr(User.created_at, 1, 7).label("month"), func.count(User.id)).group_by("month")
-        )
-    ).fetchall()
-    monthly_user_map = {row[0]: row[1] for row in monthly_user_rows if row[0]}
+    user_ts_rows = (
+        await db.execute(select(User.created_at).where(User.created_at >= twelve_months_ago))
+    ).scalars().all()
+    daily_user_map: dict[str, int] = {}
+    monthly_user_map: dict[str, int] = {}
+    for ts in user_ts_rows:
+        if not ts:
+            continue
+        day_key = _to_date_key(ts, "%Y-%m-%d")
+        month_key = _to_date_key(ts, "%Y-%m")
+        daily_user_map[day_key] = daily_user_map.get(day_key, 0) + 1
+        monthly_user_map[month_key] = monthly_user_map.get(month_key, 0) + 1
 
-    daily_payment_rows = (
+    payment_rows = (
         await db.execute(
-            select(
-                func.substr(PaymentTransaction.created_at, 1, 10).label("day"),
-                func.sum(PaymentTransaction.amount).label("rev"),
-                func.count(PaymentTransaction.id).label("orders"),
-            )
+            select(PaymentTransaction.created_at, PaymentTransaction.amount)
             .where(PaymentTransaction.payment_status == "success")
-            .group_by("day")
+            .where(PaymentTransaction.created_at >= twelve_months_ago)
         )
     ).fetchall()
-    daily_payment_map = {
-        row[0]: {"revenue": float(row[1] or 0), "orders": int(row[2] or 0)} for row in daily_payment_rows if row[0]
-    }
+    daily_payment_map: dict[str, dict[str, float | int]] = {}
+    monthly_payment_map: dict[str, dict[str, float | int]] = {}
+    for ts, amount in payment_rows:
+        if not ts:
+            continue
+        amt = float(amount or 0)
+        day_key = _to_date_key(ts, "%Y-%m-%d")
+        month_key = _to_date_key(ts, "%Y-%m")
+        for target_map, key in ((daily_payment_map, day_key), (monthly_payment_map, month_key)):
+            bucket = target_map.setdefault(key, {"revenue": 0.0, "orders": 0})
+            bucket["revenue"] = float(bucket["revenue"]) + amt
+            bucket["orders"] = int(bucket["orders"]) + 1
 
-    monthly_payment_rows = (
+    student_ts_rows = (
         await db.execute(
-            select(
-                func.substr(PaymentTransaction.created_at, 1, 7).label("month"),
-                func.sum(PaymentTransaction.amount).label("rev"),
-                func.count(PaymentTransaction.id).label("orders"),
-            )
-            .where(PaymentTransaction.payment_status == "success")
-            .group_by("month")
+            select(StudentVerification.created_at).where(StudentVerification.created_at >= thirty_days_ago)
         )
-    ).fetchall()
-    monthly_payment_map = {
-        row[0]: {"revenue": float(row[1] or 0), "orders": int(row[2] or 0)} for row in monthly_payment_rows if row[0]
-    }
-
-    daily_student_rows = (
-        await db.execute(
-            select(
-                func.substr(StudentVerification.created_at, 1, 10).label("day"),
-                func.count(StudentVerification.id).label("cnt"),
-            ).group_by("day")
-        )
-    ).fetchall()
-    daily_student_map = {row[0]: row[1] for row in daily_student_rows if row[0]}
+    ).scalars().all()
+    daily_student_map: dict[str, int] = {}
+    for ts in student_ts_rows:
+        if not ts:
+            continue
+        day_key = _to_date_key(ts, "%Y-%m-%d")
+        daily_student_map[day_key] = daily_student_map.get(day_key, 0) + 1
 
     # Continuous 30-Day Timeline
     daily_trend = []
@@ -314,7 +318,10 @@ async def get_analytics(
 
     # Continuous 12-Month Timeline
     monthly_trend = []
-    running_m_users = 0
+    last_12m_sum = sum(
+        monthly_user_map.get((today_start - timedelta(days=int(i * 30.4))).strftime("%Y-%m"), 0) for i in range(12)
+    )
+    running_m_users = max(0, total_users - last_12m_sum)
     for i in range(11, -1, -1):
         approx_date = today_start - timedelta(days=int(i * 30.4))
         m_str = approx_date.strftime("%Y-%m")
@@ -372,8 +379,8 @@ async def get_analytics(
             {
                 "id": f"pay-{p.id}",
                 "type": "payment",
-                "title": f"Payment: ₹{p.amount:,.0f} ({p.plan.title()})",
-                "description": f"{p.billing_name or p.billing_email or 'User'} via {p.payment_method.upper()}",
+                "title": f"Payment: ₹{p.amount:,.0f} ({(p.plan or 'free').title()})",
+                "description": f"{p.billing_name or p.billing_email or 'User'} via {(p.payment_method or 'gateway').upper()}",
                 "status": p.payment_status,
                 "timestamp": p.created_at.isoformat() if p.created_at else now.isoformat(),
             }
@@ -385,7 +392,7 @@ async def get_analytics(
             {
                 "id": f"stud-{s.id}",
                 "type": "student",
-                "title": f"Student Verified: {s.student_name}",
+                "title": f"Student {(s.status or 'submitted').replace('_', ' ').title()}: {s.student_name}",
                 "description": f"{s.college_name} • ID: {s.student_id_number}",
                 "status": s.status,
                 "timestamp": s.created_at.isoformat() if s.created_at else now.isoformat(),
@@ -399,7 +406,7 @@ async def get_analytics(
                 "id": f"user-{u.id}",
                 "type": "signup",
                 "title": f"New Signup: @{u.username}",
-                "description": f"Plan: {u.plan.title()} • {u.email}",
+                "description": f"Plan: {(u.plan or 'free').title()} • {u.email}",
                 "status": "active" if u.is_active else "disabled",
                 "timestamp": u.created_at.isoformat() if u.created_at else now.isoformat(),
             }

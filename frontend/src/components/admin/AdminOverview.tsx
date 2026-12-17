@@ -2,6 +2,7 @@ import { useState, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   Activity,
+  AlertCircle,
   ArrowUpRight,
   Clock,
   CreditCard,
@@ -20,6 +21,7 @@ import {
   Area,
   BarChart,
   Bar,
+  ComposedChart,
   PieChart,
   Pie,
   Cell,
@@ -70,7 +72,7 @@ export function Overview() {
   const [userTrendMode, setUserTrendMode] = useState<'daily' | 'monthly'>('daily');
   const [lastSynced, setLastSynced] = useState<Date>(new Date());
 
-  const { data, isLoading, isFetching, refetch } = useQuery<AnalyticsData>({
+  const { data, isLoading, isFetching, isError, refetch } = useQuery<AnalyticsData>({
     queryKey: ['admin', 'analytics'],
     queryFn: async () => {
       const res = await apiClient.get('/admin/analytics', { params: { refresh: true } });
@@ -121,6 +123,25 @@ export function Overview() {
 
   return (
     <div className="space-y-6 sm:space-y-8 pb-10">
+      {isError && !data && (
+        <div
+          role="alert"
+          className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs sm:text-sm text-rose-900 flex flex-wrap items-center justify-between gap-3"
+        >
+          <div className="flex items-center gap-2 font-semibold">
+            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+            <span>Unable to load live platform analytics right now.</span>
+          </div>
+          <button
+            type="button"
+            onClick={handleManualRefresh}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white px-3 py-1.5 text-xs font-bold cursor-pointer"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span>Retry</span>
+          </button>
+        </div>
+      )}
       {/* ─── Real-Time Header & Telemetry Control Bar ─────────────────────────── */}
       <section className="bg-white dark:bg-slate-900 rounded-3xl p-4 sm:p-6 border border-slate-200/80 dark:border-slate-800 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
@@ -459,10 +480,15 @@ export function Overview() {
         </div>
 
         {/* ─── Render Selected Chart ─────────────────────────────────────────── */}
-        <div className="mt-6 h-[340px] w-full">
+        <div className="mt-6 h-[340px] w-full min-w-0">
           {chartView === 'users' && userTrendMode === 'daily' && (
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={activeDailyData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+            activeDailyData.length === 0 ? (
+              <div className="h-full flex items-center justify-center text-xs text-slate-500">
+                No user registration data available for this timeframe yet.
+              </div>
+            ) : (
+            <ResponsiveContainer width="100%" height={340}>
+              <AreaChart data={activeDailyData} margin={{ top: 10, right: 16, left: -8, bottom: 0 }}>
                 <defs>
                   <linearGradient id="userCumulativeGrad" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="5%" stopColor="#3B82F6" stopOpacity={0.4} />
@@ -475,7 +501,7 @@ export function Overview() {
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" opacity={0.5} />
                 <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#64748B' }} tickLine={false} axisLine={false} />
-                <YAxis tick={{ fontSize: 11, fill: '#64748B' }} tickLine={false} axisLine={false} />
+                <YAxis width={40} allowDecimals={false} tick={{ fontSize: 11, fill: '#64748B' }} tickLine={false} axisLine={false} />
                 <Tooltip
                   wrapperStyle={{ zIndex: 30, outline: 'none' }}
                   labelStyle={{ color: '#CBD5E1', fontWeight: 600 }}
@@ -521,14 +547,15 @@ export function Overview() {
                 />
               </AreaChart>
             </ResponsiveContainer>
+            )
           )}
 
           {chartView === 'users' && userTrendMode === 'monthly' && (
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={activeMonthlyData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+            <ResponsiveContainer width="100%" height={340}>
+              <BarChart data={activeMonthlyData} margin={{ top: 10, right: 16, left: -8, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" opacity={0.5} />
                 <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#64748B' }} tickLine={false} axisLine={false} />
-                <YAxis tick={{ fontSize: 11, fill: '#64748B' }} tickLine={false} axisLine={false} />
+                <YAxis width={40} allowDecimals={false} tick={{ fontSize: 11, fill: '#64748B' }} tickLine={false} axisLine={false} />
                 <Tooltip
                   wrapperStyle={{ zIndex: 30, outline: 'none' }}
                   labelStyle={{ color: '#CBD5E1', fontWeight: 600 }}
@@ -551,8 +578,8 @@ export function Overview() {
           )}
 
           {chartView === 'revenue' && (
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={activeDailyData} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
+            <ResponsiveContainer width="100%" height={340}>
+              <ComposedChart data={activeDailyData} margin={{ top: 10, right: 16, left: 0, bottom: 0 }}>
                 <defs>
                   <linearGradient id="revGrad" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="5%" stopColor="#10B981" stopOpacity={0.4} />
@@ -562,6 +589,7 @@ export function Overview() {
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" opacity={0.5} />
                 <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#64748B' }} tickLine={false} axisLine={false} />
                 <YAxis
+                  width={48}
                   tick={{ fontSize: 11, fill: '#64748B' }}
                   tickLine={false}
                   axisLine={false}
@@ -593,16 +621,16 @@ export function Overview() {
                   fill="url(#revGrad)"
                 />
                 <Bar dataKey="orders" name="Order Volume" fill="#8B5CF6" radius={[4, 4, 0, 0]} />
-              </AreaChart>
+              </ComposedChart>
             </ResponsiveContainer>
           )}
 
           {chartView === 'students' && (
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={activeDailyData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+            <ResponsiveContainer width="100%" height={340}>
+              <BarChart data={activeDailyData} margin={{ top: 10, right: 16, left: -8, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" opacity={0.5} />
                 <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#64748B' }} tickLine={false} axisLine={false} />
-                <YAxis tick={{ fontSize: 11, fill: '#64748B' }} tickLine={false} axisLine={false} />
+                <YAxis width={40} allowDecimals={false} tick={{ fontSize: 11, fill: '#64748B' }} tickLine={false} axisLine={false} />
                 <Tooltip
                   wrapperStyle={{ zIndex: 30, outline: 'none' }}
                   labelStyle={{ color: '#CBD5E1', fontWeight: 600 }}
