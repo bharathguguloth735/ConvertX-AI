@@ -529,4 +529,25 @@ describe('AdminLoginActivityView', () => {
     expect(screen.getByText('BAD_REQUEST_ERROR')).toBeInTheDocument();
     expect(screen.getByText('FAILED / DECLINED')).toBeInTheDocument();
   });
+
+  it('renders an honest empty state and status filter tabs in JobsView without fake jobs', async () => {
+    const { JobsView } = await import('../AdminJobsAndPayments');
+    vi.spyOn(apiClient, 'get').mockResolvedValue({
+      data: {
+        total: 0,
+        summary: { all: 0, pending: 0, processing: 0, completed: 0, failed: 0 },
+        items: [],
+      },
+    });
+
+    renderWithQuery(<JobsView />);
+
+    expect(
+      await screen.findByText(/No background processing jobs recorded right now\./i)
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'All (0)' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Processing (0)' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Completed (0)' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Failed (0)' })).toBeInTheDocument();
+  });
 });

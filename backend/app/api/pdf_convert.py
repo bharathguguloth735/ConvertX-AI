@@ -225,22 +225,24 @@ async def convert_pdf(
             raise HTTPException(500, f"Processing failed: {str(e)[:200]}")
 
     # Large files: use background job with resilient Celery/in-process fallback
+    job_options = {
+        "operation": operation,
+        "storage_path": db_file.storage_path,
+        "original_filename": db_file.original_filename,
+    }
     job = await _create_job(
         db,
         current_user.id,
         operation,
         db_file.id,
-        {
-            "operation": operation,
-            "storage_path": db_file.storage_path,
-            "original_filename": db_file.original_filename,
-        },
+        job_options,
     )
+    await db.commit()
     task_id = await dispatch_background_job(
-        job.id, pdf_convert_task, background_tasks, db_file.storage_path, current_user.id, job.options
+        job.id, pdf_convert_task, background_tasks, db_file.storage_path, current_user.id, job_options
     )
     job.celery_task_id = task_id
-    await db.flush()
+    await db.commit()
 
     return {"status": "processing", "job_id": job.id}
 

@@ -147,6 +147,17 @@ def pdf_convert_task(self, job_id: str, input_path: str, user_id: str, options: 
     try:
         _update_job(db, job_id, "processing", 10)
 
+        if isinstance(options, str):
+            import json
+
+            try:
+                parsed = json.loads(options)
+                options = parsed if isinstance(parsed, dict) else {}
+            except Exception:
+                options = {}
+        elif not isinstance(options, dict):
+            options = {}
+
         # Read input file using storage abstraction
         file_bytes = storage.download_sync(input_path)
 

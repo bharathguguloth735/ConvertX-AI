@@ -504,22 +504,40 @@ async def get_analytics(
 @router.get("/jobs")
 async def list_jobs(
     page: int = Query(1, ge=1),
-    per_page: int = Query(20, ge=1, le=100),
+    per_page: int = Query(50, ge=1, le=100),
     status: Optional[str] = None,
     _: User = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ):
-    """List all processing jobs."""
+    """List real background processing jobs with live status counts (never fabricates rows)."""
+    status_rows = (
+        await db.execute(select(ProcessingJob.status, func.count(ProcessingJob.id)).group_by(ProcessingJob.status))
+    ).fetchall()
+    status_counts = {str(row[0]).lower(): int(row[1]) for row in status_rows if row[0]}
+    all_count = sum(status_counts.values())
+
     query = select(ProcessingJob)
-    if status:
-        query = query.where(ProcessingJob.status == status)
+    normalized_status = (status or "").strip().lower()
+    if normalized_status and normalized_status != "all":
+        query = query.where(ProcessingJob.status == normalized_status)
     query = query.order_by(desc(ProcessingJob.created_at))
     result = await db.execute(query.offset((page - 1) * per_page).limit(per_page))
     jobs = result.scalars().all()
 
-    total = await db.scalar(select(func.count(ProcessingJob.id)))
+    total = (
+        all_count
+        if (not normalized_status or normalized_status == "all")
+        else status_counts.get(normalized_status, len(jobs))
+    )
     return {
         "total": total,
+        "summary": {
+            "all": all_count,
+            "pending": status_counts.get("pending", 0),
+            "processing": status_counts.get("processing", 0),
+            "completed": status_counts.get("completed", 0),
+            "failed": status_counts.get("failed", 0),
+        },
         "items": [
             {
                 "id": j.id,
@@ -528,6 +546,7 @@ async def list_jobs(
                 "status": j.status,
                 "progress": j.progress,
                 "error_message": j.error_message,
+                "processing_time_ms": j.processing_time_ms,
                 "completed_at": j.completed_at.isoformat() if j.completed_at else None,
                 "created_at": j.created_at.isoformat() if j.created_at else None,
             }

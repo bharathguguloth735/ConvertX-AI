@@ -400,3 +400,61 @@ async def test_admin_payments_records_and_filters_success_and_failed_transaction
     success_items = success_only.json()["items"]
     assert all(item["status"] == "success" for item in success_items)
     assert any(item["transaction_id"] == ok_txn_id for item in success_items)
+
+
+@pytest.mark.asyncio
+async def test_admin_jobs_returns_real_summary_and_handles_empty_or_queued_jobs(
+    mock_admin, admin_auth_headers, async_client
+):
+    """GET /api/admin/jobs returns real status summary counts and supports status filtering without fake rows."""
+    res = await async_client.get("/api/admin/jobs", headers=admin_auth_headers)
+    assert res.status_code == 200
+    data = res.json()
+    assert isinstance(data["items"], list)
+    assert set(data["summary"].keys()) >= {"all", "pending", "processing", "completed", "failed"}
+    assert data["total"] == data["summary"]["all"]
+
+    # Also verify pdf_convert_task parses JSON-string options cleanly without AttributeError
+    import json
+
+    from app.models.core import ProcessingJob
+    from app.services.storage.storage_service import storage
+    from app.workers.pdf_tasks import pdf_convert_task
+
+    called = {"storage": False}
+
+    def _fake_download(_path: str) -> bytes:
+        called["storage"] = True
+        return b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF"
+
+    job_id = f"job_str_{uuid.uuid4().hex[:8]}"
+    async with AsyncSessionLocal() as db:
+        db.add(
+            ProcessingJob(
+                id=job_id,
+                user_id=mock_admin.id,
+                job_type="to_txt",
+                status="pending",
+                progress=0,
+                options=json.dumps({"operation": "to_txt", "original_filename": "note.pdf"}),
+            )
+        )
+        await db.commit()
+
+    orig_dl = storage.download_sync
+    orig_ul = storage.upload_sync
+    storage.download_sync = _fake_download
+    storage.upload_sync = lambda *_args, **_kwargs: None
+    try:
+        try:
+            pdf_convert_task.run(job_id, "uploads/note.pdf", mock_admin.id, json.dumps({"operation": "to_txt", "original_filename": "note.pdf"}))
+        except Exception as exc:
+            assert "has no attribute 'get'" not in str(exc)
+    finally:
+        storage.download_sync = orig_dl
+        storage.upload_sync = orig_ul
+    assert called["storage"] is True
+
+    after_res = await async_client.get("/api/admin/jobs", headers=admin_auth_headers)
+    assert after_res.status_code == 200
+    assert any(item["id"] == job_id for item in after_res.json()["items"])

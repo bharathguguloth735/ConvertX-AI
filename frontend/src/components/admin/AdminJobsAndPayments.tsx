@@ -1,6 +1,6 @@
 import { useState, useMemo } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CreditCard, RotateCcw, FileText, Search, Filter } from 'lucide-react';
+import { AlertCircle, CreditCard, RotateCcw, RefreshCw, FileText, Search, Filter } from 'lucide-react';
 import toast from 'react-hot-toast';
 import apiClient from '@/api/client';
 import { Loading, Table } from './AdminCommon';
@@ -11,6 +11,27 @@ import {
 } from './AdminRefundModal';
 
 type PaymentStatusFilter = 'all' | 'success' | 'failed' | 'refunded';
+type JobStatusFilter = 'all' | 'processing' | 'completed' | 'failed';
+
+interface ProcessingJobItem {
+  id: string;
+  user_id: string;
+  job_type: string;
+  status: string;
+  progress: number;
+  error_message?: string | null;
+  processing_time_ms?: number | null;
+  created_at?: string | null;
+  completed_at?: string | null;
+}
+
+interface JobSummaryCounts {
+  all: number;
+  pending: number;
+  processing: number;
+  completed: number;
+  failed: number;
+}
 
 interface PaymentSummaryCounts {
   all: number;
@@ -34,35 +55,197 @@ function parsePaymentFailure(metadataJson?: string): { code?: string; reason?: s
 }
 
 export function JobsView() {
-  const { data, isLoading } = useQuery<{ items: { id: string; user_id: string; job_type: string; status: string; progress: number; created_at: string }[] }>({
-    queryKey: ['admin', 'jobs'],
-    queryFn: async () => (await apiClient.get('/admin/jobs')).data,
+  const [searchTerm, setSearchTerm] = useState('');
+  const [statusFilter, setStatusFilter] = useState<JobStatusFilter>('all');
+
+  const { data, isLoading, isError, refetch } = useQuery<{
+    items: ProcessingJobItem[];
+    summary?: JobSummaryCounts;
+  }>({
+    queryKey: ['admin', 'jobs', statusFilter],
+    queryFn: async () =>
+      (
+        await apiClient.get('/admin/jobs', {
+          params:
+            statusFilter === 'completed' || statusFilter === 'failed'
+              ? { status: statusFilter }
+              : undefined,
+        })
+      ).data,
     refetchInterval: 3000,
   });
 
-  if (isLoading) return <Loading />;
+  const summaryCounts = useMemo(() => {
+    const s = data?.summary;
+    if (s) {
+      return {
+        all: s.all,
+        active: (s.pending || 0) + (s.processing || 0),
+        completed: s.completed || 0,
+        failed: s.failed || 0,
+      };
+    }
+    const items = data?.items || [];
+    return {
+      all: items.length,
+      active: items.filter((j) => j.status === 'pending' || j.status === 'processing').length,
+      completed: items.filter((j) => j.status === 'completed').length,
+      failed: items.filter((j) => j.status === 'failed').length,
+    };
+  }, [data?.items, data?.summary]);
+
+  const filteredItems = useMemo(() => {
+    if (!data?.items) return [];
+    const q = searchTerm.trim().toLowerCase();
+    return data.items.filter((j) => {
+      const matchesSearch =
+        q === '' ||
+        j.id?.toLowerCase().includes(q) ||
+        j.user_id?.toLowerCase().includes(q) ||
+        j.job_type?.toLowerCase().includes(q);
+      const matchesStatus =
+        statusFilter === 'all' ||
+        (statusFilter === 'processing'
+          ? j.status === 'pending' || j.status === 'processing'
+          : j.status === statusFilter);
+      return matchesSearch && matchesStatus;
+    });
+  }, [data?.items, searchTerm, statusFilter]);
+
+  if (isLoading && !data) return <Loading />;
+
+  const statusTabs: {
+    id: JobStatusFilter;
+    label: string;
+    count: number;
+    activeClass: string;
+  }[] = [
+    { id: 'all', label: 'All', count: summaryCounts.all, activeClass: 'bg-white text-slate-900 shadow-xs' },
+    { id: 'processing', label: 'Processing', count: summaryCounts.active, activeClass: 'bg-white text-brand-700 shadow-xs' },
+    { id: 'completed', label: 'Completed', count: summaryCounts.completed, activeClass: 'bg-white text-emerald-700 shadow-xs' },
+    { id: 'failed', label: 'Failed', count: summaryCounts.failed, activeClass: 'bg-white text-red-700 shadow-xs' },
+  ];
 
   return (
-    <Table headers={['Job ID', 'User ID', 'Tool Type', 'Progress', 'Status']}>
-      {data?.items.map(j => (
-        <tr key={j.id} className="hover:bg-slate-50/70 transition-colors">
-          <td className="px-4 py-3.5 font-mono text-xs text-slate-700 font-semibold">{j.id.slice(0, 8)}</td>
-          <td className="px-4 py-3.5 font-mono text-xs text-slate-500">{j.user_id.slice(0, 8)}</td>
-          <td className="px-4 py-3.5 font-semibold text-slate-800 text-xs">{j.job_type}</td>
-          <td className="px-4 py-3.5">
-            <div className="flex items-center gap-2">
-              <div className="w-16 bg-slate-200 rounded-full h-1.5 overflow-hidden">
-                <div className="bg-brand-500 h-full rounded-full" style={{ width: `${j.progress}%` }} />
-              </div>
-              <span className="text-xs font-bold text-slate-600">{j.progress}%</span>
-            </div>
-          </td>
-          <td className="px-4 py-3.5">
-            <span className="badge badge-info">{j.status}</span>
-          </td>
-        </tr>
-      ))}
-    </Table>
+    <div className="space-y-4">
+      {isError && !data && (
+        <div
+          role="alert"
+          className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-900 flex flex-wrap items-center justify-between gap-3"
+        >
+          <div className="flex items-center gap-2 font-semibold">
+            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+            <span>Unable to load processing jobs right now.</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => refetch()}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white px-3 py-1.5 text-xs font-bold cursor-pointer"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span>Retry</span>
+          </button>
+        </div>
+      )}
+
+      {/* Search & Filter Toolbar */}
+      <div className="bg-white p-3.5 rounded-2xl border border-slate-200/80 shadow-xs flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+        <div className="relative w-full sm:w-72">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="text"
+            placeholder="Search by Job ID, User ID, Tool..."
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            className="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-brand-500 font-medium"
+          />
+        </div>
+
+        <div className="flex items-center gap-2 w-full sm:w-auto justify-start sm:justify-end flex-wrap">
+          <Filter className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+          <div className="flex flex-wrap bg-slate-100 p-0.5 rounded-xl text-xs font-bold text-slate-600 shrink-0">
+            {statusTabs.map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setStatusFilter(tab.id)}
+                className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
+                  statusFilter === tab.id ? tab.activeClass : 'hover:text-slate-900'
+                }`}
+              >
+                {tab.label} ({tab.count})
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <Table headers={['Created', 'Job ID', 'User ID', 'Tool Type', 'Progress', 'Status']}>
+        {filteredItems.length === 0 ? (
+          <tr>
+            <td colSpan={6} className="px-4 py-10 text-center text-xs text-slate-500 space-y-1">
+              <p className="font-semibold text-slate-700">
+                {statusFilter === 'failed'
+                  ? 'No failed processing jobs recorded.'
+                  : statusFilter === 'completed'
+                  ? 'No completed background processing jobs recorded yet.'
+                  : statusFilter === 'processing'
+                  ? 'No jobs currently queued or processing.'
+                  : 'No background processing jobs recorded right now.'}
+              </p>
+              {statusFilter === 'all' && (
+                <p className="text-[11px] text-slate-400">
+                  Only asynchronous server queue jobs (such as 15 MB+ PDF conversions) appear here. Completed uploads and fast synchronous conversions are logged under Upload &amp; Tool History.
+                </p>
+              )}
+            </td>
+          </tr>
+        ) : (
+          filteredItems.map((j) => {
+            const normalizedStatus = (j.status || '').toLowerCase();
+            const badgeClass =
+              normalizedStatus === 'completed'
+                ? 'badge-success'
+                : normalizedStatus === 'failed'
+                ? 'badge-error'
+                : normalizedStatus === 'processing'
+                ? 'badge-info'
+                : 'badge-pending';
+            return (
+              <tr key={j.id} className="hover:bg-slate-50/70 transition-colors">
+                <td className="px-4 py-3.5 text-xs text-slate-500 font-medium whitespace-nowrap">
+                  {j.created_at ? new Date(j.created_at).toLocaleString() : '—'}
+                </td>
+                <td className="px-4 py-3.5 font-mono text-xs text-slate-700 font-semibold">{j.id.slice(0, 8)}</td>
+                <td className="px-4 py-3.5 font-mono text-xs text-slate-500">{j.user_id.slice(0, 8)}</td>
+                <td className="px-4 py-3.5 font-semibold text-slate-800 text-xs">{j.job_type}</td>
+                <td className="px-4 py-3.5">
+                  <div className="flex items-center gap-2">
+                    <div className="w-16 bg-slate-200 rounded-full h-1.5 overflow-hidden">
+                      <div className="bg-brand-500 h-full rounded-full" style={{ width: `${j.progress}%` }} />
+                    </div>
+                    <span className="text-xs font-bold text-slate-600">{j.progress}%</span>
+                  </div>
+                </td>
+                <td className="px-4 py-3.5">
+                  <div className="flex flex-col items-start gap-1">
+                    <span className={`badge uppercase font-bold text-[10px] ${badgeClass}`}>{j.status}</span>
+                    {normalizedStatus === 'failed' && j.error_message && (
+                      <span
+                        className="text-[10px] text-red-600 font-medium max-w-[200px] truncate"
+                        title={j.error_message}
+                      >
+                        {j.error_message}
+                      </span>
+                    )}
+                  </div>
+                </td>
+              </tr>
+            );
+          })
+        )}
+      </Table>
+    </div>
   );
 }
 
