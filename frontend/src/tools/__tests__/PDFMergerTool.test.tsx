@@ -117,6 +117,10 @@ describe('PDFMergerTool Component', () => {
       expect(screen.getByText(/Merge Successful!/i)).toBeDefined();
       expect(screen.getByRole('button', { name: /Open Merged PDF/i })).toBeDefined();
       expect(screen.getByRole('button', { name: /Download Merged PDF/i })).toBeDefined();
+      // Right-hand Parameters/Merge control deck must be hidden after merge completes
+      expect(screen.queryByText(/Parameters & Options/i)).toBeNull();
+      expect(screen.queryByRole('button', { name: /Merge PDF Now/i })).toBeNull();
+      expect(screen.queryByRole('button', { name: /Reset & Start Over/i })).toBeNull();
     });
   });
 
