@@ -1180,13 +1180,13 @@ export const CareerApplicationModal: React.FC<CareerApplicationModalProps> = ({
                       <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
                         Your resume, academic marksheets, and identity proof are collected solely for recruitment evaluation and eligibility verification. You can withdraw consent and permanently erase uploaded files anytime via the Careers status tracker.
                       </p>
-                      <label htmlFor="career-dpdp-consent" className="flex items-start gap-2.5 cursor-pointer select-none pt-1">
+                      <label htmlFor="career-dpdp-consent" className="flex items-start gap-3 cursor-pointer select-none pt-1">
                         <input
                           id="career-dpdp-consent"
                           type="checkbox"
                           checked={dpdpConsent}
                           onChange={(e) => setDpdpConsent(e.target.checked)}
-                          className="mt-0.5 w-4 h-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500 cursor-pointer"
+                          className="mt-0.5 w-6 h-6 min-w-[24px] min-h-[24px] shrink-0 rounded-md border-slate-300 text-brand-600 focus:ring-brand-500 accent-brand-600 cursor-pointer"
                         />
                         <span className="font-semibold text-slate-800 dark:text-slate-100">
                           I consent under the Digital Personal Data Protection Act, 2023 to ConvertXAI processing my application, resume, and Valid ID for recruitment evaluation.

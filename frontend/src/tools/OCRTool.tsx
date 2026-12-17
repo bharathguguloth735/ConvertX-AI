@@ -476,12 +476,12 @@ export const OCRTool: React.FC = () => {
           </div>
 
           {/* Adaptive Contrast Boost Checkbox */}
-          <label className="flex items-center gap-2.5 cursor-pointer text-xs font-medium text-slate-700 dark:text-slate-300 pt-1">
+          <label className="flex items-center gap-3 cursor-pointer text-xs font-medium text-slate-700 dark:text-slate-300 pt-1">
             <input
               type="checkbox"
               checked={contrastBoost}
               onChange={(e) => setContrastBoost(e.target.checked)}
-              className="rounded border-slate-300 text-brand-600 focus:ring-brand-500 cursor-pointer"
+              className="w-5 h-5 min-w-[20px] min-h-[20px] shrink-0 rounded-md border-slate-300 text-brand-600 focus:ring-brand-500 accent-brand-600 cursor-pointer"
             />
             <span>Adaptive contrast boost and noise suppression for scanned pages</span>
           </label>

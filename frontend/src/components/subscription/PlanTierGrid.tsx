@@ -11,6 +11,7 @@ import {
   PLAN_CARD_THEMES_DASHBOARD,
   getPlanTopBadge,
 } from './planCardHelpers';
+import { PLAN_SLIDER_CARD_WIDTH_CLASS, PlanSliderTrack } from './PlanSliderTrack';
 
 export interface PlanTierGridProps {
   activePlanId: string;
@@ -43,7 +44,11 @@ export const PlanTierGrid: React.FC<PlanTierGridProps> = ({
         </span>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3.5 xl:gap-4">
+      <PlanSliderTrack
+        items={SUBSCRIPTION_PLANS}
+        activePlanId={activePlanId}
+        ariaLabel="Available subscription plans slider"
+      >
         {SUBSCRIPTION_PLANS.map((plan) => {
           const isCurrent = plan.id === activePlanId;
           const isStudent = plan.id === 'student';
@@ -63,7 +68,7 @@ export const PlanTierGrid: React.FC<PlanTierGridProps> = ({
             <div
               key={plan.id}
               aria-disabled={isLocked}
-              className={`relative min-w-0 rounded-2xl p-4 xl:p-5 flex flex-col justify-between transition-all border ${planTheme.border} ${
+              className={`relative min-w-0 ${PLAN_SLIDER_CARD_WIDTH_CLASS} rounded-2xl p-4 sm:p-5 flex flex-col justify-between transition-all border ${planTheme.border} ${
                 isLocked ? 'cursor-not-allowed' : ''
               } ${
                 isCurrent ? 'ring-2 ring-emerald-500 bg-emerald-50/20' : isNextUpgrade ? 'ring-2 ring-brand-500/50 shadow-md' : ''
@@ -133,6 +138,7 @@ export const PlanTierGrid: React.FC<PlanTierGridProps> = ({
                     type="button"
                     disabled
                     aria-disabled="true"
+                    data-plan-cta={plan.id}
                     className={PLAN_CARD_CTA_CURRENT_CLASS}
                   >
                     <Check className="w-4 h-4 text-emerald-600 font-bold shrink-0" />
@@ -143,6 +149,7 @@ export const PlanTierGrid: React.FC<PlanTierGridProps> = ({
                     type="button"
                     disabled
                     aria-disabled="true"
+                    data-plan-cta={plan.id}
                     className={PLAN_CARD_CTA_LOCKED_CLASS}
                   >
                     Included in {currentPlanName} Tier
@@ -150,6 +157,7 @@ export const PlanTierGrid: React.FC<PlanTierGridProps> = ({
                 ) : isStudent ? (
                   <button
                     type="button"
+                    data-plan-cta={plan.id}
                     onClick={() => handleSelectPlan(plan)}
                     className={PLAN_CARD_CTA_STUDENT_CLASS}
                   >
@@ -159,6 +167,7 @@ export const PlanTierGrid: React.FC<PlanTierGridProps> = ({
                 ) : (
                   <button
                     type="button"
+                    data-plan-cta={plan.id}
                     onClick={() => handleSelectPlan(plan)}
                     className={isNextUpgrade ? PLAN_CARD_CTA_PRIMARY_CLASS : PLAN_CARD_CTA_SECONDARY_CLASS}
                   >
@@ -169,7 +178,7 @@ export const PlanTierGrid: React.FC<PlanTierGridProps> = ({
             </div>
           );
         })}
-      </div>
+      </PlanSliderTrack>
     </div>
   );
 };

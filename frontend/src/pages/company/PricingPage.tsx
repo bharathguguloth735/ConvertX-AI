@@ -9,6 +9,7 @@ import { SUBSCRIPTION_PLANS, getNextPlan, isLastSubscription, getPlanTierIndex, 
 import { useAuthStore } from '@/store/authStore';
 import { PaymentModal, PaymentPlan } from '@/components/payment/PaymentModal';
 import { StudentProgramModal } from '@/components/student/StudentProgramModal';
+import { PLAN_SLIDER_CARD_WIDTH_CLASS, PlanSliderTrack } from '@/components/subscription/PlanSliderTrack';
 import {
   DEFAULT_PLAN_CARD_THEME,
   PLAN_CARD_CTA_CURRENT_CLASS,
@@ -223,8 +224,12 @@ export const PricingPage: React.FC = () => {
           </div>
         )}
 
-        {/* Pricing Cards — Stacked cleanly on Mobile, 5 in One Line on Desktop */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 xl:gap-5 pt-1">
+        {/* Pricing Cards — Smooth Horizontal Sliding Track across Mobile, Tablet & Desktop */}
+        <PlanSliderTrack
+          items={SUBSCRIPTION_PLANS}
+          activePlanId={user ? activePlan : undefined}
+          ariaLabel="Pricing tiers slider"
+        >
           {SUBSCRIPTION_PLANS.map((plan) => {
             const isCurrent = !!user && plan.id === activePlan;
             const isStudent = plan.id === 'student';
@@ -250,7 +255,7 @@ export const PricingPage: React.FC = () => {
                     handlePlanClick(plan);
                   }
                 }}
-                className={`relative min-w-0 rounded-2xl p-4 xl:p-5 flex flex-col justify-between transition-all border ${planTheme.border} ${isLocked ? 'cursor-not-allowed' : 'cursor-pointer hover:shadow-md'
+                className={`relative min-w-0 ${PLAN_SLIDER_CARD_WIDTH_CLASS} rounded-2xl p-4 sm:p-5 flex flex-col justify-between transition-all border ${planTheme.border} ${isLocked ? 'cursor-not-allowed' : 'cursor-pointer hover:shadow-md'
                   } ${isCurrent
                     ? 'ring-2 ring-emerald-500 bg-emerald-50/20'
                     : requestedTier === plan.id
@@ -370,7 +375,7 @@ export const PricingPage: React.FC = () => {
               </div>
             );
           })}
-        </div>
+        </PlanSliderTrack>
 
         {/* Payment Gateway Modal */}
         {selectedPlan && (

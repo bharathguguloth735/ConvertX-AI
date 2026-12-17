@@ -1124,7 +1124,7 @@ export const WorkspacePage: React.FC = () => {
                     checked={brandEnabled}
                     onChange={(e) => setBrandEnabled(e.target.checked)}
                     disabled={!workspace.can_manage}
-                    className="w-4 h-4 text-indigo-600 rounded cursor-pointer"
+                    className="w-5 h-5 min-w-[20px] min-h-[20px] shrink-0 text-indigo-600 rounded-md cursor-pointer"
                   />
                 </div>
 

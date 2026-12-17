@@ -869,7 +869,7 @@ const PreferencesSettingsTab: React.FC = () => {
             type="checkbox"
             checked={notifyJobComplete}
             onChange={(e) => setNotifyJobComplete(e.target.checked)}
-            className="w-4 h-4 accent-brand-600 rounded cursor-pointer"
+            className="w-6 h-6 min-w-[24px] min-h-[24px] shrink-0 accent-brand-600 rounded-md cursor-pointer"
           />
         </div>
 
@@ -882,7 +882,7 @@ const PreferencesSettingsTab: React.FC = () => {
             type="checkbox"
             checked={notifyWeeklyReport}
             onChange={(e) => setNotifyWeeklyReport(e.target.checked)}
-            className="w-4 h-4 accent-brand-600 rounded cursor-pointer"
+            className="w-6 h-6 min-w-[24px] min-h-[24px] shrink-0 accent-brand-600 rounded-md cursor-pointer"
           />
         </div>
 
@@ -895,7 +895,7 @@ const PreferencesSettingsTab: React.FC = () => {
             type="checkbox"
             checked={notifySecurity}
             onChange={(e) => setNotifySecurity(e.target.checked)}
-            className="w-4 h-4 accent-brand-600 rounded cursor-pointer"
+            className="w-6 h-6 min-w-[24px] min-h-[24px] shrink-0 accent-brand-600 rounded-md cursor-pointer"
           />
         </div>
 
@@ -908,7 +908,7 @@ const PreferencesSettingsTab: React.FC = () => {
             type="checkbox"
             checked={autoDownload}
             onChange={(e) => setAutoDownload(e.target.checked)}
-            className="w-4 h-4 accent-brand-600 rounded cursor-pointer"
+            className="w-6 h-6 min-w-[24px] min-h-[24px] shrink-0 accent-brand-600 rounded-md cursor-pointer"
           />
         </div>
 
@@ -1148,7 +1148,7 @@ const PrivacyAndDataRightsTab: React.FC = () => {
               disabled={isMinor}
               checked={!isMinor && analyticsConsent}
               onChange={(e) => setAnalyticsConsent(e.target.checked)}
-              className="w-4 h-4 accent-brand-600 rounded cursor-pointer disabled:opacity-50"
+              className="w-6 h-6 min-w-[24px] min-h-[24px] shrink-0 accent-brand-600 rounded-md cursor-pointer disabled:opacity-50"
             />
           </div>
 
@@ -1167,7 +1167,7 @@ const PrivacyAndDataRightsTab: React.FC = () => {
               disabled={isMinor}
               checked={!isMinor && marketingConsent}
               onChange={(e) => setMarketingConsent(e.target.checked)}
-              className="w-4 h-4 accent-brand-600 rounded cursor-pointer disabled:opacity-50"
+              className="w-6 h-6 min-w-[24px] min-h-[24px] shrink-0 accent-brand-600 rounded-md cursor-pointer disabled:opacity-50"
             />
           </div>
 
@@ -1183,7 +1183,7 @@ const PrivacyAndDataRightsTab: React.FC = () => {
               type="checkbox"
               checked={aiProcessingConsent}
               onChange={(e) => setAiProcessingConsent(e.target.checked)}
-              className="w-4 h-4 accent-brand-600 rounded cursor-pointer"
+              className="w-6 h-6 min-w-[24px] min-h-[24px] shrink-0 accent-brand-600 rounded-md cursor-pointer"
             />
           </div>
 

@@ -105,7 +105,11 @@ describe('Student Pricing End-to-End Flow (PricingPage & SubscriptionPage)', () 
     });
     fireEvent.change(screen.getByPlaceholderText(/e\.g\. IIT Delhi/i), { target: { value: 'NIT Warangal' } });
     fireEvent.change(screen.getByPlaceholderText(/e\.g\. 21BCE0412/i), { target: { value: '21BCE0412' } });
-    fireEvent.click(screen.getByRole('checkbox', { name: /explicit affirmative consent under the Data Protection Act/i }));
+    const consentCheckbox = screen.getByRole('checkbox', { name: /explicit affirmative consent under the Data Protection Act/i });
+    expect(consentCheckbox.className).toContain('w-6');
+    expect(consentCheckbox.className).toContain('h-6');
+    expect(consentCheckbox.className).toContain('shrink-0');
+    fireEvent.click(consentCheckbox);
 
     fireEvent.click(screen.getByRole('button', { name: /Verify Student ID & Unlock ₹99 Plan/i }));
 

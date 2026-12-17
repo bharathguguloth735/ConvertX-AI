@@ -398,7 +398,7 @@ export const PDFRedactStudioPage: React.FC = () => {
                     type="checkbox"
                     checked={ent.selected}
                     onChange={() => toggleEntity(ent.id)}
-                    className="mt-0.5 rounded border-slate-700 text-rose-600 focus:ring-rose-500"
+                    className="mt-0.5 w-5 h-5 min-w-[20px] min-h-[20px] shrink-0 rounded border-slate-700 text-rose-600 focus:ring-rose-500 accent-rose-600 cursor-pointer"
                   />
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between text-[10px] mb-0.5">

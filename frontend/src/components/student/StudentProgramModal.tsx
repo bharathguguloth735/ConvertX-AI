@@ -580,13 +580,13 @@ export const StudentProgramModal: React.FC<StudentProgramModalProps> = ({
                   </a>
                 </p>
 
-                <label className="flex items-start gap-2 cursor-pointer select-none pt-0.5">
+                <label className="flex items-start gap-3 cursor-pointer select-none pt-1">
                   <input
                     id="student-under-18"
                     type="checkbox"
                     checked={isUnder18}
                     onChange={(e) => setIsUnder18(e.target.checked)}
-                    className="mt-0.5 w-4 h-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500 cursor-pointer"
+                    className="mt-0.5 w-6 h-6 min-w-[24px] min-h-[24px] shrink-0 rounded-md border-slate-300 text-brand-600 focus:ring-brand-500 accent-brand-600 cursor-pointer"
                   />
                   <span>
                     I am <strong>under 18 years of age</strong> (Data Protection Act Sec. 9 parent/guardian consent required; analytics &amp; tracking disabled).
@@ -614,13 +614,13 @@ export const StudentProgramModal: React.FC<StudentProgramModalProps> = ({
                   </div>
                 )}
 
-                <label className="flex items-start gap-2 cursor-pointer select-none pt-0.5">
+                <label className="flex items-start gap-3 cursor-pointer select-none pt-1">
                   <input
                     id="student-dpdp-consent"
                     type="checkbox"
                     checked={dpdpConsent}
                     onChange={(e) => setDpdpConsent(e.target.checked)}
-                    className="mt-0.5 w-4 h-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500 cursor-pointer"
+                    className="mt-0.5 w-6 h-6 min-w-[24px] min-h-[24px] shrink-0 rounded-md border-slate-300 text-brand-600 focus:ring-brand-500 accent-brand-600 cursor-pointer"
                   />
                   <span className="font-medium text-slate-800">
                     I give explicit affirmative consent under the <strong>Data Protection Act, 2023</strong> to verify my Student ID for the ₹99 Student Plan, and acknowledge I can withdraw consent or delete my data anytime in Dashboard Settings.

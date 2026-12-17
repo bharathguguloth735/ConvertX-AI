@@ -213,13 +213,13 @@ export const LoginPage: React.FC = () => {
             </div>
 
             {/* Remember Me */}
-            <div className="flex items-center gap-2 pt-1">
+            <div className="flex items-center gap-2.5 pt-1">
               <input
                 type="checkbox"
                 id="rememberMe"
                 checked={rememberMe}
                 onChange={(e) => setRememberMe(e.target.checked)}
-                className="w-4 h-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500 accent-brand-600 cursor-pointer"
+                className="w-5 h-5 min-w-[20px] min-h-[20px] shrink-0 rounded-md border-slate-300 text-brand-600 focus:ring-brand-500 accent-brand-600 cursor-pointer"
               />
               <label
                 htmlFor="rememberMe"

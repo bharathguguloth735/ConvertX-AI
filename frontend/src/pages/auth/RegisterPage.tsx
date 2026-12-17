@@ -321,13 +321,13 @@ export const RegisterPage: React.FC = () => {
                       className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-brand-600"
                     />
                   </div>
-                  <label className="flex items-start gap-2 text-[11px] text-slate-700 cursor-pointer leading-tight">
+                  <label className="flex items-start gap-3 text-[11px] text-slate-700 cursor-pointer leading-tight">
                     <input
                       id="reg-guardian-consent"
                       type="checkbox"
                       checked={guardianConsent}
                       onChange={(e) => setGuardianConsent(e.target.checked)}
-                      className="w-3.5 h-3.5 mt-0.5 rounded border-slate-300 text-brand-600 accent-brand-600 cursor-pointer shrink-0"
+                      className="w-6 h-6 min-w-[24px] min-h-[24px] mt-0.5 rounded-md border-slate-300 text-brand-600 accent-brand-600 cursor-pointer shrink-0"
                     />
                     <span>
                       I am the parent/legal guardian consenting to this minor&apos;s account creation (no behavioral tracking or marketing applied).
@@ -344,13 +344,13 @@ export const RegisterPage: React.FC = () => {
             </div>
 
             {/* Primary affirmative consent checkbox */}
-            <div className="flex items-start gap-2 pt-0.5">
+            <div className="flex items-start gap-3 pt-1">
               <input
                 type="checkbox"
                 id="terms"
                 checked={agreed}
                 onChange={(e) => setAgreed(e.target.checked)}
-                className="w-4 h-4 mt-0.5 rounded border-slate-300 text-brand-600 focus:ring-brand-500 accent-brand-600 cursor-pointer shrink-0"
+                className="w-6 h-6 min-w-[24px] min-h-[24px] mt-0.5 rounded-md border-slate-300 text-brand-600 focus:ring-brand-500 accent-brand-600 cursor-pointer shrink-0"
               />
               <label htmlFor="terms" className="text-xs text-slate-600 cursor-pointer leading-tight">
                 I give free, specific consent under the{' '}
@@ -367,13 +367,13 @@ export const RegisterPage: React.FC = () => {
 
             {/* Optional un-ticked analytics consent (Adults 18+ only) */}
             {ageGroup === 'adult' && (
-              <div className="flex items-start gap-2">
+              <div className="flex items-start gap-3">
                 <input
                   type="checkbox"
                   id="reg-analytics-consent"
                   checked={analyticsConsent}
                   onChange={(e) => setAnalyticsConsent(e.target.checked)}
-                  className="w-4 h-4 mt-0.5 rounded border-slate-300 text-brand-600 focus:ring-brand-500 accent-brand-600 cursor-pointer shrink-0"
+                  className="w-6 h-6 min-w-[24px] min-h-[24px] mt-0.5 rounded-md border-slate-300 text-brand-600 focus:ring-brand-500 accent-brand-600 cursor-pointer shrink-0"
                 />
                 <label htmlFor="reg-analytics-consent" className="text-[11px] text-slate-500 cursor-pointer leading-tight">
                   Optional: Allow privacy-first product analytics (disabled by default; withdraw anytime).
