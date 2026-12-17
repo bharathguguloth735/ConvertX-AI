@@ -316,10 +316,10 @@ async def seed_initial_data():
     """Seed initial data like the configured first admin user."""
     import uuid
 
-    from sqlalchemy import select
+    from sqlalchemy import func, select
 
     from app.models.core import SubscriptionPlan, User, UserRole
-    from app.security.auth import hash_password
+    from app.security.auth import hash_password, sync_configured_admin_user
 
     init_logger = get_logger("convertxai.init")
 
@@ -329,7 +329,7 @@ async def seed_initial_data():
     admin_email = settings.first_admin_email.strip().lower()
     async with AsyncSessionLocal() as session:
         try:
-            result = await session.execute(select(User).where(User.email == admin_email))
+            result = await session.execute(select(User).where(func.lower(User.email) == admin_email))
             user = result.scalar_one_or_none()
             if not user:
                 username = admin_email.split("@")[0]
@@ -352,10 +352,7 @@ async def seed_initial_data():
                 session.add(user)
                 init_logger.info("first_admin_user_created", email=admin_email)
             else:
-                user.role = UserRole.ADMIN.value
-                user.plan = SubscriptionPlan.ENTERPRISE.value
-                user.is_active = True
-                user.is_email_verified = True
+                sync_configured_admin_user(user)
                 logger.info(f"Synchronized admin user permissions: {admin_email}")
             await session.commit()
         except Exception as e:

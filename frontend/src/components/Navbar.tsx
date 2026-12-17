@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { X, Menu, LogOut } from 'lucide-react';
+import { X, Menu, LogOut, ShieldCheck } from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
 import { useThemeStore } from '@/store/themeStore';
 import { useNetworkStore } from '@/store/networkStore';
@@ -16,7 +16,8 @@ import { NotificationCenter } from './NotificationCenter';
 
 export const Navbar: React.FC = () => {
   const { t } = useTranslation();
-  const { isAuthenticated, logout } = useAuthStore();
+  const { isAuthenticated, user, logout } = useAuthStore();
+  const isAdmin = Boolean(isAuthenticated && user?.role === 'admin');
   const { setHubOpen, isHubOpen } = useThemeStore();
   const bannerHeight = useNetworkStore((s) => s.bannerHeight);
   const [scrolled, setScrolled] = useState(false);
@@ -330,7 +331,18 @@ export const Navbar: React.FC = () => {
           <NotificationCenter />
 
           {isAuthenticated ? (
-            <div className="flex items-center gap-2.5 xl:gap-3 pl-0.5">
+            <div className="flex items-center gap-2 xl:gap-2.5 pl-0.5">
+              {isAdmin && (
+                <Link
+                  to="/admin"
+                  id="navbar-admin-link"
+                  aria-label="Admin Panel"
+                  className="inline-flex items-center gap-1.5 text-[13px] xl:text-[14px] font-bold py-1.5 xl:py-2 px-3 xl:px-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/60 hover:bg-amber-100 dark:hover:bg-amber-900/60 text-amber-800 dark:text-amber-200 border border-amber-200/90 dark:border-amber-800 transition-colors min-h-[38px] lg:min-h-[40px] whitespace-nowrap shrink-0"
+                >
+                  <ShieldCheck className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                  <span>{t('nav.admin', 'Admin')}</span>
+                </Link>
+              )}
               <Link
                 to="/dashboard"
                 className="btn-primary flex items-center gap-2 text-[13px] xl:text-[15px] py-1.5 xl:py-2 px-3.5 xl:px-4.5 shadow-md shadow-brand-500/20 relative group min-h-[38px] lg:min-h-[40px] whitespace-nowrap"
@@ -398,6 +410,7 @@ export const Navbar: React.FC = () => {
         isOpen={mobileOpen}
         onClose={() => setMobileOpen(false)}
         isAuthenticated={isAuthenticated}
+        isAdmin={isAdmin}
         onLogout={logout}
         topOffset={navHeight + bannerHeight}
       />

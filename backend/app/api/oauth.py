@@ -14,8 +14,8 @@ from starlette.config import Config
 
 from app.config import is_placeholder_value, settings
 from app.database import get_db
-from app.models.core import User
-from app.security.auth import hash_password
+from app.models.core import SubscriptionPlan, User, UserRole
+from app.security.auth import hash_password, is_configured_admin_email, sync_configured_admin_user
 from app.security.rate_limiter import auth_rate_limiter, is_trusted_proxy
 from app.services.login_audit import record_login_attempt
 from app.utils.observability import log_event
@@ -169,9 +169,13 @@ async def _complete_oauth_login(
     email: str,
     full_name: Optional[str],
     avatar_url: Optional[str],
+    email_verified: bool = True,
 ) -> RedirectResponse:
     """Provision or update the OAuth user, create a persistent session, and issue tokens."""
     normalized_email = email.strip().lower()
+    grant_configured_admin = bool(
+        provider == "google" and email_verified and is_configured_admin_email(normalized_email)
+    )
     stmt = select(User).where(func.lower(User.email) == normalized_email)
     user = (await db.execute(stmt)).scalars().first()
 
@@ -190,7 +194,8 @@ async def _complete_oauth_login(
             hashed_password=hash_password(str(uuid.uuid4())),
             full_name=full_name or base_username,
             avatar_url=avatar_url,
-            role="user",
+            role=UserRole.ADMIN.value if grant_configured_admin else UserRole.USER.value,
+            plan=SubscriptionPlan.ENTERPRISE.value if grant_configured_admin else SubscriptionPlan.FREE.value,
             is_email_verified=True,
             is_active=True,
             dpdp_consent_given=True,
@@ -227,6 +232,8 @@ async def _complete_oauth_login(
             updated = True
         if full_name and not user.full_name:
             user.full_name = full_name
+            updated = True
+        if grant_configured_admin and sync_configured_admin_user(user):
             updated = True
         if updated:
             await db.commit()
@@ -346,6 +353,7 @@ async def google_callback(request: Request, db: AsyncSession = Depends(get_db)):
         email=user_info["email"],
         full_name=user_info.get("name"),
         avatar_url=user_info.get("picture"),
+        email_verified=user_info.get("email_verified") is not False,
     )
 
 
@@ -419,4 +427,5 @@ async def facebook_callback(request: Request, db: AsyncSession = Depends(get_db)
         email=email,
         full_name=user_info.get("name"),
         avatar_url=avatar_url,
+        email_verified=False,
     )

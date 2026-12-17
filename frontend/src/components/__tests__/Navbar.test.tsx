@@ -8,7 +8,7 @@ import { useNetworkStore } from '@/store/networkStore';
 const { mockAuthState } = vi.hoisted(() => ({
   mockAuthState: {
     isAuthenticated: false,
-    user: null as { id: string } | null,
+    user: null as { id: string; role?: string } | null,
     logout: vi.fn(),
   },
 }));
@@ -175,6 +175,36 @@ describe('Navbar Component', () => {
 
     fireEvent.click(logoutBtn);
     expect(mockAuthState.logout).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows Admin Panel links in desktop navbar and mobile drawer only when authenticated as admin', () => {
+    mockAuthState.isAuthenticated = true;
+    mockAuthState.user = { id: 'u_std', role: 'user' };
+
+    const { rerender } = render(
+      <BrowserRouter>
+        <Navbar />
+      </BrowserRouter>
+    );
+
+    expect(document.getElementById('navbar-admin-link')).not.toBeInTheDocument();
+
+    mockAuthState.user = { id: 'u_adm', role: 'admin' };
+    rerender(
+      <BrowserRouter>
+        <Navbar />
+      </BrowserRouter>
+    );
+
+    const desktopAdminLink = document.getElementById('navbar-admin-link') as HTMLElement;
+    expect(desktopAdminLink).toBeInTheDocument();
+    expect(desktopAdminLink).toHaveAttribute('href', '/admin');
+
+    const menuBtn = document.getElementById('mobile-menu-btn') as HTMLElement;
+    fireEvent.click(menuBtn);
+    const mobileAdminLink = document.getElementById('mobile-drawer-admin-link') as HTMLElement;
+    expect(mobileAdminLink).toBeInTheDocument();
+    expect(mobileAdminLink).toHaveAttribute('href', '/admin');
   });
 
   it('centers the Image Studio mega-menu in the viewport so it never clips off the left edge', () => {

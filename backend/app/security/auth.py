@@ -3,7 +3,7 @@ ConvertXAI — Security: JWT, Password Hashing, Auth Utilities
 """
 
 from datetime import datetime, timedelta, timezone
-from typing import Optional
+from typing import Any, Optional
 
 import bcrypt
 from jose import JWTError, jwt
@@ -301,3 +301,33 @@ async def is_token_blacklisted(jti: str) -> bool:
             return True
 
     return False
+
+
+def is_configured_admin_email(email: Optional[str]) -> bool:
+    """Return True when the normalized email matches the configured primary admin address."""
+    configured = (getattr(settings, "first_admin_email", "") or "").strip().lower()
+    candidate = (email or "").strip().lower()
+    return bool(configured and candidate and candidate == configured)
+
+
+def sync_configured_admin_user(user: Any) -> bool:
+    """Synchronize the configured primary admin account with active verified admin + enterprise privileges."""
+    if not user or not is_configured_admin_email(getattr(user, "email", None)):
+        return False
+
+    from app.models.core import SubscriptionPlan, UserRole
+
+    changed = False
+    if getattr(user, "role", None) != UserRole.ADMIN.value:
+        user.role = UserRole.ADMIN.value
+        changed = True
+    if getattr(user, "plan", None) != SubscriptionPlan.ENTERPRISE.value:
+        user.plan = SubscriptionPlan.ENTERPRISE.value
+        changed = True
+    if not getattr(user, "is_active", False):
+        user.is_active = True
+        changed = True
+    if not getattr(user, "is_email_verified", False):
+        user.is_email_verified = True
+        changed = True
+    return changed

@@ -8,6 +8,7 @@ import apiClient from '@/api/client';
 import { useAuthStore } from '@/store/authStore';
 import { OAuthCallbackPage } from '../OAuthCallbackPage';
 import { LoginPage } from '../LoginPage';
+import { AdminLoginPage } from '@/pages/AdminLoginPage';
 import { getOAuthErrorMessage, getOAuthLoginUrl } from '@/utils/oauth';
 
 const LoginLocationSpy: React.FC = () => {
@@ -138,5 +139,19 @@ describe('OAuth flow helpers, callback StrictMode resilience, and error UI', () 
     await waitFor(() => {
       expect(screen.getByText(/Google Sign-In is currently unavailable/i)).toBeInTheDocument();
     });
+  });
+
+  it('renders Continue with Google button on AdminLoginPage linking to Google OAuth endpoint', () => {
+    render(
+      <MemoryRouter initialEntries={['/admin/login']}>
+        <Routes>
+          <Route path="/admin/login" element={<AdminLoginPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    const googleBtn = screen.getByRole('button', { name: /Continue with Google/i });
+    expect(googleBtn).toBeInTheDocument();
+    expect(googleBtn).toHaveAttribute('id', 'admin-google-login');
   });
 });

@@ -44,6 +44,7 @@ from app.security.auth import (
     decode_password_reset_token,
     decode_token,
     hash_password,
+    sync_configured_admin_user,
     verify_password,
 )
 from app.security.captcha import verify_captcha_dependency
@@ -633,8 +634,10 @@ async def login(
         )
         raise HTTPException(status_code=400, detail="Account is deactivated")
 
-    # Successful login — clear failure counter
+    # Successful login — clear failure counter and ensure configured primary admin role stays synced
     await _clear_login_failures(user.id)
+    if user.is_email_verified:
+        sync_configured_admin_user(user)
 
     access_token, refresh_token, expires_at, policy, _ = await issue_user_session(
         user=user,

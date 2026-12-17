@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, ShieldCheck } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   CONVERT_TO_PDF,
@@ -24,6 +24,7 @@ interface NavMobileDrawerProps {
   isOpen: boolean;
   onClose: () => void;
   isAuthenticated: boolean;
+  isAdmin?: boolean;
   onLogout: () => void;
   topOffset?: number;
 }
@@ -32,6 +33,7 @@ export const NavMobileDrawer: React.FC<NavMobileDrawerProps> = ({
   isOpen,
   onClose,
   isAuthenticated,
+  isAdmin = false,
   onLogout,
   topOffset = 72,
 }) => {
@@ -374,6 +376,17 @@ export const NavMobileDrawer: React.FC<NavMobileDrawerProps> = ({
           <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex flex-col gap-2">
             {isAuthenticated ? (
               <>
+                {isAdmin && (
+                  <Link
+                    to="/admin"
+                    id="mobile-drawer-admin-link"
+                    onClick={onClose}
+                    className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200 hover:bg-amber-100/80 dark:hover:bg-amber-900/60 font-bold text-sm transition-colors"
+                  >
+                    <ShieldCheck className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                    <span>{t('nav.adminPanel', 'Admin Panel')}</span>
+                  </Link>
+                )}
                 <Link to="/dashboard" onClick={onClose} className="btn-primary flex items-center justify-center gap-2 py-2.5 relative group">
                   <span className="relative flex h-2 w-2">
                     <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />

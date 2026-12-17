@@ -25,6 +25,7 @@ def restore_oauth_state():
     orig_g_sec = settings.google_client_secret
     orig_f_id = settings.facebook_client_id
     orig_f_sec = settings.facebook_client_secret
+    orig_admin_email = settings.first_admin_email
     orig_clients = dict(getattr(oauth_module.oauth, "_clients", {}))
     orig_registry = dict(getattr(oauth_module.oauth, "_registry", {}))
     orig_creds = dict(oauth_module._registered_credentials)
@@ -37,6 +38,7 @@ def restore_oauth_state():
     settings.google_client_secret = orig_g_sec
     settings.facebook_client_id = orig_f_id
     settings.facebook_client_secret = orig_f_sec
+    settings.first_admin_email = orig_admin_email
     oauth_module.config_data.clear()
     oauth_module.config_data.update(orig_cfg)
     oauth_module._registered_credentials.clear()
@@ -248,3 +250,88 @@ def test_config_non_placeholder_overrides_include_oauth_keys(tmp_path, monkeypat
     s = Settings(_env_file=(str(root_env), str(backend_env)))
     assert s.google_client_id == "real-root-google-id.apps.googleusercontent.com"
     assert s.google_client_secret == "GOCSPX-real-root-google-secret"
+
+
+@pytest.mark.asyncio
+async def test_google_callback_promotes_configured_admin_email_new_and_existing(async_client, restore_oauth_state):
+    await create_tables()
+    settings.google_client_id = "1234567890-test.apps.googleusercontent.com"
+    settings.google_client_secret = "GOCSPX-test-secret-123456"
+
+    # 1. Brand-new Google user matching configured FIRST_ADMIN_EMAIL gets admin + enterprise immediately
+    new_admin_email = f"New_Admin_{uuid.uuid4().hex[:8]}@gmail.com"
+    settings.first_admin_email = new_admin_email
+
+    mock_google_new = MagicMock()
+    mock_google_new.authorize_access_token = AsyncMock(
+        return_value={"userinfo": {"email": new_admin_email.lower(), "email_verified": True, "name": "Primary Admin"}}
+    )
+    oauth_module.oauth._clients["google"] = mock_google_new
+
+    resp_new = await async_client.get("/api/auth/oauth/google/callback?code=fake&state=s", follow_redirects=False)
+    assert resp_new.status_code in (302, 307)
+    frag = urllib.parse.urlparse(resp_new.headers["location"]).fragment
+    access_token_new = urllib.parse.parse_qs(frag)["access_token"][0]
+    assert decode_token(access_token_new)["role"] == "admin"
+
+    me_new = await async_client.get("/api/auth/me", headers={"Authorization": f"Bearer {access_token_new}"})
+    assert me_new.status_code == 200
+    assert me_new.json()["role"] == "admin"
+    assert me_new.json()["plan"] == "enterprise"
+
+    # 2. Existing standard user matching FIRST_ADMIN_EMAIL is promoted on Google login
+    existing_email = f"Existing_User_{uuid.uuid4().hex[:8]}@gmail.com"
+    settings.first_admin_email = f"  {existing_email.upper()}  "
+    async with AsyncSessionLocal() as session:
+        session.add(
+            User(
+                id=str(uuid.uuid4()),
+                email=existing_email.lower(),
+                username=f"std_{uuid.uuid4().hex[:6]}",
+                hashed_password="x",
+                role="user",
+                plan="free",
+                is_active=True,
+                is_email_verified=True,
+            )
+        )
+        await session.commit()
+
+    mock_google_existing = MagicMock()
+    mock_google_existing.authorize_access_token = AsyncMock(
+        return_value={"userinfo": {"email": existing_email.lower(), "email_verified": True, "name": "Promoted Admin"}}
+    )
+    oauth_module.oauth._clients["google"] = mock_google_existing
+
+    resp_existing = await async_client.get("/api/auth/oauth/google/callback?code=fake&state=s", follow_redirects=False)
+    assert resp_existing.status_code in (302, 307)
+    frag_existing = urllib.parse.urlparse(resp_existing.headers["location"]).fragment
+    access_token_existing = urllib.parse.parse_qs(frag_existing)["access_token"][0]
+    assert decode_token(access_token_existing)["role"] == "admin"
+
+    me_existing = await async_client.get("/api/auth/me", headers={"Authorization": f"Bearer {access_token_existing}"})
+    assert me_existing.status_code == 200
+    assert me_existing.json()["role"] == "admin"
+    assert me_existing.json()["plan"] == "enterprise"
+
+
+@pytest.mark.asyncio
+async def test_facebook_callback_never_promotes_to_admin(async_client, restore_oauth_state):
+    await create_tables()
+    settings.facebook_client_id = "987654321098765"
+    settings.facebook_client_secret = "fb_app_secret_987654321"
+    fb_email = f"fb_admin_check_{uuid.uuid4().hex[:8]}@gmail.com"
+    settings.first_admin_email = fb_email
+
+    mock_fb_resp = MagicMock()
+    mock_fb_resp.json.return_value = {"id": uuid.uuid4().hex[:10], "name": "FB User", "email": fb_email}
+    mock_fb = MagicMock()
+    mock_fb.authorize_access_token = AsyncMock(return_value={"access_token": "fb_tok"})
+    mock_fb.get = AsyncMock(return_value=mock_fb_resp)
+    oauth_module.oauth._clients["facebook"] = mock_fb
+
+    resp = await async_client.get("/api/auth/oauth/facebook/callback?code=fake&state=s", follow_redirects=False)
+    assert resp.status_code in (302, 307)
+    frag = urllib.parse.urlparse(resp.headers["location"]).fragment
+    access_token = urllib.parse.parse_qs(frag)["access_token"][0]
+    assert decode_token(access_token)["role"] == "user"

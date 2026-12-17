@@ -124,6 +124,7 @@ export const DashboardLayout: React.FC = () => {
                 className="inline-flex items-center gap-2 h-11 px-3 sm:px-4 rounded-xl text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-800/80 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200/90 dark:border-slate-700 transition-colors whitespace-nowrap shrink-0"
               >
                 <ShieldCheck className="w-4 h-4 text-brand-600 dark:text-brand-400 shrink-0" />
+                <span className="sm:hidden">Admin</span>
                 <span className="hidden sm:inline">Admin Panel</span>
               </Link>
             )}

@@ -5,6 +5,8 @@ import { ShieldCheck, ArrowLeft, Eye, EyeOff, KeyRound, AlertCircle, X } from 'l
 import apiClient from '@/api/client';
 import { useAuthStore } from '@/store/authStore';
 import { FileFlowBackground } from '@/components/FileFlowBackground';
+import { GoogleIcon } from './auth/SocialButtons';
+import { getOAuthLoginUrl } from '@/utils/oauth';
 
 export const AdminLoginPage: React.FC = () => {
   const [username, setUsername] = useState('');
@@ -116,7 +118,7 @@ export const AdminLoginPage: React.FC = () => {
               required
               autoFocus
               className="input w-full text-sm bg-white"
-              placeholder="admin@convertxai.com"
+              placeholder="Admin email or username"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               id="admin-username-input"
@@ -165,12 +167,30 @@ export const AdminLoginPage: React.FC = () => {
           </div>
         </form>
 
-        <div className="mt-6 pt-4 border-t border-slate-100 text-center">
+        <div className="flex items-center gap-3 my-5">
+          <div className="h-px flex-1 bg-slate-200 dark:bg-slate-800" />
+          <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">or sign in with</span>
+          <div className="h-px flex-1 bg-slate-200 dark:bg-slate-800" />
+        </div>
+
+        <button
+          type="button"
+          id="admin-google-login"
+          onClick={() => {
+            window.location.href = getOAuthLoginUrl('Google');
+          }}
+          className="w-full py-2.5 px-4 border border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 rounded-xl flex items-center justify-center gap-2.5 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors shadow-2xs"
+        >
+          <GoogleIcon />
+          <span>Continue with Google</span>
+        </button>
+
+        <div className="mt-6 pt-4 border-t border-slate-100 dark:border-slate-800 text-center space-y-1.5">
           <Link
             to="/login"
             className="text-xs text-slate-500 hover:text-brand-600 transition-colors font-medium"
           >
-            Looking for standard user login? Click here
+            Looking for standard user login or password reset? Click here
           </Link>
         </div>
       </div>
