@@ -128,16 +128,16 @@ export const PDFPreviewModal: React.FC<PDFPreviewModalProps> = ({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-[9999] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
+      className="fixed inset-0 z-[9999] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-6 overflow-y-auto"
     >
-      <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl max-w-4xl w-full max-h-[88vh] flex flex-col border border-slate-200 dark:border-slate-800 overflow-hidden">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl max-w-4xl w-full max-h-[92vh] sm:max-h-[88vh] flex flex-col border border-slate-200 dark:border-slate-800 overflow-hidden">
         {/* Modal Header */}
-        <div className="px-4 sm:px-5 py-3.5 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-900 flex-shrink-0">
-          <div className="flex items-center gap-3 min-w-0 flex-1 basis-[220px]">
+        <div className="px-3.5 sm:px-5 py-3 sm:py-3.5 border-b border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3 bg-white dark:bg-slate-900 flex-shrink-0">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 w-full sm:w-auto sm:flex-1">
             <div className="w-9 h-9 rounded-xl bg-brand-50 dark:bg-brand-950/60 border border-brand-200 dark:border-brand-800 flex items-center justify-center text-brand-600 dark:text-brand-400 shrink-0">
               <FileText className="w-4 h-4" />
             </div>
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2 flex-wrap">
                 {badgeText && (
                   <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-brand-50 dark:bg-brand-950/60 text-brand-700 dark:text-brand-300 border border-brand-200 dark:border-brand-800 shrink-0">
@@ -145,13 +145,13 @@ export const PDFPreviewModal: React.FC<PDFPreviewModalProps> = ({
                   </span>
                 )}
                 <h3
-                  className="font-bold text-slate-900 dark:text-white text-sm sm:text-base truncate max-w-[200px] sm:max-w-md"
+                  className="font-bold text-slate-900 dark:text-white text-sm sm:text-base truncate max-w-full sm:max-w-md"
                   title={title}
                 >
                   {title}
                 </h3>
               </div>
-              <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 font-mono mt-0.5 whitespace-nowrap">
+              <div className="flex items-center flex-wrap gap-2 text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 font-mono mt-0.5">
                 {typeof sizeBytes === 'number' && (
                   <span>{(sizeBytes / 1024 / 1024).toFixed(2)} MB</span>
                 )}
@@ -164,7 +164,7 @@ export const PDFPreviewModal: React.FC<PDFPreviewModalProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0 flex-wrap">
+          <div className="w-full sm:w-auto min-w-0 flex items-center justify-between sm:justify-end gap-2 flex-wrap">
             {/* View Mode Toggle: Page Grid vs Document View */}
             <div className="flex items-center p-0.5 bg-slate-100 dark:bg-slate-800 rounded-xl border border-slate-200/80 dark:border-slate-700 text-[11px] font-bold shrink-0">
               <button

@@ -75,7 +75,7 @@ export const PDFPageGrid: React.FC<PDFPageGridProps> = ({
 
   return (
     <>
-      <div className={`w-full overflow-y-auto pr-1 ${maxHeightClassName}`} data-testid="pdf-page-grid">
+      <div className={`w-full overflow-y-auto pr-0 sm:pr-1 ${maxHeightClassName}`} data-testid="pdf-page-grid">
         <div className={`grid gap-3 sm:gap-3.5 ${gridCols}`}>
           {effectivePages.map((page) => {
             const pageNum = page.page_number;

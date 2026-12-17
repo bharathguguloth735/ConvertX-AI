@@ -191,9 +191,9 @@ export const PDFPageGridPage: React.FC = () => {
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col">
       {/* Top Page Grid Toolbar */}
-      <header className="sticky top-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 px-3 sm:px-6 py-3">
-        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0 flex-1 basis-[240px]">
+      <header className="sticky top-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 px-3 sm:px-6 py-2.5 sm:py-3 overflow-x-clip">
+        <div className="max-w-7xl mx-auto flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 sm:gap-3">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 w-full lg:w-auto lg:flex-1">
             <Link
               to="/tools/pdf/merge"
               className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors shrink-0"
@@ -202,7 +202,7 @@ export const PDFPageGridPage: React.FC = () => {
             >
               <ArrowLeft className="w-4 h-4" />
             </Link>
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2 flex-wrap">
                 {entry.badgeText && (
                   <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-brand-50 dark:bg-brand-950/60 text-brand-700 dark:text-brand-300 border border-brand-200 dark:border-brand-800 shrink-0">
@@ -213,7 +213,7 @@ export const PDFPageGridPage: React.FC = () => {
                   {entry.title}
                 </h1>
               </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 font-mono mt-0.5 whitespace-nowrap">
+              <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 font-mono mt-0.5 truncate">
                 {typeof entry.sizeBytes === 'number'
                   ? `${(entry.sizeBytes / 1024 / 1024).toFixed(2)} MB • `
                   : ''}
@@ -222,14 +222,17 @@ export const PDFPageGridPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0 flex-wrap">
+          <div
+            data-testid="page-grid-toolbar-controls"
+            className="w-full lg:w-auto min-w-0 flex flex-wrap items-center justify-between sm:justify-start lg:justify-end gap-2"
+          >
             {/* Grid Density Selector */}
             {viewMode === 'grid' && (
-              <div className="flex items-center p-0.5 bg-slate-100 dark:bg-slate-800 rounded-xl border border-slate-200/80 dark:border-slate-700 text-[11px] font-bold">
+              <div className="flex items-center p-0.5 bg-slate-100 dark:bg-slate-800 rounded-xl border border-slate-200/80 dark:border-slate-700 text-[11px] font-bold shrink-0">
                 <button
                   type="button"
                   onClick={() => setDensity('compact')}
-                  className={`px-2.5 py-1 rounded-lg transition cursor-pointer inline-flex items-center gap-1 whitespace-nowrap ${
+                  className={`px-2 sm:px-2.5 py-1 rounded-lg transition cursor-pointer inline-flex items-center gap-1 whitespace-nowrap ${
                     density === 'compact'
                       ? 'bg-white dark:bg-slate-700 text-brand-600 dark:text-brand-300 shadow-2xs'
                       : 'text-slate-600 dark:text-slate-400'
@@ -241,7 +244,7 @@ export const PDFPageGridPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setDensity('large')}
-                  className={`px-2.5 py-1 rounded-lg transition cursor-pointer inline-flex items-center gap-1 whitespace-nowrap ${
+                  className={`px-2 sm:px-2.5 py-1 rounded-lg transition cursor-pointer inline-flex items-center gap-1 whitespace-nowrap ${
                     density === 'large'
                       ? 'bg-white dark:bg-slate-700 text-brand-600 dark:text-brand-300 shadow-2xs'
                       : 'text-slate-600 dark:text-slate-400'
@@ -254,11 +257,11 @@ export const PDFPageGridPage: React.FC = () => {
             )}
 
             {/* Page Grid / Document Switcher */}
-            <div className="flex items-center p-0.5 bg-slate-100 dark:bg-slate-800 rounded-xl border border-slate-200/80 dark:border-slate-700 text-[11px] font-bold">
+            <div className="flex items-center p-0.5 bg-slate-100 dark:bg-slate-800 rounded-xl border border-slate-200/80 dark:border-slate-700 text-[11px] font-bold shrink-0">
               <button
                 type="button"
                 onClick={() => setViewMode('grid')}
-                className={`px-2.5 py-1 rounded-lg transition cursor-pointer inline-flex items-center gap-1 whitespace-nowrap ${
+                className={`px-2 sm:px-2.5 py-1 rounded-lg transition cursor-pointer inline-flex items-center gap-1 whitespace-nowrap ${
                   viewMode === 'grid'
                     ? 'bg-white dark:bg-slate-700 text-brand-600 dark:text-brand-300 shadow-2xs'
                     : 'text-slate-600 dark:text-slate-400'
@@ -270,7 +273,7 @@ export const PDFPageGridPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setViewMode('document')}
-                className={`px-2.5 py-1 rounded-lg transition cursor-pointer inline-flex items-center gap-1 whitespace-nowrap ${
+                className={`px-2 sm:px-2.5 py-1 rounded-lg transition cursor-pointer inline-flex items-center gap-1 whitespace-nowrap ${
                   viewMode === 'document'
                     ? 'bg-white dark:bg-slate-700 text-brand-600 dark:text-brand-300 shadow-2xs'
                     : 'text-slate-600 dark:text-slate-400'
@@ -285,7 +288,7 @@ export const PDFPageGridPage: React.FC = () => {
               <a
                 href={downloadDocumentUrl}
                 download={entry.title}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold shadow-xs transition-colors whitespace-nowrap"
+                className="w-full sm:w-auto sm:ml-auto lg:ml-0 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold shadow-xs transition-colors whitespace-nowrap"
               >
                 <Download className="w-3.5 h-3.5 shrink-0" />
                 <span>Download PDF</span>
@@ -296,7 +299,7 @@ export const PDFPageGridPage: React.FC = () => {
       </header>
 
       {/* Main Page Grid Canvas */}
-      <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-3 pt-4 pb-24 sm:px-6 sm:pt-6 lg:pb-8">
         {viewMode === 'grid' ? (
           <div className="space-y-4">
             <PDFPageGrid
@@ -333,7 +336,7 @@ export const PDFPageGridPage: React.FC = () => {
           <iframe
             src={viewerDocumentUrl}
             title={`PDF Viewer - ${entry.title}`}
-            className="w-full h-[82vh] rounded-2xl border border-slate-200 dark:border-slate-800 bg-white shadow-sm"
+            className="w-full h-[calc(100vh-15rem)] sm:h-[calc(100vh-13rem)] lg:h-[82vh] min-h-[400px] rounded-2xl border border-slate-200 dark:border-slate-800 bg-white shadow-sm"
           />
         ) : (
           <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-8 text-center text-sm text-slate-500">

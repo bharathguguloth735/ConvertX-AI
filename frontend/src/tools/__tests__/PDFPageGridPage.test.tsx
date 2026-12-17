@@ -50,6 +50,10 @@ describe('PDFPageGridPage (New Tab Page Grid View)', () => {
     expect(await screen.findByText('merged_statement.pdf')).toBeInTheDocument();
     expect(screen.getByText('Merged Output')).toBeInTheDocument();
     expect(screen.getByTestId('pdf-page-grid')).toBeInTheDocument();
+    // Mobile/tablet toolbar wraps cleanly without shrink-0 horizontal clipping
+    const toolbarControls = screen.getByTestId('page-grid-toolbar-controls');
+    expect(toolbarControls.className).toContain('flex-wrap');
+    expect(toolbarControls.className).not.toContain('shrink-0');
     expect(screen.getByRole('button', { name: /Inspect Page 1/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Inspect Page 3/i })).toBeInTheDocument();
 
