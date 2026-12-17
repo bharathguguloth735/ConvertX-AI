@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import apiClient from '@/api/client';
 import { useAuthStore } from '@/store/authStore';
+import { consumePostAuthRedirect } from '@/utils/oauth';
 
 export const OAuthCallbackPage: React.FC = () => {
   const navigate = useNavigate();
@@ -48,7 +49,8 @@ export const OAuthCallbackPage: React.FC = () => {
               apiClient.post('/auth/session-cookie', { refresh_token: refreshToken })
             ).catch(() => {});
           }
-          const targetRoute = res.data?.role === 'admin' ? '/admin' : '/dashboard';
+          const redirectAfterLogin = consumePostAuthRedirect();
+          const targetRoute = redirectAfterLogin || (res.data?.role === 'admin' ? '/admin' : '/dashboard');
           navigate(targetRoute, { replace: true });
         })
         .catch((err) => {

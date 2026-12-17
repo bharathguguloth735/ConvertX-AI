@@ -216,8 +216,8 @@ export function JobsView() {
                 <td className="px-4 py-3.5 text-xs text-slate-500 font-medium whitespace-nowrap">
                   {j.created_at ? new Date(j.created_at).toLocaleString() : '—'}
                 </td>
-                <td className="px-4 py-3.5 font-mono text-xs text-slate-700 font-semibold">{j.id.slice(0, 8)}</td>
-                <td className="px-4 py-3.5 font-mono text-xs text-slate-500">{j.user_id.slice(0, 8)}</td>
+                <td className="px-4 py-3.5 font-mono text-xs text-slate-700 font-semibold">{(j.id || '').slice(0, 8)}</td>
+                <td className="px-4 py-3.5 font-mono text-xs text-slate-500">{(j.user_id || '').slice(0, 8) || 'guest'}</td>
                 <td className="px-4 py-3.5 font-semibold text-slate-800 text-xs">{j.job_type}</td>
                 <td className="px-4 py-3.5">
                   <div className="flex items-center gap-2">
@@ -400,10 +400,10 @@ export function PaymentsView() {
                   {p.created_at ? new Date(p.created_at).toLocaleDateString() : '—'}
                 </td>
                 <td className="px-4 py-3.5 font-mono text-xs text-slate-700 font-bold">
-                  {p.transaction_id || p.id.slice(0, 8)}
+                  {p.transaction_id || (p.id || '').slice(0, 8)}
                 </td>
                 <td className="px-4 py-3.5">
-                  <p className="font-mono text-[10px] text-slate-400 font-bold">UID: {p.user_id.slice(0, 8)}</p>
+                  <p className="font-mono text-[10px] text-slate-400 font-bold">UID: {(p.user_id || '').slice(0, 8) || 'guest'}</p>
                   <p className="text-xs text-slate-700 font-medium truncate max-w-[150px]">{p.billing_email || '—'}</p>
                 </td>
                 <td className="px-4 py-3.5">

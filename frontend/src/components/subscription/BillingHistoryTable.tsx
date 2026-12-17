@@ -83,7 +83,7 @@ export const BillingHistoryTable: React.FC<BillingHistoryTableProps> = ({
                               type="button"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                downloadTaxInvoice(tx);
+                                downloadTaxInvoice({ ...tx, status: tx.status });
                               }}
                               className="shrink-0 flex-shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-brand-50 hover:bg-brand-100 text-brand-700 transition-all font-bold text-xs border border-brand-200/90 cursor-pointer shadow-2xs hover:shadow-xs active:scale-95"
                               title="Download Official Invoice"

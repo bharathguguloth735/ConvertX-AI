@@ -11,6 +11,7 @@ export interface InvoiceTransactionData {
   amount?: number;
   currency?: string;
   payment_method?: string;
+  status?: string;
   created_at?: string;
   timestamp?: string;
   billing_name?: string;
@@ -78,6 +79,12 @@ export function downloadTaxInvoice(tx: InvoiceTransactionData) {
   const safeBankRef = escapeHtml(bankRef);
   const safeTxnId = escapeHtml(txnId);
   const safePlanName = escapeHtml(planName);
+  const normalizedStatus = (tx.status || 'success').toLowerCase();
+  const isRefunded = normalizedStatus === 'refunded';
+  const badgeText = isRefunded ? 'INVOICE - REFUNDED' : 'INVOICE - PAID';
+  const badgeBg = isRefunded ? '#fef3c7' : '#dcfce7';
+  const badgeColor = isRefunded ? '#92400e' : '#15803d';
+  const statusLine = isRefunded ? 'Status: Refunded to Original Source' : 'Status: Completed & Authorized';
   const logoUrl = typeof window !== 'undefined' ? `${window.location.origin}/logo.png` : '/logo.png';
 
   const invoiceHtml = `
@@ -97,7 +104,7 @@ export function downloadTaxInvoice(tx: InvoiceTransactionData) {
         .logo span { color: #dc2626; }
         .company-name { margin: 0 0 2px 0; font-size: 12px; font-weight: 600; color: #334155; line-height: 1.35; }
         .address { margin: 0; font-size: 11px; color: #64748b; line-height: 1.35; }
-        .badge { background: #dcfce7; color: #15803d; font-weight: 700; padding: 4px 10px; border-radius: 20px; font-size: 12px; }
+        .badge { background: ${badgeBg}; color: ${badgeColor}; font-weight: 700; padding: 4px 10px; border-radius: 20px; font-size: 12px; }
         .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 25px; font-size: 13px; }
         table { width: 100%; border-collapse: collapse; margin-bottom: 25px; font-size: 13px; }
         th { background: #f8fafc; padding: 10px; text-align: left; border-bottom: 1px solid #cbd5e1; font-weight: 700; color: #475569; }
@@ -120,7 +127,7 @@ export function downloadTaxInvoice(tx: InvoiceTransactionData) {
             </div>
           </div>
           <div style="text-align: right;">
-            <span class="badge">INVOICE - PAID</span>
+            <span class="badge">${badgeText}</span>
             <h3 style="margin: 10px 0 2px 0; font-size: 16px; color: #0f172a;">${safeInvoiceNum}</h3>
             <p style="margin: 0; font-size: 12px; color: #64748b;">Date: ${safeDateStr}</p>
             <p style="margin: 2px 0 0 0; font-size: 11px; color: #64748b;">Order: ${safeOrderId}</p>
@@ -137,7 +144,7 @@ export function downloadTaxInvoice(tx: InvoiceTransactionData) {
           <div style="text-align: right;">
             <strong style="color: #475569; font-size: 11px; text-transform: uppercase;">Transaction ID:</strong>
             <p style="margin: 4px 0; font-family: monospace; font-weight: 700; color: #0f172a;">${safeTxnId}</p>
-            <p style="margin: 0; color: #15803d; font-weight: 600;">Status: Completed & Authorized</p>
+            <p style="margin: 0; color: ${badgeColor}; font-weight: 600;">${statusLine}</p>
           </div>
         </div>
 

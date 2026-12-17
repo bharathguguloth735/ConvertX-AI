@@ -41,6 +41,36 @@ export function getOAuthLoginUrl(provider: OAuthProvider): string {
   return `${baseUrl}/auth/oauth/${slug}/login`;
 }
 
+const OAUTH_REDIRECT_STORAGE_KEY = 'convertxai_oauth_redirect';
+
+export function isSafeRelativeRedirect(candidate?: string | null): candidate is string {
+  return Boolean(candidate && candidate.startsWith('/') && !candidate.startsWith('//'));
+}
+
+export function setPostAuthRedirect(path?: string | null): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (isSafeRelativeRedirect(path)) {
+      window.sessionStorage.setItem(OAUTH_REDIRECT_STORAGE_KEY, path);
+    } else {
+      window.sessionStorage.removeItem(OAUTH_REDIRECT_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function consumePostAuthRedirect(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const val = window.sessionStorage.getItem(OAUTH_REDIRECT_STORAGE_KEY);
+    window.sessionStorage.removeItem(OAUTH_REDIRECT_STORAGE_KEY);
+    return isSafeRelativeRedirect(val) ? val : null;
+  } catch {
+    return null;
+  }
+}
+
 export function getOAuthErrorMessage(errorCode: string): string {
   return (
     OAUTH_ERROR_MESSAGES[errorCode] ||

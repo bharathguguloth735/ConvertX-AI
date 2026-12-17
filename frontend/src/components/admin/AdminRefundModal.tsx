@@ -59,7 +59,23 @@ export const AdminRefundModal: React.FC<AdminRefundModalProps> = ({
   isSubmitting,
 }) => {
   if (!isOpen || !transaction) return null;
+  return (
+    <AdminRefundModalContent
+      key={transaction.id || transaction.transaction_id}
+      onClose={onClose}
+      transaction={transaction}
+      onConfirmRefund={onConfirmRefund}
+      isSubmitting={isSubmitting}
+    />
+  );
+};
 
+const AdminRefundModalContent: React.FC<Omit<AdminRefundModalProps, 'isOpen'> & { transaction: PaymentTransactionItem }> = ({
+  onClose,
+  transaction,
+  onConfirmRefund,
+  isSubmitting,
+}) => {
   const [refundType, setRefundType] = useState<'full' | 'partial'>('full');
   const [partialAmount, setPartialAmount] = useState<number>(transaction.amount);
   const [refundChannel, setRefundChannel] = useState<'gateway_api' | 'external_portal' | 'manual_upi'>('gateway_api');
@@ -478,6 +494,20 @@ export const AdminRefundDetailsModal: React.FC<{
   transaction: PaymentTransactionItem | null;
 }> = ({ isOpen, onClose, transaction }) => {
   if (!isOpen || !transaction) return null;
+  return (
+    <AdminRefundDetailsModalContent
+      key={transaction.id || transaction.transaction_id}
+      onClose={onClose}
+      transaction={transaction}
+    />
+  );
+};
+
+const AdminRefundDetailsModalContent: React.FC<{
+  onClose: () => void;
+  transaction: PaymentTransactionItem;
+}> = ({ onClose, transaction }) => {
+  const [copiedRef, setCopiedRef] = useState(false);
 
   let refundMeta: any = null;
   let failureMeta: any = null;
@@ -490,7 +520,6 @@ export const AdminRefundDetailsModal: React.FC<{
   } catch {}
 
   const isFailed = transaction.status === 'failed';
-  const [copiedRef, setCopiedRef] = useState(false);
 
   const handleCopy = (text: string) => {
     navigator.clipboard.writeText(text);

@@ -134,4 +134,22 @@ describe('invoiceHelper utility', () => {
     expect(createdBlobContent).not.toContain('<script>alert(1)</script>');
     expect(createdBlobContent).toContain('&lt;script&gt;alert(1)&lt;/script&gt; Org');
   });
+
+  it('renders REFUNDED badge and source refund status for refunded transactions', () => {
+    vi.spyOn(window, 'open').mockReturnValue(mockWindow as any);
+
+    downloadTaxInvoice({
+      transaction_id: 'pay_refund_1',
+      created_at: '2026-12-17T21:00:00Z',
+      plan: 'pro',
+      amount: 499,
+      currency: 'INR',
+      payment_method: 'Razorpay',
+      billing_name: 'Test User',
+      status: 'refunded',
+    });
+
+    expect(createdBlobContent).toContain('INVOICE - REFUNDED');
+    expect(createdBlobContent).toContain('Status: Refunded to Original Source');
+  });
 });

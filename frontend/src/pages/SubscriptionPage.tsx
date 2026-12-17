@@ -26,28 +26,6 @@ export const SubscriptionPage: React.FC = () => {
 
   // Sync user from backend on mount so active plan and quotas are 100% current
   useEffect(() => {
-    if (!autoOpenedStudentRef.current && typeof window !== 'undefined') {
-      const params = new URLSearchParams(window.location.search);
-      if (params.get('openStudent') === 'true') {
-        autoOpenedStudentRef.current = true;
-        setIsStudentModalOpen(true);
-      } else if (params.get('checkout') === 'true' && !autoOpenedCheckoutRef.current) {
-        const tierParam = (params.get('tier') || '').toLowerCase();
-        const targetPlan = SUBSCRIPTION_PLANS.find((p) => p.id === tierParam);
-        const currentTier = (useAuthStore.getState().user?.plan || 'free').toLowerCase();
-        if (
-          targetPlan &&
-          tierParam !== 'free' &&
-          tierParam !== 'student' &&
-          !isLastSubscription(currentTier) &&
-          getPlanTierIndex(tierParam) > getPlanTierIndex(currentTier)
-        ) {
-          autoOpenedCheckoutRef.current = true;
-          setSelectedPlan(targetPlan);
-          setIsPaymentModalOpen(true);
-        }
-      }
-    }
     apiClient.get('/auth/me')
       .then(({ data }) => {
         if (data) {
@@ -75,7 +53,7 @@ export const SubscriptionPage: React.FC = () => {
 
   // Fetch past transactions & invoices
   const { data: historyData, refetch: refetchHistory } = useQuery({
-    queryKey: ['payment-history'],
+    queryKey: ['payment-history', user?.id ?? 'anonymous'],
     queryFn: async () => {
       try {
         const { data } = await apiClient.get('/payments/history');
@@ -84,6 +62,7 @@ export const SubscriptionPage: React.FC = () => {
         return { transactions: [] };
       }
     },
+    enabled: !!user,
   });
 
   const activePlanId = (user?.plan || localStorage.getItem('convertxai_active_plan') || 'free').toLowerCase();
@@ -91,6 +70,43 @@ export const SubscriptionPage: React.FC = () => {
   const nextPlan = getNextPlan(activePlanId);
   const isEnterprise = isLastSubscription(activePlanId);
   const activeTierIndex = getPlanTierIndex(activePlanId);
+
+  // Resume Student or paid tier checkout cleanly from deep links (?openStudent=true or ?tier=<plan>&checkout=true)
+  useEffect(() => {
+    if (typeof window === 'undefined' || !user) return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('openStudent') === 'true' && !autoOpenedStudentRef.current && studentStatus !== undefined) {
+      autoOpenedStudentRef.current = true;
+      if (isEnterprise || activePlanId === 'student' || getPlanTierIndex('student') < activeTierIndex) {
+        return;
+      }
+      const studentPlan = SUBSCRIPTION_PLANS.find((p) => p.id === 'student');
+      if (studentEligibility.isVerified && studentPlan) {
+        setSelectedPlan({ ...studentPlan, price: 99 });
+        setIsPaymentModalOpen(true);
+      } else {
+        setIsStudentModalOpen(true);
+      }
+      return;
+    }
+
+    if (params.get('checkout') === 'true' && !autoOpenedCheckoutRef.current) {
+      const tierParam = (params.get('tier') || '').toLowerCase();
+      const targetPlan = SUBSCRIPTION_PLANS.find((p) => p.id === tierParam);
+      autoOpenedCheckoutRef.current = true;
+      if (
+        targetPlan &&
+        tierParam !== 'free' &&
+        tierParam !== 'student' &&
+        !isEnterprise &&
+        tierParam !== activePlanId &&
+        getPlanTierIndex(tierParam) > activeTierIndex
+      ) {
+        setSelectedPlan(targetPlan);
+        setIsPaymentModalOpen(true);
+      }
+    }
+  }, [user, studentStatus, studentEligibility.isVerified, activePlanId, activeTierIndex, isEnterprise]);
 
   const handleSelectPlan = (plan: any) => {
     const targetIdx = getPlanTierIndex(plan.id);

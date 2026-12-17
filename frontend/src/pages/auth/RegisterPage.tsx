@@ -6,7 +6,7 @@ import { useMutation } from '@tanstack/react-query';
 import apiClient from '@/api/client';
 import { useAuthStore } from '@/store/authStore';
 import { AuthSideShowcase } from '@/components/auth/AuthSideShowcase';
-import { getOAuthErrorMessage, getOAuthLoginUrl, OAuthProvider } from '@/utils/oauth';
+import { getOAuthErrorMessage, getOAuthLoginUrl, OAuthProvider, setPostAuthRedirect } from '@/utils/oauth';
 import { setAnalyticsConsentLevel } from '@/utils/analytics';
 import { GoogleIcon, FacebookIcon } from './SocialButtons';
 
@@ -123,6 +123,7 @@ export const RegisterPage: React.FC = () => {
   }, [navigate, safeRedirect]);
 
   const handleSocialAuth = (provider: OAuthProvider) => {
+    setPostAuthRedirect(safeRedirect);
     window.location.href = getOAuthLoginUrl(provider);
   };
 

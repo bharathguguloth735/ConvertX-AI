@@ -1,5 +1,5 @@
 // ConvertXAI — Official Razorpay Payment Gateway Modal
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -53,15 +53,23 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
   // Completed Payment / Receipt state to maintain & display Payment ID and Transaction ID
   const [completedPayment, setCompletedPayment] = useState<any>(null);
   const [copiedField, setCopiedField] = useState<string | null>(null);
+  const lastSyncedUserIdRef = useRef<string | null>(user?.id ?? null);
 
   // Student plan is ₹99 (never accidentally ₹9)
   const totalAmount = plan.id === 'student' ? (plan.price >= 99 ? plan.price : 99) : plan.price;
   const subtotal = Math.round((totalAmount / 1.18) * 100) / 100;
   const gstAmount = Math.round((totalAmount - subtotal) * 100) / 100;
 
-  // Sync customer billing fields from latest user profile when opened
+  // Sync customer billing fields from latest user profile (and reset if account switched)
   useEffect(() => {
     if (!isOpen || !user) return;
+    const switchedAccount = lastSyncedUserIdRef.current !== user.id;
+    lastSyncedUserIdRef.current = user.id;
+    if (switchedAccount) {
+      setBillingName(user.full_name || user.username || 'Valued Customer');
+      setBillingEmail(user.email || '');
+      return;
+    }
     setBillingName((prev) => (!prev || prev === 'Valued Customer' ? user.full_name || user.username || prev : prev));
     setBillingEmail((prev) => (!prev ? user.email || '' : prev));
   }, [isOpen, user]);
