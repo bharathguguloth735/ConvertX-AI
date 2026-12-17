@@ -2,7 +2,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Check, Clock, Crown, GraduationCap, CheckCircle2 } from 'lucide-react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import apiClient from '@/api/client';
 import { SUBSCRIPTION_PLANS, getNextPlan, isLastSubscription, getPlanTierIndex, getStudentPlanEligibility } from '@/utils/tools';
@@ -28,11 +28,14 @@ export const PricingPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const requestedTier = (searchParams.get('tier') || '').toLowerCase();
   const shouldOpenStudent = searchParams.get('openStudent') === 'true';
+  const shouldAutoCheckout = searchParams.get('checkout') === 'true';
   const { user, setUser, accessToken } = useAuthStore();
+  const queryClient = useQueryClient();
   const [selectedPlan, setSelectedPlan] = useState<PaymentPlan | null>(null);
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
   const [isStudentModalOpen, setIsStudentModalOpen] = useState(false);
   const hasAutoOpenedStudentRef = useRef(false);
+  const hasAutoOpenedCheckoutRef = useRef(false);
 
   // Sync latest subscription tier when signed in
   useEffect(() => {
@@ -91,6 +94,29 @@ export const PricingPage: React.FC = () => {
     }
   }, [shouldOpenStudent, user, studentStatus, studentEligibility.isVerified, isEnterprise, activePlan, activeTierIndex]);
 
+  // Resume paid tier checkout cleanly when redirected back from login (?tier=<plan>&checkout=true)
+  useEffect(() => {
+    if (
+      !shouldAutoCheckout ||
+      !user ||
+      hasAutoOpenedCheckoutRef.current ||
+      !requestedTier ||
+      requestedTier === 'free' ||
+      requestedTier === 'student'
+    ) {
+      return;
+    }
+    const targetPlan = SUBSCRIPTION_PLANS.find((p) => p.id === requestedTier);
+    const targetIdx = getPlanTierIndex(requestedTier);
+    if (!targetPlan || isEnterprise || requestedTier === activePlan || targetIdx < activeTierIndex) {
+      hasAutoOpenedCheckoutRef.current = true;
+      return;
+    }
+    hasAutoOpenedCheckoutRef.current = true;
+    setSelectedPlan(targetPlan);
+    setIsPaymentModalOpen(true);
+  }, [shouldAutoCheckout, requestedTier, user, isEnterprise, activePlan, activeTierIndex]);
+
   const handlePlanClick = (plan: any) => {
     const planIdx = getPlanTierIndex(plan.id);
     if (user && (plan.id === activePlan || isEnterprise || planIdx < activeTierIndex)) {
@@ -98,6 +124,17 @@ export const PricingPage: React.FC = () => {
     }
     if (plan.id === 'free') {
       navigate('/');
+      return;
+    }
+    if (!user) {
+      const returnUrl =
+        plan.id === 'student'
+          ? '/pricing?tier=student&openStudent=true'
+          : `/pricing?tier=${encodeURIComponent(plan.id)}&checkout=true`;
+      if (typeof toast === 'function') {
+        toast('Please sign in to upgrade your subscription.', { icon: '🔒' });
+      }
+      navigate(`/login?redirect=${encodeURIComponent(returnUrl)}`);
       return;
     }
     if (plan.id === 'student') {
@@ -116,13 +153,25 @@ export const PricingPage: React.FC = () => {
   const handlePaymentSuccess = (transactionData: any) => {
     if (transactionData?.plan) {
       if (user) {
-        setUser({ ...user, plan: transactionData.plan as any, conversions_used: 0, ai_requests_used: 0 });
+        const mergedUser = transactionData?.user
+          ? {
+              ...user,
+              ...transactionData.user,
+              conversions_used: transactionData.user.conversions_used ?? 0,
+              ai_requests_used: transactionData.user.ai_requests_used ?? 0,
+            }
+          : { ...user, plan: transactionData.plan as any, conversions_used: 0, ai_requests_used: 0 };
+        setUser(mergedUser);
+        if (typeof (apiClient as any).refreshSession === 'function') {
+          void (apiClient as any).refreshSession({ force: true, retryTransient: false }).catch(() => {});
+        }
       } else {
         localStorage.setItem('convertxai_active_plan', transactionData.plan);
       }
       window.dispatchEvent(new Event('convertxai_plan_changed'));
     }
-    toast.success(`Subscription updated to ${transactionData?.plan_name || 'selected tier'}!`);
+    void queryClient.invalidateQueries({ queryKey: ['student-status'] });
+    void queryClient.invalidateQueries({ queryKey: ['payment-history'] });
   };
 
   return (

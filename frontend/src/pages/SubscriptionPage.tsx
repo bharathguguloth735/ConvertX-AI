@@ -22,6 +22,7 @@ export const SubscriptionPage: React.FC = () => {
   const [isStudentModalOpen, setIsStudentModalOpen] = useState(false);
   const [selectedTxId, setSelectedTxId] = useState<string | null>(null);
   const autoOpenedStudentRef = useRef(false);
+  const autoOpenedCheckoutRef = useRef(false);
 
   // Sync user from backend on mount so active plan and quotas are 100% current
   useEffect(() => {
@@ -30,6 +31,21 @@ export const SubscriptionPage: React.FC = () => {
       if (params.get('openStudent') === 'true') {
         autoOpenedStudentRef.current = true;
         setIsStudentModalOpen(true);
+      } else if (params.get('checkout') === 'true' && !autoOpenedCheckoutRef.current) {
+        const tierParam = (params.get('tier') || '').toLowerCase();
+        const targetPlan = SUBSCRIPTION_PLANS.find((p) => p.id === tierParam);
+        const currentTier = (useAuthStore.getState().user?.plan || 'free').toLowerCase();
+        if (
+          targetPlan &&
+          tierParam !== 'free' &&
+          tierParam !== 'student' &&
+          !isLastSubscription(currentTier) &&
+          getPlanTierIndex(tierParam) > getPlanTierIndex(currentTier)
+        ) {
+          autoOpenedCheckoutRef.current = true;
+          setSelectedPlan(targetPlan);
+          setIsPaymentModalOpen(true);
+        }
       }
     }
     apiClient.get('/auth/me')
@@ -100,6 +116,9 @@ export const SubscriptionPage: React.FC = () => {
 
   const handlePaymentSuccess = async (transactionData: any) => {
     try {
+      if (typeof (apiClient as any).refreshSession === 'function') {
+        await (apiClient as any).refreshSession({ force: true, retryTransient: false }).catch(() => {});
+      }
       const { data } = await apiClient.get('/auth/me');
       if (data) {
         useAuthStore.getState().setUser(data);

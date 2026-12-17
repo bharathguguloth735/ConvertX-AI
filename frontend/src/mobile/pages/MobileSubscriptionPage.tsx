@@ -15,6 +15,8 @@ interface PlanFeature {
 interface Plan {
   id: string;
   name: string;
+  price: number;
+  periodLabel: string;
   icon: React.ReactNode;
   color: string;
   bg: string;
@@ -27,78 +29,89 @@ const plans: Plan[] = [
   {
     id: 'free',
     name: 'FREE',
+    price: 0,
+    periodLabel: '/forever',
     icon: <Star className="w-6 h-6" />,
     color: '#64748b',
     bg: '#f1f5f9',
     features: [
-      { text: '10 files per day', included: true },
-      { text: '50 MB per file', included: true },
-      { text: 'Basic tools', included: true },
-      { text: 'Standard speed', included: true },
-      { text: 'AI tools', included: false },
-      { text: 'Priority processing', included: false },
+      { text: '10 conversions / month', included: true },
+      { text: '10 MB max file size', included: true },
+      { text: '500 MB cloud storage', included: true },
+      { text: '20 Free AI Credits / month', included: true },
+      { text: 'Batch Zip processing', included: false },
+      { text: '2 Hours session', included: true },
     ],
   },
   {
     id: 'student',
     name: 'STUDENT',
+    price: 99,
+    periodLabel: '/month',
     icon: <Star className="w-6 h-6" />,
     color: '#d97706',
     bg: '#fffbeb',
+    badge: 'Student Verified',
     features: [
-      { text: '100 files / month', included: true },
-      { text: '50 MB per file', included: true },
-      { text: '50 AI requests / month', included: true },
-      { text: '5 GB storage', included: true },
+      { text: '100 conversions / month', included: true },
+      { text: '50 MB max file size', included: true },
+      { text: '100 AI Credits / month', included: true },
+      { text: '5 GB cloud storage', included: true },
       { text: 'Batch Zip processing', included: true },
-      { text: 'REST API access', included: false },
+      { text: '24 Hours session', included: true },
     ],
   },
   {
     id: 'pro',
     name: 'PRO',
+    price: 499,
+    periodLabel: '/month',
     icon: <Zap className="w-6 h-6" />,
     color: '#dc2626',
     bg: '#fef2f2',
     highlighted: true,
     badge: 'Most Popular',
     features: [
-      { text: '1,000 files / month', included: true },
-      { text: '200 MB per file', included: true },
-      { text: 'AI tools', included: true },
-      { text: 'Priority processing', included: true },
-      { text: '25 GB storage', included: true },
-      { text: 'Team access', included: false },
+      { text: '1,000 conversions / month', included: true },
+      { text: '200 MB max file size', included: true },
+      { text: '500 AI Credits / month', included: true },
+      { text: '25 GB cloud storage', included: true },
+      { text: 'REST API access', included: true },
+      { text: '7 Days session', included: true },
     ],
   },
   {
     id: 'business',
     name: 'BUSINESS',
+    price: 1999,
+    periodLabel: '/month',
     icon: <Crown className="w-6 h-6" />,
     color: '#0f172a',
     bg: '#f1f5f9',
     features: [
-      { text: 'Unlimited files', included: true },
-      { text: '500 MB per file', included: true },
-      { text: 'All AI models', included: true },
-      { text: 'Fastest processing', included: true },
-      { text: '100 GB storage', included: true },
-      { text: 'Team access', included: true },
+      { text: 'Unlimited conversions', included: true },
+      { text: '500 MB max file size', included: true },
+      { text: 'Unlimited AI Credits', included: true },
+      { text: '100 GB cloud storage', included: true },
+      { text: 'REST API access', included: true },
+      { text: '14 Days session', included: true },
     ],
   },
   {
     id: 'enterprise',
     name: 'ENTERPRISE',
+    price: 4999,
+    periodLabel: '/month',
     icon: <Crown className="w-6 h-6" />,
     color: '#b91c1c',
     bg: '#fef2f2',
     features: [
-      { text: 'Unlimited VIP SLA', included: true },
-      { text: '1 GB+ per file', included: true },
-      { text: 'Unlimited AI credits', included: true },
+      { text: 'Unlimited conversions (SLA)', included: true },
+      { text: '1 GB+ max file size', included: true },
+      { text: 'Unlimited VIP AI Credits', included: true },
+      { text: '200 GB cloud storage', included: true },
       { text: 'Dedicated REST API', included: true },
-      { text: '200 GB storage', included: true },
-      { text: 'Team access', included: true },
+      { text: '30 Days session', included: true },
     ],
   },
 ];
@@ -141,9 +154,9 @@ const MobileSubscriptionPage: React.FC = () => {
                   <h3 className="mobile-sub-plan-name" style={{ color: plan.color }}>{plan.name}</h3>
                 </div>
                 <div className="mobile-sub-price">
-                  <span className="mobile-sub-period">
-                    {isCurrent ? 'Already current plan' : isLocked ? `Included in ${currentPlan.toUpperCase()} tier` : 'Available upgrade'}
-                  </span>
+                  <span className="mobile-sub-currency">₹</span>
+                  <span className="mobile-sub-amount">{plan.price.toLocaleString('en-IN')}</span>
+                  <span className="mobile-sub-period">{plan.periodLabel}</span>
                 </div>
                 <div className="mobile-sub-features">
                   {plan.features.map((f, fi) => (
@@ -157,7 +170,16 @@ const MobileSubscriptionPage: React.FC = () => {
                   className={`mobile-sub-cta ${plan.highlighted ? 'primary' : ''} ${isLocked ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'}`}
                   style={plan.highlighted && !isLocked ? { background: 'linear-gradient(135deg, #dc2626, #ea580c)' } : {}}
                   onClick={() => {
-                    if (!isLocked) navigate('/dashboard/subscription');
+                    if (isLocked) return;
+                    const targetUrl =
+                      plan.id === 'student'
+                        ? '/dashboard/subscription?openStudent=true'
+                        : `/dashboard/subscription?tier=${encodeURIComponent(plan.id)}&checkout=true`;
+                    if (!user) {
+                      navigate(`/login?redirect=${encodeURIComponent(targetUrl)}`);
+                      return;
+                    }
+                    navigate(targetUrl);
                   }}
                   disabled={isLocked}
                 >

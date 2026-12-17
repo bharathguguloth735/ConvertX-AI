@@ -8,7 +8,7 @@ import hmac
 import json
 import logging
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Optional, TypedDict
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -18,10 +18,20 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.cqrs import RecordPaymentAuditCommand, dispatch_audit_command_best_effort
 from app.database import get_db
-from app.models import AuditLog, Organization, OrganizationMember, OrganizationRole, PaymentTransaction, User
+from app.models import (
+    AuditLog,
+    Organization,
+    OrganizationMember,
+    OrganizationRole,
+    PaymentTransaction,
+    Session as UserSession,
+    User,
+)
 from app.schemas.auth import UserResponse
 from app.security.dependencies import get_current_user, get_current_user_or_guest
+from app.security.plan_limits import get_session_policy
 from app.security.rate_limiter import RateLimiter
+from app.services.ai_credits import is_guest_user
 
 router = APIRouter(prefix="/api/payments", tags=["Payments & Billing"])
 logger = logging.getLogger("convertxai.payments")
@@ -170,12 +180,40 @@ class CreateOrderRequest(BaseModel):
     billing_email: Optional[str] = None
 
 
+async def _apply_plan_upgrade(db: AsyncSession, user: Optional[User], plan_key: str) -> Optional[User]:
+    """Upgrade a non-guest user's plan, reset monthly usage counters, and extend active DB session lifetimes."""
+    if not user or is_guest_user(user):
+        return None
+
+    user.plan = plan_key
+    user.ai_requests_used = 0
+    user.conversions_used = 0
+    db.add(user)
+
+    policy = get_session_policy(getattr(user, "role", "user"), plan_key)
+    now_naive = datetime.now(timezone.utc).replace(tzinfo=None)
+    session_res = await db.execute(select(UserSession).where(UserSession.user_id == user.id))
+    for active_sess in session_res.scalars().all():
+        if policy.get("session_unlimited"):
+            active_sess.expires_at = None
+            db.add(active_sess)
+        elif active_sess.expires_at is None or active_sess.expires_at > now_naive:
+            ttl_seconds = int(policy.get("session_ttl_seconds") or 0)
+            if ttl_seconds > 0:
+                extended_exp = now_naive + timedelta(seconds=ttl_seconds)
+                if active_sess.expires_at is None or extended_exp > active_sess.expires_at:
+                    active_sess.expires_at = extended_exp
+                    db.add(active_sess)
+
+    return user
+
+
 async def _enforce_student_plan_approval(db: AsyncSession, current_user: Optional[User], plan_key: str) -> bool:
     """Require explicit Admin Student ID approval before allowing ₹99 Student Plan checkout/subscription."""
     if plan_key != "student":
         return False
 
-    if not current_user or getattr(current_user, "is_guest", False):
+    if not current_user or is_guest_user(current_user):
         raise HTTPException(
             status_code=403,
             detail="Please sign in and submit your Student ID for Admin approval before subscribing to the ₹99 Student Plan.",
@@ -228,14 +266,20 @@ class VerifyPaymentRequest(BaseModel):
 @router.post("/create-order")
 async def create_payment_order(
     data: CreateOrderRequest,
-    current_user: User = Depends(get_current_user_or_guest),
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """Generate a realistic checkout order with tax calculations and signed authorization token."""
+    if not current_user or is_guest_user(current_user):
+        raise HTTPException(
+            status_code=401,
+            detail="Please sign in to your ConvertXAI account to upgrade your subscription.",
+        )
+
     plan_key = data.plan_id.lower()
     if plan_key not in PLAN_PRICING:
         raise HTTPException(
-            status_code=400, detail=f"Invalid plan '{data.plan_id}'. Available: student, pro, business."
+            status_code=400, detail=f"Invalid plan '{data.plan_id}'. Available: student, pro, business, enterprise."
         )
 
     plan_info = PLAN_PRICING[plan_key]
@@ -250,8 +294,13 @@ async def create_payment_order(
     order_token = _generate_order_token(order_id, plan_key, total_amount)
     upi_id = "bharath@okhdfcbank"
     upi_string = f"upi://pay?pa={upi_id}&pn=ConvertXAI&am={total_amount:.2f}&cu=INR&tn=ConvertXAI%20{plan_key.title()}%20Subscription&tr={order_id}"
+    resolved_billing_name = (
+        data.billing_name or current_user.full_name or current_user.username or "Valued Customer"
+    )
+    resolved_billing_email = data.billing_email or current_user.email or ""
 
     razorpay_order_id: Optional[str] = None
+    razorpay_order_error: Optional[str] = None
     if settings.razorpay_key_id and settings.razorpay_key_secret:
         try:
             import razorpay
@@ -265,21 +314,29 @@ async def create_payment_order(
                     "notes": {
                         "plan_id": plan_key,
                         "order_id": order_id,
-                        "user_id": current_user.id if current_user else "",
-                        "user_email": current_user.email if current_user else (data.billing_email or ""),
+                        "user_id": current_user.id,
+                        "user_email": resolved_billing_email,
+                        "billing_name": resolved_billing_name,
+                        "billing_email": resolved_billing_email,
                     },
                 }
             )
             if isinstance(rzp_order, dict) and "id" in rzp_order:
                 razorpay_order_id = rzp_order["id"]
                 logger.info(f"[PAYMENTS] Created live Razorpay order {razorpay_order_id} for plan {plan_key}")
+            else:
+                razorpay_order_error = "Razorpay order creation returned no order ID."
         except Exception as err:
+            razorpay_order_error = str(err)
             logger.warning(f"[PAYMENTS] Razorpay order creation notice: {err}")
+    elif not settings.razorpay_key_id or not settings.razorpay_key_secret:
+        razorpay_order_error = "Razorpay gateway credentials are not configured on the server."
 
     return {
         "order_id": order_id,
         "order_token": order_token,
         "razorpay_order_id": razorpay_order_id,
+        "razorpay_order_error": razorpay_order_error,
         "razorpay_key_id": settings.razorpay_key_id,
         "plan_id": plan_key,
         "plan_name": f"{plan_info['name']} (Verified Student)" if student_verified else plan_info["name"],
@@ -291,9 +348,8 @@ async def create_payment_order(
         "student_discount_applied": student_verified,
         "upi_id": upi_id,
         "upi_string": upi_string,
-        "billing_name": data.billing_name
-        or (current_user.full_name or current_user.username if current_user else "Valued Customer"),
-        "billing_email": data.billing_email or (current_user.email if current_user else ""),
+        "billing_name": resolved_billing_name,
+        "billing_email": resolved_billing_email,
     }
 
 
@@ -307,7 +363,7 @@ class CollectRequestModel(BaseModel):
 @router.post("/send-collect-request")
 async def send_upi_collect_request(
     data: CollectRequestModel,
-    current_user: User = Depends(get_current_user_or_guest),
+    current_user: User = Depends(get_current_user),
 ):
     """
     Dispatch real-time NPCI UPI Collect Mandate to customer's UPI app (Google Pay, PhonePe, Paytm).
@@ -339,14 +395,19 @@ async def send_upi_collect_request(
 @router.post("/verify", dependencies=[Depends(_payment_limiter)])
 async def verify_payment(
     data: VerifyPaymentRequest,
-    current_user: User = Depends(get_current_user_or_guest),
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """
     Verify payment authorization, upgrade user's active tier, and save transaction.
-    Enforces cryptographic signature and amount validation.
-    Supports authenticated users and guest checkout.
+    Enforces cryptographic signature and amount validation for authenticated users.
     """
+    if not current_user or is_guest_user(current_user):
+        raise HTTPException(
+            status_code=401,
+            detail="Please sign in to your ConvertXAI account to complete payment verification.",
+        )
+
     plan_key = data.plan_id.lower()
     if plan_key not in PLAN_PRICING:
         raise HTTPException(status_code=400, detail=f"Invalid plan '{data.plan_id}'")
@@ -365,6 +426,9 @@ async def verify_payment(
         )
 
     # Cryptographic Signature Verification
+    if data.order_token and not _verify_order_token(data.order_id, plan_key, data.amount, data.order_token):
+        raise HTTPException(status_code=400, detail="Invalid or tampered order signature token")
+
     if settings.razorpay_key_secret and data.razorpay_signature:
         rzp_order = data.razorpay_order_id or data.order_id
         rzp_pay = data.razorpay_payment_id or data.transaction_id
@@ -373,13 +437,10 @@ async def verify_payment(
         ).hexdigest()
         if not hmac.compare_digest(expected_sig, data.razorpay_signature):
             raise HTTPException(status_code=400, detail="Invalid payment gateway signature")
-    elif data.order_token:
-        if not _verify_order_token(data.order_id, plan_key, data.amount, data.order_token):
-            raise HTTPException(status_code=400, detail="Invalid or tampered order signature token")
-    else:
+    elif not data.order_token:
         raise HTTPException(status_code=400, detail="Cryptographic payment verification signature required")
 
-    user_id = current_user.id if current_user else str(uuid.uuid4())
+    user_id = current_user.id
     actual_txn_id = data.razorpay_payment_id or data.transaction_id
     actual_order_id = data.razorpay_order_id or data.order_id
     idempotency_key = data.idempotency_key or f"idemp_rzp_{actual_order_id}_{actual_txn_id}"
@@ -394,36 +455,50 @@ async def verify_payment(
     )
     existing_record = existing_txn.scalar_one_or_none()
     if existing_record and existing_record.payment_status == "success":
+        upgraded = await _apply_plan_upgrade(db, current_user, plan_key)
+        if upgraded:
+            await db.commit()
+            await db.refresh(upgraded)
         return {
             "success": True,
             "message": "Payment already processed successfully.",
             "plan": plan_key,
+            "plan_name": plan_info["name"],
+            "plan_details": plan_info,
             "transaction_id": existing_record.transaction_id,
             "order_id": existing_record.order_id,
+            "payment_id": existing_record.transaction_id,
+            "razorpay_payment_id": existing_record.transaction_id,
+            "razorpay_order_id": existing_record.order_id,
+            "bank_ref": existing_record.bank_ref,
+            "invoice_number": f"INV-CNTAI-2026-{existing_record.transaction_id[-6:].upper()}",
+            "amount": float(existing_record.amount),
+            "currency": existing_record.currency or "INR",
+            "payment_method": existing_record.payment_method or "Razorpay Gateway",
+            "timestamp": existing_record.created_at.strftime("%d %b %Y, %I:%M %p")
+            if existing_record.created_at
+            else datetime.now(timezone.utc).strftime("%d %b %Y, %I:%M %p"),
+            "user": UserResponse.model_validate(upgraded).model_dump() if upgraded else None,
         }
 
     # Calculate tax details
     subtotal = round(data.amount / 1.18, 2)
     tax_amount = round(data.amount - subtotal, 2)
 
-    # 1. Update user tier if user is registered in the database
+    # 1. Update user tier, reset quotas, and extend active DB session lifetime
     updated_user_response = None
-    if current_user and not getattr(current_user, "is_guest", False):
-        current_user.plan = plan_key
-        current_user.ai_requests_used = 0
-        db.add(current_user)
-
-        # Audit log
+    upgraded_user = await _apply_plan_upgrade(db, current_user, plan_key)
+    if upgraded_user:
         audit = AuditLog(
             id=str(uuid.uuid4()),
-            user_id=current_user.id,
+            user_id=upgraded_user.id,
             action="SUBSCRIPTION_UPGRADED",
             details=f"Upgraded to {plan_info['name']} for INR {data.amount}. Method: {data.payment_method}. Txn: {actual_txn_id}",
             created_at=datetime.now(timezone.utc).replace(tzinfo=None),
         )
         db.add(audit)
         await db.flush()
-        updated_user_response = UserResponse.model_validate(current_user).model_dump()
+        updated_user_response = UserResponse.model_validate(upgraded_user).model_dump()
 
     # 2. Record Payment Transaction in DB
     txn = PaymentTransaction(
@@ -677,7 +752,7 @@ async def record_failed_payment(
         currency=data.currency,
         payment_method=data.payment_method,
         billing_name=data.billing_name or current_user.full_name or current_user.username,
-        billing_email=data.billing_email or ("" if getattr(current_user, "is_guest", False) else current_user.email),
+        billing_email=data.billing_email or ("" if is_guest_user(current_user) else current_user.email),
         failure_info={
             "gateway": "razorpay",
             "error_code": (data.error_code or "PAYMENT_FAILED")[:80],
@@ -722,13 +797,19 @@ async def get_supported_currencies():
 @router.post("/stripe/create-checkout-session")
 async def create_stripe_checkout_session(
     data: CreateStripeSessionRequest,
-    current_user: User = Depends(get_current_user_or_guest),
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """
     Generate an international multi-currency Stripe checkout session.
     Supports USD, EUR, GBP, and INR cards worldwide.
     """
+    if not current_user or is_guest_user(current_user):
+        raise HTTPException(
+            status_code=401,
+            detail="Please sign in to your ConvertXAI account to upgrade your subscription.",
+        )
+
     plan_key = data.plan_id.lower()
     if plan_key not in GLOBAL_PLAN_PRICING:
         raise HTTPException(status_code=400, detail=f"Invalid plan '{data.plan_id}'")
@@ -813,13 +894,19 @@ async def create_stripe_checkout_session(
 @router.post("/stripe/verify", dependencies=[Depends(_payment_limiter)])
 async def verify_stripe_payment(
     data: VerifyStripeSessionRequest,
-    current_user: User = Depends(get_current_user_or_guest),
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """
     Verify Stripe checkout authorization, upgrade user's active tier,
     allocate team workspace seats, and record global multi-currency transaction.
     """
+    if not current_user or is_guest_user(current_user):
+        raise HTTPException(
+            status_code=401,
+            detail="Please sign in to your ConvertXAI account to complete payment verification.",
+        )
+
     plan_key = data.plan_id.lower()
     if plan_key not in GLOBAL_PLAN_PRICING:
         raise HTTPException(status_code=400, detail=f"Invalid plan '{data.plan_id}'")
@@ -867,14 +954,11 @@ async def verify_stripe_payment(
 
     # Upgrade User if logged in
     updated_user_response = None
-    if current_user and not getattr(current_user, "is_guest", False):
-        current_user.plan = plan_key
-        current_user.ai_requests_used = 0
-        db.add(current_user)
-
+    upgraded_user = await _apply_plan_upgrade(db, current_user, plan_key)
+    if upgraded_user:
         # Seat Allocation for Multi-Tenant Workspace
         allocated_seats = plan_info["seats"]
-        org_result = await db.execute(select(Organization).where(Organization.owner_id == current_user.id))
+        org_result = await db.execute(select(Organization).where(Organization.owner_id == upgraded_user.id))
         user_org = org_result.scalar_one_or_none()
         if user_org:
             user_org.plan = plan_key
@@ -882,17 +966,17 @@ async def verify_stripe_payment(
             db.add(user_org)
         elif plan_key in ["pro", "business", "enterprise"]:
             # Auto-provision primary team workspace for user
-            workspace_name = f"{current_user.full_name or current_user.username}'s Team"
-            slug_base = (current_user.username or "team").lower().replace(" ", "-")
+            workspace_name = f"{upgraded_user.full_name or upgraded_user.username}'s Team"
+            slug_base = (upgraded_user.username or "team").lower().replace(" ", "-")
             new_org = Organization(
                 id=str(uuid.uuid4()),
                 name=workspace_name,
                 slug=f"{slug_base}-{uuid.uuid4().hex[:4]}",
-                owner_id=current_user.id,
+                owner_id=upgraded_user.id,
                 plan=plan_key,
                 max_seats=allocated_seats,
                 brand_watermark_enabled=(plan_key in ["business", "enterprise"]),
-                brand_watermark_text=f"{current_user.username or 'ConvertX'} Team"
+                brand_watermark_text=f"{upgraded_user.username or 'ConvertX'} Team"
                 if plan_key in ["business", "enterprise"]
                 else None,
                 created_at=datetime.now(timezone.utc).replace(tzinfo=None),
@@ -901,7 +985,7 @@ async def verify_stripe_payment(
             owner_member = OrganizationMember(
                 id=str(uuid.uuid4()),
                 organization_id=new_org.id,
-                user_id=current_user.id,
+                user_id=upgraded_user.id,
                 role=OrganizationRole.OWNER.value,
                 status="active",
                 joined_at=datetime.now(timezone.utc).replace(tzinfo=None),
@@ -912,14 +996,14 @@ async def verify_stripe_payment(
         db.add(
             AuditLog(
                 id=str(uuid.uuid4()),
-                user_id=current_user.id,
+                user_id=upgraded_user.id,
                 action="SUBSCRIPTION_UPGRADED_STRIPE",
                 details=f"Upgraded to {plan_key} via Stripe for {data.amount} {currency} (Seats: {allocated_seats}). Txn: {actual_txn_id}",
                 created_at=datetime.now(timezone.utc).replace(tzinfo=None),
             )
         )
 
-        updated_user_response = UserResponse.model_validate(current_user).model_dump()
+        updated_user_response = UserResponse.model_validate(upgraded_user).model_dump()
 
     tax_amount = round(data.amount * 0.18, 2)
     txn = PaymentTransaction(
@@ -1096,14 +1180,12 @@ async def stripe_webhook(
             db, user_id, billing_email=customer_email, billing_name=billing_name
         )
 
-        if user and not getattr(user, "is_guest", False):
-            user.plan = plan_key
-            user.ai_requests_used = 0
-            db.add(user)
+        upgraded_stripe_user = await _apply_plan_upgrade(db, user, plan_key)
+        if upgraded_stripe_user:
             db.add(
                 AuditLog(
                     id=str(uuid.uuid4()),
-                    user_id=user.id,
+                    user_id=upgraded_stripe_user.id,
                     action="SUBSCRIPTION_UPGRADED_STRIPE_WEBHOOK",
                     details=f"[AUTHORITATIVE] Upgraded to {plan_key} via Stripe webhook for {amount} {currency}. Session: {session_id}",
                     created_at=datetime.now(timezone.utc).replace(tzinfo=None),
@@ -1244,15 +1326,16 @@ async def razorpay_webhook(
     from sqlalchemy import select
 
     body = await request.body()
-    signature = request.headers.get("X-Razorpay-Signature", "")
+    signature = request.headers.get("X-Razorpay-Signature") or request.headers.get("x-razorpay-signature") or ""
 
-    if not settings.razorpay_webhook_secret:
+    webhook_secret = getattr(settings, "razorpay_webhook_secret", None) or settings.razorpay_key_secret
+    if not webhook_secret:
         logger.warning("[PAYMENTS] Razorpay webhook received but RAZORPAY_WEBHOOK_SECRET not configured")
         return {"status": "ignored", "reason": "webhook_secret_not_configured"}
 
     # Verify HMAC-SHA256 signature
     expected = hmac.new(
-        settings.razorpay_webhook_secret.encode("utf-8"),
+        webhook_secret.encode("utf-8"),
         body,
         hashlib.sha256,
     ).hexdigest()
@@ -1278,7 +1361,7 @@ async def razorpay_webhook(
         notes = payment.get("notes", {}) or {}
         user_id = notes.get("user_id", "")
         plan_key = (notes.get("plan_id") or "pro").lower()
-        billing_email = payment.get("email") or notes.get("billing_email", "")
+        billing_email = payment.get("email") or notes.get("billing_email", "") or notes.get("user_email", "")
         billing_name = payment.get("name") or notes.get("billing_name", "Valued Customer")
 
         if event_type == "payment.failed":
@@ -1306,18 +1389,17 @@ async def razorpay_webhook(
                     "error_source": payment.get("error_source") or "",
                 },
             )
-        elif user_id and plan_key and plan_key in PLAN_PRICING:
+        elif (user_id or billing_email) and plan_key and plan_key in PLAN_PRICING:
             try:
                 user, resolved_user_id = await _resolve_or_create_webhook_user_id(
-                    db, user_id, billing_email=billing_email, billing_name=billing_name
+                    db, user_id or None, billing_email=billing_email, billing_name=billing_name
                 )
-                if user and not getattr(user, "is_guest", False):
-                    user.plan = plan_key
-                    user.ai_requests_used = 0
+                upgraded_wh_user = await _apply_plan_upgrade(db, user, plan_key)
+                if upgraded_wh_user:
                     db.add(
                         AuditLog(
                             id=str(uuid.uuid4()),
-                            user_id=user.id,
+                            user_id=upgraded_wh_user.id,
                             action="SUBSCRIPTION_UPGRADED_WEBHOOK",
                             details=(
                                 f"[AUTHORITATIVE] Webhook upgrade to {plan_key} for INR {amount_inr:.2f}. "
@@ -1368,15 +1450,101 @@ async def get_order_status(
     order_id: str,
     db: AsyncSession = Depends(get_db),
 ):
-    """Real-time order polling endpoint to check payment settlement status."""
+    """Real-time order polling endpoint with live Razorpay capture reconciliation fallback."""
     result = await db.execute(select(PaymentTransaction).where(PaymentTransaction.order_id == order_id))
     txn = result.scalar_one_or_none()
+    if txn and txn.payment_status == "success":
+        return {
+            "status": "paid",
+            "transaction_id": txn.transaction_id,
+            "order_id": txn.order_id,
+            "plan": txn.plan,
+            "amount": float(txn.amount),
+            "bank_ref": txn.bank_ref,
+            "payment_method": txn.payment_method,
+            "timestamp": txn.created_at.strftime("%d %b %Y, %I:%M %p"),
+        }
+
+    # Reconcile directly with Razorpay API when mobile UPI/app switch bypassed /verify
+    if order_id.startswith("order_") and settings.razorpay_key_id and settings.razorpay_key_secret:
+        try:
+            import razorpay
+
+            rzp_client: Any = razorpay.Client(auth=(settings.razorpay_key_id, settings.razorpay_key_secret))
+            rzp_payments = rzp_client.order.payments(order_id)
+            items = rzp_payments.get("items", []) if isinstance(rzp_payments, dict) else []
+            captured_payment = next(
+                (p for p in items if isinstance(p, dict) and p.get("status") == "captured"),
+                None,
+            )
+            if captured_payment:
+                rzp_pay_id = str(captured_payment.get("id") or "")
+                notes = captured_payment.get("notes") or {}
+                plan_key = str(notes.get("plan_id") or "pro").lower()
+                if plan_key not in PLAN_PRICING:
+                    plan_key = "pro"
+                amount_inr = float(captured_payment.get("amount", 0)) / 100.0 or float(PLAN_PRICING[plan_key]["price"])
+                billing_email = str(
+                    captured_payment.get("email") or notes.get("billing_email") or notes.get("user_email") or ""
+                )
+                billing_name = str(notes.get("billing_name") or captured_payment.get("contact") or "Valued Customer")
+                user_id = str(notes.get("user_id") or "")
+
+                user, resolved_user_id = await _resolve_or_create_webhook_user_id(
+                    db, user_id or None, billing_email=billing_email, billing_name=billing_name
+                )
+                await _apply_plan_upgrade(db, user, plan_key)
+
+                existing_by_pay = (
+                    await db.execute(
+                        select(PaymentTransaction).where(PaymentTransaction.transaction_id == rzp_pay_id)
+                    )
+                ).scalar_one_or_none()
+                if not existing_by_pay:
+                    acquirer = captured_payment.get("acquirer_data") or {}
+                    bank_ref = (
+                        acquirer.get("bank_transaction_id")
+                        or acquirer.get("rrn")
+                        or f"RZP_{rzp_pay_id}"
+                    )
+                    reconciled_txn = PaymentTransaction(
+                        id=str(uuid.uuid4()),
+                        user_id=resolved_user_id,
+                        order_id=order_id,
+                        transaction_id=rzp_pay_id,
+                        idempotency_key=f"idemp_rzp_status_{rzp_pay_id}",
+                        plan=plan_key,
+                        amount=amount_inr,
+                        currency=str(captured_payment.get("currency") or "INR").upper(),
+                        payment_method=str(captured_payment.get("method") or "Razorpay"),
+                        payment_status="success",
+                        billing_name=billing_name,
+                        billing_email=billing_email,
+                        tax_amount=round(amount_inr - (amount_inr / 1.18), 2),
+                        bank_ref=bank_ref,
+                        metadata_json=json.dumps({"source": "razorpay_status_reconciliation", "payment": captured_payment}),
+                        created_at=datetime.now(timezone.utc).replace(tzinfo=None),
+                    )
+                    db.add(reconciled_txn)
+                    existing_by_pay = reconciled_txn
+                await db.commit()
+                await db.refresh(existing_by_pay)
+                return {
+                    "status": "paid",
+                    "reconciled": True,
+                    "transaction_id": existing_by_pay.transaction_id,
+                    "order_id": existing_by_pay.order_id,
+                    "plan": existing_by_pay.plan,
+                    "amount": float(existing_by_pay.amount),
+                    "bank_ref": existing_by_pay.bank_ref,
+                    "payment_method": existing_by_pay.payment_method,
+                    "timestamp": existing_by_pay.created_at.strftime("%d %b %Y, %I:%M %p"),
+                }
+        except Exception as err:
+            logger.warning(f"[PAYMENTS] Razorpay order status reconciliation skipped for {order_id}: {err}")
+
     if txn:
-        mapped_status = (
-            "paid"
-            if txn.payment_status == "success"
-            else ("failed" if txn.payment_status == "failed" else txn.payment_status)
-        )
+        mapped_status = "failed" if txn.payment_status == "failed" else txn.payment_status
         return {
             "status": mapped_status,
             "transaction_id": txn.transaction_id,
@@ -1432,6 +1600,16 @@ async def get_invoice_details(
         subtotal = round(txn_amount / 1.10, 2) if txn.tax_amount else txn_amount
         tax = round(txn_amount - subtotal, 2) if txn.tax_amount else 0.0
 
+    raw_status = (txn.payment_status or "success").lower()
+    invoice_status = (
+        "PAID" if raw_status == "success" else ("REFUNDED" if raw_status == "refunded" else raw_status.upper())
+    )
+    settlement_text = (
+        "Completed via Secure Payment Gateway"
+        if raw_status == "success"
+        else ("Refunded to Original Payment Source" if raw_status == "refunded" else "Payment Failed / Not Captured")
+    )
+
     return {
         "invoice_number": f"INV-CNTAI-2026-{txn.transaction_id[-6:].upper()}",
         "order_id": txn.order_id,
@@ -1460,8 +1638,8 @@ async def get_invoice_details(
         },
         "payment_details": {
             "method": txn.payment_method.upper(),
-            "status": "PAID",
-            "settlement": "Completed via Secure Payment Gateway",
+            "status": invoice_status,
+            "settlement": settlement_text,
         },
     }
 
@@ -1562,14 +1740,12 @@ async def razorpay_payment_webhook(
     user, resolved_user_id = await _resolve_or_create_webhook_user_id(
         db, user_id, billing_email=billing_email, billing_name=billing_name
     )
-    if user and not getattr(user, "is_guest", False):
-        user.plan = plan_key
-        user.ai_requests_used = 0
-        db.add(user)
+    upgraded_rzp_user = await _apply_plan_upgrade(db, user, plan_key)
+    if upgraded_rzp_user:
         db.add(
             AuditLog(
                 id=str(uuid.uuid4()),
-                user_id=user.id,
+                user_id=upgraded_rzp_user.id,
                 action="SUBSCRIPTION_UPGRADED_WEBHOOK",
                 details=f"Upgraded to {plan_key} via webhook for {amount}. Txn: {payment_id}",
                 created_at=datetime.now(timezone.utc).replace(tzinfo=None),

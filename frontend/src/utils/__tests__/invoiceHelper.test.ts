@@ -119,4 +119,19 @@ describe('invoiceHelper utility', () => {
     expect(clickSpy).toHaveBeenCalled();
     expect(toast.success).toHaveBeenCalledWith('Official Invoice opened for printing/downloading!');
   });
+
+  it('defaults enterprise plan price to ₹4999, includes 18% GST breakdown, and escapes billing HTML', () => {
+    vi.spyOn(window, 'open').mockReturnValue(mockWindow as any);
+
+    downloadTaxInvoice({
+      plan: 'enterprise',
+      billing_name: '<script>alert(1)</script> Org',
+    });
+
+    expect(createdBlobContent).toContain('₹4999.00');
+    expect(createdBlobContent).toContain('GST (18% Included)');
+    expect(createdBlobContent).not.toContain('GSTIN');
+    expect(createdBlobContent).not.toContain('<script>alert(1)</script>');
+    expect(createdBlobContent).toContain('&lt;script&gt;alert(1)&lt;/script&gt; Org');
+  });
 });

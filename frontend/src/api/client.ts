@@ -86,22 +86,23 @@ function isTransientRefreshFailure(err: unknown): boolean {
   return !status || status >= 500 || status === 429;
 }
 
-export async function refreshAccessToken(options?: { retryTransient?: boolean }): Promise<string> {
+export async function refreshAccessToken(options?: { retryTransient?: boolean; force?: boolean }): Promise<string> {
   if (refreshTokenPromise) {
     return refreshTokenPromise;
   }
 
   const retryTransient = options?.retryTransient !== false;
+  const forceRefresh = options?.force === true;
 
   refreshTokenPromise = runWithCrossTabRefreshLock(async () => {
     const store = useAuthStore.getState();
-    const recentlySynced = getRecentlySyncedToken();
+    const recentlySynced = !forceRefresh ? getRecentlySyncedToken() : null;
     if (recentlySynced) {
       store.setTokens(recentlySynced, store.refreshToken || '');
       store.setHydratingSession(false);
       return recentlySynced;
     }
-    if (store.accessToken && !isJwtExpiringSoon(store.accessToken, 30_000)) {
+    if (!forceRefresh && store.accessToken && !isJwtExpiringSoon(store.accessToken, 30_000)) {
       store.setHydratingSession(false);
       return store.accessToken;
     }
@@ -257,6 +258,10 @@ apiClient.interceptors.response.use(
     return Promise.reject(error);
   }
 );
+
+Object.assign(apiClient, {
+  refreshSession: (options?: { retryTransient?: boolean; force?: boolean }) => refreshAccessToken(options),
+});
 
 export default apiClient;
 

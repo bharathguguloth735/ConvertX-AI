@@ -40,13 +40,15 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
   // Billing details
   const [billingName, setBillingName] = useState(user?.full_name || user?.username || 'Valued Customer');
   const [billingEmail, setBillingEmail] = useState(user?.email || '');
-  const [billingPhone, setBillingPhone] = useState('+91 98765 43210');
+  const [billingPhone, setBillingPhone] = useState<string>('');
 
   // Processing & Order state
   const [isProcessing, setIsProcessing] = useState(false);
   const [processingStep, setProcessingStep] = useState<string>('');
   const [orderData, setOrderData] = useState<any>(null);
   const [isCreatingOrder, setIsCreatingOrder] = useState(false);
+  const [orderError, setOrderError] = useState<string | null>(null);
+  const [orderRetryNonce, setOrderRetryNonce] = useState(0);
 
   // Completed Payment / Receipt state to maintain & display Payment ID and Transaction ID
   const [completedPayment, setCompletedPayment] = useState<any>(null);
@@ -69,11 +71,14 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
     if (!isOpen) {
       setCompletedPayment(null);
       setOrderData(null);
+      setOrderError(null);
+      setIsProcessing(false);
       return;
     }
 
     let isMounted = true;
     setOrderData(null);
+    setOrderError(null);
     setIsCreatingOrder(true);
 
     apiClient
@@ -84,26 +89,34 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
       })
       .then(({ data }) => {
         if (!isMounted) return;
-        setOrderData(data);
+        if (!data?.razorpay_order_id) {
+          setOrderData(null);
+          setOrderError(
+            data?.razorpay_order_error ||
+              'Unable to initialize live Razorpay order right now. Please retry.'
+          );
+        } else {
+          setOrderData(data);
+          setOrderError(null);
+        }
         setIsCreatingOrder(false);
       })
       .catch((err) => {
         console.error('Failed to create Razorpay order:', err);
         if (!isMounted) return;
-        const localOrderId = `CNTAI_ORD_${Date.now()}`;
-        setOrderData({
-          order_id: localOrderId,
-          razorpay_order_id: null,
-          razorpay_key_id: import.meta.env.VITE_RAZORPAY_KEY_ID || '',
-          amount: totalAmount,
-        });
+        const detail =
+          err?.response?.data?.detail ||
+          err?.message ||
+          'Failed to initialize Razorpay payment order. Please try again.';
+        setOrderData(null);
+        setOrderError(detail);
         setIsCreatingOrder(false);
       });
 
     return () => {
       isMounted = false;
     };
-  }, [isOpen, plan.id]);
+  }, [isOpen, plan.id, orderRetryNonce]);
 
   if (!isOpen) return null;
 
@@ -120,13 +133,35 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
         resolve(true);
         return;
       }
+      const existing = document.querySelector<HTMLScriptElement>('script[src="https://checkout.razorpay.com/v1/checkout.js"]');
+      if (existing) {
+        existing.remove();
+      }
       const script = document.createElement('script');
       script.src = 'https://checkout.razorpay.com/v1/checkout.js';
       script.async = true;
-      script.onload = () => resolve(true);
-      script.onerror = () => resolve(false);
+      script.onload = () => resolve(Boolean((window as any).Razorpay));
+      script.onerror = () => {
+        script.remove();
+        resolve(false);
+      };
       document.body.appendChild(script);
     });
+  };
+
+  const finalizeUpgradedUserState = (resultData: any) => {
+    if (user) {
+      const mergedUser = resultData?.user
+        ? { ...user, ...resultData.user, conversions_used: resultData.user.conversions_used ?? 0, ai_requests_used: resultData.user.ai_requests_used ?? 0 }
+        : { ...user, plan: plan.id as any, conversions_used: 0, ai_requests_used: 0 };
+      setUser(mergedUser);
+      if (typeof (apiClient as any).refreshSession === 'function') {
+        void (apiClient as any).refreshSession({ force: true, retryTransient: false }).catch(() => {});
+      }
+    } else {
+      localStorage.setItem('convertxai_active_plan', plan.id);
+    }
+    window.dispatchEvent(new Event('convertxai_plan_changed'));
   };
 
   const handleLaunchRazorpay = async () => {
@@ -150,7 +185,18 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
           billing_email: billingEmail,
         });
         currentOrder = orderRes.data;
+        if (!currentOrder?.razorpay_order_id) {
+          const errMsg =
+            currentOrder?.razorpay_order_error ||
+            'Unable to create live Razorpay order. Please verify gateway settings or try again.';
+          setOrderData(null);
+          setOrderError(errMsg);
+          setIsProcessing(false);
+          toast.error(errMsg);
+          return;
+        }
         setOrderData(currentOrder);
+        setOrderError(null);
       }
 
       const razorpayKey = currentOrder?.razorpay_key_id || import.meta.env.VITE_RAZORPAY_KEY_ID;
@@ -184,18 +230,23 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
         }
       };
 
+      const cleanPhone = billingPhone.trim();
+      const prefill: Record<string, string> = {
+        name: billingName.trim() || 'Valued Customer',
+        email: billingEmail.trim(),
+      };
+      if (cleanPhone) {
+        prefill.contact = cleanPhone;
+      }
+
       const options = {
         key: razorpayKey,
         amount: Math.round(totalAmount * 100),
         currency: 'INR',
         name: 'ConvertXAI',
         description: `${plan.name} Subscription`,
-        order_id: currentOrder?.razorpay_order_id,
-        prefill: {
-          name: billingName,
-          email: billingEmail,
-          contact: billingPhone,
-        },
+        order_id: currentOrder.razorpay_order_id,
+        prefill,
         notes: {
           plan_id: plan.id,
           order_id: currentOrder?.order_id,
@@ -204,7 +255,38 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
           color: '#4f46e5',
         },
         modal: {
-          ondismiss: () => {
+          ondismiss: async () => {
+            // Mobile UPI / app-switch recovery: verify with Razorpay API before assuming cancellation
+            if (currentOrder?.razorpay_order_id && typeof (apiClient as any).get === 'function') {
+              setIsProcessing(true);
+              setProcessingStep('Confirming payment status...');
+              try {
+                const statusRes = await apiClient.get(`/payments/status/${currentOrder.razorpay_order_id}`);
+                const st = statusRes?.data;
+                if (st?.status === 'paid') {
+                  const recoveredDetails = {
+                    payment_id: st.transaction_id,
+                    order_id: st.order_id || currentOrder.razorpay_order_id,
+                    transaction_id: st.transaction_id,
+                    invoice_number: `INV-CNTAI-2026-${String(st.transaction_id || '').slice(-6).toUpperCase()}`,
+                    amount: st.amount || totalAmount,
+                    plan_name: plan.name,
+                    plan_id: plan.id,
+                    date: st.timestamp || new Date().toLocaleString(),
+                    billing_name: billingName,
+                    billing_email: billingEmail,
+                  };
+                  setCompletedPayment(recoveredDetails);
+                  finalizeUpgradedUserState(st);
+                  setIsProcessing(false);
+                  onPaymentSuccess(st);
+                  toast.success(`Payment confirmed! Welcome to ConvertXAI ${plan.name}.`);
+                  return;
+                }
+              } catch {
+                // Ignore status lookup error and treat modal dismiss as cancelled
+              }
+            }
             setIsProcessing(false);
             toast('Payment checkout cancelled', { icon: 'ℹ️' });
           },
@@ -214,7 +296,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
           setProcessingStep('Verifying cryptographic Razorpay payment authorization...');
           try {
             const verifyRes = await apiClient.post('/payments/verify', {
-              order_id: response.razorpay_order_id || currentOrder?.order_id,
+              order_id: currentOrder?.order_id || response.razorpay_order_id,
               order_token: currentOrder?.order_token,
               razorpay_order_id: response.razorpay_order_id,
               razorpay_payment_id: response.razorpay_payment_id,
@@ -245,14 +327,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
             };
 
             setCompletedPayment(paymentDetails);
-
-            // Update user state across the app
-            if (user) {
-              setUser({ ...user, plan: plan.id as any, conversions_used: 0 });
-            } else {
-              localStorage.setItem('convertxai_active_plan', plan.id);
-            }
-            window.dispatchEvent(new Event('convertxai_plan_changed'));
+            finalizeUpgradedUserState(result);
 
             setIsProcessing(false);
             onPaymentSuccess(result);
@@ -290,8 +365,10 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
       });
       rzpInstance.open();
     } catch (err: any) {
+      const errDetail = err?.response?.data?.detail || 'Failed to launch Razorpay checkout';
+      setOrderError(errDetail);
       setIsProcessing(false);
-      toast.error('Failed to launch Razorpay checkout');
+      toast.error(errDetail);
     }
   };
 
@@ -578,12 +655,12 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                         />
                       </div>
                       <div>
-                        <label className="block text-[11px] font-bold text-slate-600 mb-0.5">Phone Number (For Payment OTP)</label>
+                        <label className="block text-[11px] font-bold text-slate-600 mb-0.5">Phone Number (Optional — for Payment OTP)</label>
                         <input
                           type="tel"
                           value={billingPhone}
                           onChange={(e) => setBillingPhone(e.target.value)}
-                          placeholder="+91 98765 43210"
+                          placeholder="Optional mobile number (e.g. +91 98XXXXXXXX)"
                           className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 text-slate-900 text-xs focus:bg-white focus:border-indigo-500 outline-none"
                         />
                       </div>
@@ -618,12 +695,31 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                     </div>
                   </div>
 
+                  {/* Order Error Banner */}
+                  {orderError && !isCreatingOrder && (
+                    <div
+                      role="alert"
+                      className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs text-rose-800 space-y-1.5"
+                    >
+                      <p className="font-semibold leading-snug">{orderError}</p>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setOrderRetryNonce((n) => n + 1)}
+                          className="inline-flex items-center gap-1 rounded-lg bg-rose-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-rose-700 transition-colors cursor-pointer"
+                        >
+                          Retry Order
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
                   {/* Primary Razorpay Action Button */}
                   <div className="pt-1">
                     <button
                       type="button"
                       onClick={handleLaunchRazorpay}
-                      disabled={isProcessing || isCreatingOrder}
+                      disabled={isProcessing || isCreatingOrder || (Boolean(orderError) && !orderData?.razorpay_order_id)}
                       className="w-full py-3 bg-gradient-to-r from-indigo-600 via-brand-600 to-indigo-700 hover:from-indigo-700 hover:to-indigo-800 text-white font-black rounded-xl shadow-lg transition-all flex items-center justify-center gap-2 text-sm cursor-pointer active:scale-[0.99] disabled:opacity-50"
                     >
                       {isCreatingOrder ? (

@@ -16,10 +16,28 @@ export interface InvoiceTransactionData {
   billing_name?: string;
 }
 
+const PLAN_DEFAULT_PRICES: Record<string, number> = {
+  student: 99,
+  pro: 499,
+  business: 1999,
+  enterprise: 4999,
+};
+
+function escapeHtml(value: unknown): string {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 export function downloadTaxInvoice(tx: InvoiceTransactionData) {
   const planName = tx.plan_name || (tx.plan ? `${tx.plan.toUpperCase()} Plan` : 'Pro Plan');
   const planKey = (tx.plan || 'pro').toLowerCase();
-  const amount = tx.amount != null ? Number(tx.amount) : (planKey === 'student' ? 99 : planKey === 'business' ? 1999 : 499);
+  const amount = tx.amount != null ? Number(tx.amount) : (PLAN_DEFAULT_PRICES[planKey] ?? 499);
+  const subtotal = Math.round((amount / 1.18) * 100) / 100;
+  const gstAmount = Math.round((amount - subtotal) * 100) / 100;
   
   // Standardize transaction, order, and invoice IDs with CNTAI prefix
   let rawTxn = tx.transaction_id || `TXN_CNTAI_${Date.now().toString().slice(-8)}`;
@@ -49,14 +67,24 @@ export function downloadTaxInvoice(tx: InvoiceTransactionData) {
   const invoiceNum = rawInvoice;
 
   const dateStr = tx.timestamp || (tx.created_at ? new Date(tx.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }));
+  const formattedSubtotal = subtotal.toFixed(2);
+  const formattedGst = gstAmount.toFixed(2);
   const formattedAmount = amount.toFixed(2);
+  const safeInvoiceNum = escapeHtml(invoiceNum);
+  const safeDateStr = escapeHtml(dateStr);
+  const safeOrderId = escapeHtml(orderId);
+  const safeBillingName = escapeHtml(tx.billing_name || 'Valued Customer');
+  const safePaymentMethod = escapeHtml(tx.payment_method || 'Online UPI / Card');
+  const safeBankRef = escapeHtml(bankRef);
+  const safeTxnId = escapeHtml(txnId);
+  const safePlanName = escapeHtml(planName);
   const logoUrl = typeof window !== 'undefined' ? `${window.location.origin}/logo.png` : '/logo.png';
 
   const invoiceHtml = `
     <!DOCTYPE html>
     <html>
     <head>
-      <title>Invoice - ${invoiceNum}</title>
+      <title>Invoice - ${safeInvoiceNum}</title>
       <meta charset="utf-8" />
       <style>
         body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #1e293b; padding: 40px; margin: 0; background: #fff; }
@@ -93,22 +121,22 @@ export function downloadTaxInvoice(tx: InvoiceTransactionData) {
           </div>
           <div style="text-align: right;">
             <span class="badge">INVOICE - PAID</span>
-            <h3 style="margin: 10px 0 2px 0; font-size: 16px; color: #0f172a;">${invoiceNum}</h3>
-            <p style="margin: 0; font-size: 12px; color: #64748b;">Date: ${dateStr}</p>
-            <p style="margin: 2px 0 0 0; font-size: 11px; color: #64748b;">Order: ${orderId}</p>
+            <h3 style="margin: 10px 0 2px 0; font-size: 16px; color: #0f172a;">${safeInvoiceNum}</h3>
+            <p style="margin: 0; font-size: 12px; color: #64748b;">Date: ${safeDateStr}</p>
+            <p style="margin: 2px 0 0 0; font-size: 11px; color: #64748b;">Order: ${safeOrderId}</p>
           </div>
         </div>
 
         <div class="grid">
           <div>
             <strong style="color: #475569; font-size: 11px; text-transform: uppercase;">Billed To:</strong>
-            <p style="margin: 4px 0; font-weight: 700; font-size: 14px;">${tx.billing_name || 'Valued Customer'}</p>
-            <p style="margin: 0; color: #64748b;">Payment Method: ${tx.payment_method || 'Online UPI / Card'}</p>
-            <p style="margin: 2px 0; color: #64748b;">Bank Ref / UTR: ${bankRef}</p>
+            <p style="margin: 4px 0; font-weight: 700; font-size: 14px;">${safeBillingName}</p>
+            <p style="margin: 0; color: #64748b;">Payment Method: ${safePaymentMethod}</p>
+            <p style="margin: 2px 0; color: #64748b;">Bank Ref / UTR: ${safeBankRef}</p>
           </div>
           <div style="text-align: right;">
             <strong style="color: #475569; font-size: 11px; text-transform: uppercase;">Transaction ID:</strong>
-            <p style="margin: 4px 0; font-family: monospace; font-weight: 700; color: #0f172a;">${txnId}</p>
+            <p style="margin: 4px 0; font-family: monospace; font-weight: 700; color: #0f172a;">${safeTxnId}</p>
             <p style="margin: 0; color: #15803d; font-weight: 600;">Status: Completed & Authorized</p>
           </div>
         </div>
@@ -125,7 +153,7 @@ export function downloadTaxInvoice(tx: InvoiceTransactionData) {
           <tbody>
             <tr>
               <td>
-                <strong>ConvertXAI ${planName}</strong><br>
+                <strong>ConvertXAI ${safePlanName}</strong><br>
                 <span style="font-size: 11px; color: #64748b;">30 Days High-Speed Document & Media AI Cloud Suite</span>
               </td>
               <td>Monthly</td>
@@ -137,8 +165,12 @@ export function downloadTaxInvoice(tx: InvoiceTransactionData) {
 
         <div class="total-box">
           <div class="total-row">
-            <span style="color: #64748b;">Subtotal:</span>
-            <span>₹${formattedAmount}</span>
+            <span style="color: #64748b;">Base Price (Excl. Tax):</span>
+            <span>₹${formattedSubtotal}</span>
+          </div>
+          <div class="total-row">
+            <span style="color: #64748b;">GST (18% Included):</span>
+            <span>₹${formattedGst}</span>
           </div>
           <div class="total-row grand-total">
             <span>Total Paid:</span>

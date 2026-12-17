@@ -225,4 +225,52 @@ describe('PricingPage Tier Locking & Blocked Cursor', () => {
     fireEvent.click(claimBtn);
     expect(await screen.findByTestId('payment-modal')).toHaveTextContent('Checkout: Student');
   });
+
+  it('redirects unauthenticated users to login when selecting Pro and auto-opens checkout upon return', async () => {
+    useAuthStore.setState({ isAuthenticated: false, accessToken: null, user: null });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+    const { unmount } = render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={['/pricing']}>
+          <Routes>
+            <Route path="/pricing" element={<PricingPage />} />
+            <Route path="/login" element={<div data-testid="login-redirect-page">Login Page</div>} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+
+    const upgradeProBtn = await screen.findByRole('button', { name: /Upgrade to Pro/i });
+    fireEvent.click(upgradeProBtn);
+    expect(await screen.findByTestId('login-redirect-page')).toBeInTheDocument();
+    unmount();
+
+    // After signing in and returning with ?tier=pro&checkout=true, checkout modal opens automatically
+    useAuthStore.setState({
+      isAuthenticated: true,
+      accessToken: 'tok_back',
+      user: {
+        id: 'u_back',
+        email: 'back@example.com',
+        username: 'back_u',
+        role: 'user',
+        plan: 'free',
+        is_active: true,
+        is_email_verified: true,
+      } as any,
+    });
+
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={['/pricing?tier=pro&checkout=true']}>
+          <Routes>
+            <Route path="/pricing" element={<PricingPage />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+
+    expect(await screen.findByTestId('payment-modal')).toHaveTextContent('Checkout: Pro');
+  });
 });
