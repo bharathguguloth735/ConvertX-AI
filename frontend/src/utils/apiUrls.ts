@@ -18,6 +18,45 @@ export function getApiBaseUrl(configuredBase: unknown = import.meta.env.VITE_API
 }
 
 /**
+ * Returns the base URL for cookie-bearing authentication calls (/auth/login, /auth/refresh, /auth/logout, /auth/me).
+ * When the frontend runs over HTTPS on a different origin from `VITE_API_URL` (e.g., Vercel -> Railway),
+ * uses same-origin `'/api'` so Vercel's `/api/auth/*` rewrite sets and forwards first-party `HttpOnly` cookies
+ * even when browsers block third-party cookies. Heavy file uploads stay on `getApiBaseUrl()`.
+ */
+export function getAuthApiBaseUrl(
+  configuredBase: unknown = import.meta.env.VITE_API_URL,
+  currentLocation: { protocol?: string; origin?: string } | undefined = typeof window !== 'undefined'
+    ? window.location
+    : undefined
+): string {
+  const apiBase = getApiBaseUrl(configuredBase);
+  if (!apiBase || apiBase.startsWith('/')) {
+    return apiBase;
+  }
+
+  if (currentLocation?.protocol === 'https:' && currentLocation.origin) {
+    try {
+      const apiOrigin = new URL(apiBase).origin;
+      if (apiOrigin !== currentLocation.origin) {
+        return '/api';
+      }
+    } catch {
+      // Ignore malformed configured URLs and keep apiBase fallback
+    }
+  }
+
+  return apiBase;
+}
+
+/**
+ * Returns true if the request path targets credentialed `/auth/*` routes (excluding OAuth browser redirects).
+ */
+export function isAuthCredentialPath(path?: string | null): boolean {
+  if (!path || typeof path !== 'string') return false;
+  return /^\/?auth\/(?!oauth\/)/i.test(path.trim());
+}
+
+/**
  * Builds an HTTP(S) API URL (for fetch/axios/EventSource) under the configured API base.
  */
 export function buildApiUrl(path: string, configuredBase: unknown = import.meta.env.VITE_API_URL): string {

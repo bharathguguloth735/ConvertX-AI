@@ -20,7 +20,12 @@ import { usePageTracking } from '@/utils/analytics';
 import { useJobNotifications } from '@/hooks/useJobNotifications';
 import { useThemeStore } from '@/store/themeStore';
 import { useAuthStore } from '@/store/authStore';
-import { refreshAccessToken } from '@/api/client';
+import {
+  getSessionExpiredRedirectPath,
+  isDefinitiveAuthRejection,
+  refreshAccessToken,
+} from '@/api/client';
+import { isJwtExpiringSoon, parseJwtExpiryMs, subscribeAuthSync } from '@/utils/authSync';
 import { PageLoader, routesConfig } from '@/routes';
 
 const queryClient = new QueryClient({
@@ -80,13 +85,91 @@ const App: React.FC = () => {
     initTheme();
   }, [initTheme]);
 
-  // Silently rehydrate in-memory access token via HttpOnly cookie on full page reload
+  // Silently rehydrate in-memory access token via first-party HttpOnly cookie on reload
   useEffect(() => {
-    if (isAuthenticated && !accessToken) {
-      refreshAccessToken().catch(() => {
+    if (!isAuthenticated || accessToken) return;
+    useAuthStore.getState().setHydratingSession(true);
+    refreshAccessToken().catch((err) => {
+      if (isDefinitiveAuthRejection(err)) {
         logout();
+      }
+    });
+  }, [isAuthenticated, accessToken, logout]);
+
+  // Synchronize session tokens & explicit logouts across browser tabs
+  useEffect(() => {
+    return subscribeAuthSync(
+      (payload) => {
+        const current = useAuthStore.getState();
+        current.setTokens(payload.accessToken, current.refreshToken || '');
+        if (payload.user) {
+          current.setUser(payload.user);
+        }
+        if (payload.sessionExpiresAt !== undefined) {
+          current.setSessionExpiresAt(payload.sessionExpiresAt);
+        }
+        current.setHydratingSession(false);
+      },
+      () => {
+        logout({ broadcast: false });
+      }
+    );
+  }, [logout]);
+
+  // Proactively renew expiring access tokens 2 minutes before expiry & on tab resume/reconnect
+  useEffect(() => {
+    if (!isAuthenticated) return;
+
+    let refreshTimerId: ReturnType<typeof setTimeout> | null = null;
+    const silentRenew = () => {
+      refreshAccessToken().catch((err) => {
+        if (isDefinitiveAuthRejection(err)) {
+          logout();
+          if (
+            typeof window !== 'undefined' &&
+            !window.location.pathname.startsWith('/login') &&
+            !window.location.pathname.startsWith('/admin/login')
+          ) {
+            window.location.href = getSessionExpiredRedirectPath();
+          }
+        }
       });
+    };
+
+    if (accessToken) {
+      const expMs = parseJwtExpiryMs(accessToken);
+      if (expMs !== null) {
+        const ttlMs = expMs - Date.now();
+        const leadMs = ttlMs > 4 * 60 * 1000 ? 120_000 : Math.max(15_000, Math.floor(ttlMs / 2));
+        const waitMs = Math.max(5_000, ttlMs - leadMs);
+        refreshTimerId = setTimeout(silentRenew, Math.min(waitMs, 2_000_000_000));
+      }
     }
+
+    const onResume = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      const latestToken = useAuthStore.getState().accessToken;
+      if (useAuthStore.getState().isAuthenticated && isJwtExpiringSoon(latestToken, 120_000)) {
+        silentRenew();
+      }
+    };
+
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', onResume);
+    }
+    if (typeof window !== 'undefined') {
+      window.addEventListener('online', onResume);
+    }
+
+    return () => {
+      if (refreshTimerId !== null) clearTimeout(refreshTimerId);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', onResume);
+      }
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('online', onResume);
+      }
+    };
   }, [isAuthenticated, accessToken, logout]);
 
   // Enforce plan-based automatic session expiration for non-admin users; Admin sessions never expire
@@ -105,7 +188,7 @@ const App: React.FC = () => {
       if (remainingMs <= 0) {
         logout();
         if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/login')) {
-          window.location.href = '/login?expired=true';
+          window.location.href = getSessionExpiredRedirectPath();
         }
         return;
       }

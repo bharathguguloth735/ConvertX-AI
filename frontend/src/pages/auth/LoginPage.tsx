@@ -12,7 +12,7 @@ import { GoogleIcon, FacebookIcon } from './SocialButtons';
 export const LoginPage: React.FC = () => {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [rememberMe, setRememberMe] = useState(false);
+  const [rememberMe, setRememberMe] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [forgotError, setForgotError] = useState<string | null>(null);

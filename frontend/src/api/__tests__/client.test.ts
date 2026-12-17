@@ -1,12 +1,21 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import axios from 'axios';
 import apiClient, {
+  getSessionExpiredRedirectPath,
   getUserFriendlyErrorMessage,
+  isDefinitiveAuthRejection,
   refreshAccessToken,
   uploadWithProgress,
   streamSSE,
 } from '../client';
 import { useAuthStore } from '@/store/authStore';
+import {
+  broadcastSessionSync,
+  getRecentlySyncedToken,
+  isJwtExpiringSoon,
+  parseJwtExpiryMs,
+  resetAuthSyncCache,
+} from '@/utils/authSync';
 
 describe('getUserFriendlyErrorMessage API error utility', () => {
   it('returns connection error when response is missing', () => {
@@ -149,5 +158,75 @@ describe('refreshAccessToken single-flight concurrency guard', () => {
 
     expect(tokens.join('')).toBe('Hello World');
     expect(onDone).toHaveBeenCalledWith({ token: 'World', done: true });
+  });
+});
+
+describe('Session resilience, JWT expiry parsing, and cross-tab sync helpers', () => {
+  beforeEach(() => {
+    useAuthStore.getState().logout({ broadcast: false });
+    resetAuthSyncCache();
+    vi.restoreAllMocks();
+  });
+
+  const makeJwt = (payload: Record<string, unknown>) => {
+    const header = btoa(JSON.stringify({ alg: 'HS256', typ: 'JWT' }))
+      .replace(/\+/g, '-')
+      .replace(/\//g, '_')
+      .replace(/=+$/, '');
+    const body = btoa(JSON.stringify(payload))
+      .replace(/\+/g, '-')
+      .replace(/\//g, '_')
+      .replace(/=+$/, '');
+    return `${header}.${body}.sig`;
+  };
+
+  it('treats only 401 and 403 as definitive auth rejections and preserves session on 502/network failures', async () => {
+    expect(isDefinitiveAuthRejection({ response: { status: 401 } })).toBe(true);
+    expect(isDefinitiveAuthRejection({ response: { status: 403 } })).toBe(true);
+    expect(isDefinitiveAuthRejection({ response: { status: 502 } })).toBe(false);
+    expect(isDefinitiveAuthRejection(new Error('Network Error'))).toBe(false);
+
+    expect(getSessionExpiredRedirectPath('/admin')).toBe('/admin/login?expired=true');
+    expect(getSessionExpiredRedirectPath('/dashboard/subscription')).toBe('/login?expired=true');
+
+    const user = {
+      id: 'u1',
+      email: 'u1@example.com',
+      username: 'u1',
+      role: 'user' as const,
+      plan: 'free' as const,
+      is_active: true,
+      is_email_verified: true,
+      storage_used_bytes: 0,
+      ai_requests_used: 0,
+      conversions_used: 0,
+    };
+    useAuthStore.getState().setAuth(user, '', 'ref_1');
+    vi.spyOn(axios, 'post').mockRejectedValueOnce({ response: { status: 502 } });
+
+    await expect(refreshAccessToken({ retryTransient: false })).rejects.toEqual({
+      response: { status: 502 },
+    });
+    expect(useAuthStore.getState().isAuthenticated).toBe(true);
+  });
+
+  it('parses JWT expiry cleanly, treats unlimited admin JWTs as non-expiring, and short-circuits recently synced tab tokens', async () => {
+    const adminJwt = makeJwt({ sub: 'adm_1', role: 'admin', unlimited_session: true });
+    expect(parseJwtExpiryMs(adminJwt)).toBeNull();
+    expect(isJwtExpiringSoon(adminJwt, 120_000)).toBe(false);
+
+    const expSec = Math.floor(Date.now() / 1000) + 600;
+    const futureJwt = makeJwt({ sub: 'usr_1', exp: expSec });
+    expect(parseJwtExpiryMs(futureJwt)).toBe(expSec * 1000);
+    expect(isJwtExpiringSoon(futureJwt, 120_000)).toBe(false);
+    expect(isJwtExpiringSoon(futureJwt, 700_000)).toBe(true);
+
+    broadcastSessionSync({ accessToken: futureJwt });
+    expect(getRecentlySyncedToken()).toBe(futureJwt);
+
+    const postSpy = vi.spyOn(axios, 'post');
+    const resolved = await refreshAccessToken({ retryTransient: false });
+    expect(resolved).toBe(futureJwt);
+    expect(postSpy).not.toHaveBeenCalled();
   });
 });

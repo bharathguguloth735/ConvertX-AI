@@ -6,6 +6,8 @@ import { useGmailSidebar } from '@/components/common/SidebarShell';
 import { NavbarProfileMenu } from '@/components/common/NavbarProfileMenu';
 import { NotificationCenter } from '@/components/NotificationCenter';
 import { useAuthStore } from '@/store/authStore';
+import { revokeServerSession } from '@/api/client';
+import { ConvertXPageSkeleton } from '@/components/SkeletonLoaders';
 import { FileFlowBackground } from '@/components/FileFlowBackground';
 import {
   JobsView,
@@ -33,7 +35,7 @@ import {
 } from '@/components/admin';
 
 export default function AdminPage() {
-  const { user, logout } = useAuthStore();
+  const { user, accessToken, refreshToken, isHydratingSession, logout } = useAuthStore();
   const navigate = useNavigate();
   const [tab, setTab] = useState<AdminTabId>('overview');
   const [uploadHistoryUserId, setUploadHistoryUserId] = useState<string | null>(null);
@@ -58,11 +60,15 @@ export default function AdminPage() {
     return () => document.removeEventListener('mousedown', handleOutsideClick);
   }, []);
 
-  if (!user) return <Navigate to="/login" replace />;
+  if (!user && isHydratingSession) return <ConvertXPageSkeleton />;
+  if (!user) return <Navigate to="/admin/login" replace />;
   if (user.role !== 'admin') return <Navigate to="/dashboard" replace />;
 
   const exit = () => {
     logout();
+    if (accessToken || refreshToken) {
+      void revokeServerSession(accessToken, refreshToken);
+    }
     navigate('/');
   };
 

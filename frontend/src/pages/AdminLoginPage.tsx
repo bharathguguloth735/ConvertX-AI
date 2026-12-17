@@ -1,5 +1,5 @@
 // ConvertXAI — Dedicated Secure Admin Login Portal
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, Navigate } from 'react-router-dom';
 import { ShieldCheck, ArrowLeft, Eye, EyeOff, KeyRound, AlertCircle, X } from 'lucide-react';
 import apiClient from '@/api/client';
@@ -17,6 +17,14 @@ export const AdminLoginPage: React.FC = () => {
   const navigate = useNavigate();
 
   const { user, isAuthenticated, setAuth, logout } = useAuthStore();
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('expired') === 'true') {
+      setAdminError('Your admin session has expired or was signed out. Please log in again.');
+      navigate('/admin/login', { replace: true });
+    }
+  }, [navigate]);
 
   // If already logged in as admin, redirect to /admin immediately
   if (isAuthenticated && user?.role === 'admin') {

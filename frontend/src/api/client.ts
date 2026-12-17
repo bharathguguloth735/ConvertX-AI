@@ -2,8 +2,15 @@
 import axios, { AxiosInstance, AxiosError } from 'axios';
 import { useAuthStore } from '@/store/authStore';
 import { useNetworkStore } from '@/store/networkStore';
+import { getApiBaseUrl, getAuthApiBaseUrl, isAuthCredentialPath } from '@/utils/apiUrls';
+import {
+  broadcastSessionSync,
+  getRecentlySyncedToken,
+  isJwtExpiringSoon,
+  runWithCrossTabRefreshLock,
+} from '@/utils/authSync';
 
-const API_BASE = import.meta.env.VITE_API_URL || '/api';
+const API_BASE = getApiBaseUrl();
 
 const apiClient: AxiosInstance = axios.create({
   baseURL: API_BASE,
@@ -12,9 +19,13 @@ const apiClient: AxiosInstance = axios.create({
   withCredentials: true,
 });
 
-// Request interceptor: inject auth token, guest AI session token & handle FormData
+// Request interceptor: inject auth token, guest AI session token, same-origin auth base & handle FormData
 apiClient.interceptors.request.use((config) => {
   (config as typeof config & { _networkStartAt?: number })._networkStartAt = Date.now();
+  const requestUrl = typeof config.url === 'string' ? config.url : '';
+  if (isAuthCredentialPath(requestUrl)) {
+    config.baseURL = getAuthApiBaseUrl();
+  }
   const token = useAuthStore.getState().accessToken;
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
@@ -45,32 +56,134 @@ apiClient.interceptors.request.use((config) => {
 // Single-flight refresh mutex to prevent concurrent 401 calls from racing on rotated refresh tokens
 let refreshTokenPromise: Promise<string> | null = null;
 
-export async function refreshAccessToken(): Promise<string> {
+/**
+ * Returns true only when the server explicitly rejected the credentials/session (401/403),
+ * so transient network drops or 5xx deployment restarts do not wipe valid user logins.
+ */
+export function isDefinitiveAuthRejection(err: unknown): boolean {
+  const status = (err as { response?: { status?: number } } | undefined)?.response?.status;
+  return status === 401 || status === 403;
+}
+
+export function getSessionExpiredRedirectPath(pathname?: string): string {
+  const current =
+    pathname ?? (typeof window !== 'undefined' ? window.location.pathname : '');
+  return current.startsWith('/admin') ? '/admin/login?expired=true' : '/login?expired=true';
+}
+
+function redirectToExpiredLogin(): void {
+  if (typeof window === 'undefined') return;
+  const path = window.location.pathname;
+  if (path.startsWith('/login') || path.startsWith('/admin/login')) return;
+  window.location.href = getSessionExpiredRedirectPath(path);
+}
+
+const TRANSIENT_REFRESH_DELAYS_MS = [500, 1200];
+
+function isTransientRefreshFailure(err: unknown): boolean {
+  if (isDefinitiveAuthRejection(err)) return false;
+  const status = (err as { response?: { status?: number } } | undefined)?.response?.status;
+  return !status || status >= 500 || status === 429;
+}
+
+export async function refreshAccessToken(options?: { retryTransient?: boolean }): Promise<string> {
   if (refreshTokenPromise) {
     return refreshTokenPromise;
   }
 
-  refreshTokenPromise = (async () => {
-    const storedRefreshToken = useAuthStore.getState().refreshToken;
-    const payload = storedRefreshToken ? { refresh_token: storedRefreshToken } : {};
-    const { data } = await axios.post(`${API_BASE}/auth/refresh`, payload, {
-      withCredentials: true,
-    });
-    useAuthStore.getState().setTokens(data.access_token, data.refresh_token || storedRefreshToken);
-    if (data.user) {
-      useAuthStore.getState().setUser(data.user);
+  const retryTransient = options?.retryTransient !== false;
+
+  refreshTokenPromise = runWithCrossTabRefreshLock(async () => {
+    const store = useAuthStore.getState();
+    const recentlySynced = getRecentlySyncedToken();
+    if (recentlySynced) {
+      store.setTokens(recentlySynced, store.refreshToken || '');
+      store.setHydratingSession(false);
+      return recentlySynced;
     }
-    const resolvedExpiresAt =
-      data.user?.role === 'admin' || data.session_unlimited
-        ? null
-        : (data.session_expires_at ?? data.user?.session_expires_at ?? null);
-    useAuthStore.getState().setSessionExpiresAt(resolvedExpiresAt);
-    return data.access_token as string;
-  })().finally(() => {
+    if (store.accessToken && !isJwtExpiringSoon(store.accessToken, 30_000)) {
+      store.setHydratingSession(false);
+      return store.accessToken;
+    }
+
+    const storedRefreshToken = store.refreshToken;
+    const payload = storedRefreshToken ? { refresh_token: storedRefreshToken } : {};
+    const authBase = getAuthApiBaseUrl();
+
+    let lastError: unknown;
+    const maxAttempts = retryTransient ? TRANSIENT_REFRESH_DELAYS_MS.length + 1 : 1;
+
+    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+      try {
+        const { data } = await axios.post(`${authBase}/auth/refresh`, payload, {
+          withCredentials: true,
+          timeout: 15000,
+        });
+        const nextRefreshToken = data.refresh_token || storedRefreshToken || '';
+        const latestStore = useAuthStore.getState();
+        latestStore.setTokens(data.access_token, nextRefreshToken);
+        if (data.user) {
+          latestStore.setUser(data.user);
+        }
+        const resolvedExpiresAt =
+          data.user?.role === 'admin' || data.session_unlimited
+            ? null
+            : (data.session_expires_at ?? data.user?.session_expires_at ?? null);
+        latestStore.setSessionExpiresAt(resolvedExpiresAt);
+        latestStore.setHydratingSession(false);
+
+        broadcastSessionSync({
+          accessToken: data.access_token,
+          user: data.user ?? latestStore.user,
+          sessionExpiresAt: resolvedExpiresAt,
+        });
+
+        return data.access_token as string;
+      } catch (err) {
+        lastError = err;
+        const canRetry =
+          attempt < maxAttempts - 1 &&
+          isTransientRefreshFailure(err) &&
+          (typeof navigator === 'undefined' || navigator.onLine !== false);
+        if (!canRetry) {
+          throw err;
+        }
+        await new Promise((resolve) => setTimeout(resolve, TRANSIENT_REFRESH_DELAYS_MS[attempt]));
+      }
+    }
+
+    throw lastError;
+  }).finally(() => {
     refreshTokenPromise = null;
+    useAuthStore.getState().setHydratingSession(false);
   });
 
   return refreshTokenPromise;
+}
+
+/**
+ * Best-effort server session & HttpOnly cookie revocation so user logouts clean up DB rows
+ * and clear the first-party cookie across all portals.
+ */
+export async function revokeServerSession(
+  accessToken?: string | null,
+  refreshToken?: string | null
+): Promise<void> {
+  const headers: Record<string, string> = {};
+  if (accessToken) {
+    headers.Authorization = `Bearer ${accessToken}`;
+  }
+  await axios
+    .post(
+      `${getAuthApiBaseUrl()}/auth/logout`,
+      refreshToken ? { refresh_token: refreshToken } : {},
+      {
+        withCredentials: true,
+        headers,
+        timeout: 8000,
+      }
+    )
+    .catch(() => {});
 }
 
 // Response interceptor: sync AI credit headers, update network monitor, and handle 401 token refresh
@@ -113,7 +226,10 @@ apiClient.interceptors.response.use(
 
     const originalRequest = error.config as (typeof error.config & { _retry?: boolean }) | undefined;
     const requestUrl = originalRequest?.url || '';
-    const isAuthEndpoint = requestUrl.includes('/auth/login') || requestUrl.includes('/auth/refresh');
+    const isAuthEndpoint =
+      requestUrl.includes('/auth/login') ||
+      requestUrl.includes('/auth/refresh') ||
+      requestUrl.includes('/auth/logout');
     const authState = useAuthStore.getState();
     const hasSessionCredentials = Boolean(authState.isAuthenticated || authState.accessToken || authState.refreshToken);
 
@@ -131,10 +247,10 @@ apiClient.interceptors.response.use(
           originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
         }
         return apiClient(originalRequest);
-      } catch {
-        useAuthStore.getState().logout();
-        if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/login')) {
-          window.location.href = '/login?expired=true';
+      } catch (refreshErr) {
+        if (isDefinitiveAuthRejection(refreshErr)) {
+          useAuthStore.getState().logout();
+          redirectToExpiredLogin();
         }
       }
     }
@@ -202,8 +318,11 @@ export async function streamSSE(
     try {
       const refreshedToken = await refreshAccessToken();
       response = await executeFetch(refreshedToken);
-    } catch {
-      useAuthStore.getState().logout();
+    } catch (refreshErr) {
+      if (isDefinitiveAuthRejection(refreshErr)) {
+        useAuthStore.getState().logout();
+        redirectToExpiredLogin();
+      }
     }
   }
 

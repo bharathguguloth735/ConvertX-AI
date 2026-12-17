@@ -78,6 +78,30 @@ def _should_use_secure_cookie() -> bool:
     return bool(settings.is_production or settings.app_env == "staging" or settings.enforce_https)
 
 
+def set_refresh_cookie(response: Response, refresh_token: str, max_age: Optional[int]) -> None:
+    """Attach the HttpOnly refresh_token cookie with uniform security attributes."""
+    response.set_cookie(
+        key="refresh_token",
+        value=refresh_token,
+        httponly=True,
+        secure=_should_use_secure_cookie(),
+        samesite="lax",
+        max_age=max_age,
+        path="/api/auth",
+    )
+
+
+def clear_refresh_cookie(response: Response) -> None:
+    """Clear the HttpOnly refresh_token cookie using matching attributes so browsers delete it reliably."""
+    response.delete_cookie(
+        key="refresh_token",
+        path="/api/auth",
+        secure=_should_use_secure_cookie(),
+        httponly=True,
+        samesite="lax",
+    )
+
+
 def _record_in_memory_failure(user_id: str) -> None:
     now = time.time()
     unlock_at = _in_memory_lockouts.get(user_id)
@@ -297,15 +321,7 @@ async def issue_user_session(
         existing_session.expires_at = expires_at
 
     if response is not None:
-        response.set_cookie(
-            key="refresh_token",
-            value=refresh_token,
-            httponly=True,
-            secure=_should_use_secure_cookie(),
-            samesite="lax",
-            max_age=cookie_max_age,
-            path="/api/auth",
-        )
+        set_refresh_cookie(response, refresh_token, cookie_max_age)
 
     return access_token, refresh_token, expires_at, policy, cookie_max_age
 
@@ -701,12 +717,21 @@ async def refresh_token(
             parsed_origin = urlparse(raw_origin)
             origin_pair = (parsed_origin.scheme.lower(), parsed_origin.netloc.lower())
             allowed_origins = {(request.url.scheme.lower(), request.url.netloc.lower())}
-            for candidate in [getattr(settings, "frontend_url", None), *settings.cors_origins_list]:
+            for candidate in [
+                getattr(settings, "frontend_url", None),
+                "https://convertx-ai.vercel.app",
+                *settings.cors_origins_list,
+            ]:
                 if candidate and candidate != "*":
                     parsed_cfg = urlparse(candidate)
                     if parsed_cfg.scheme and parsed_cfg.netloc:
                         allowed_origins.add((parsed_cfg.scheme.lower(), parsed_cfg.netloc.lower()))
-            if origin_pair not in allowed_origins:
+            is_vercel_preview = bool(
+                settings.is_production
+                and origin_pair[0] == "https"
+                and re.fullmatch(r"convertx(?:-[a-z0-9-]+)*\.vercel\.app", origin_pair[1])
+            )
+            if origin_pair not in allowed_origins and not is_vercel_preview:
                 raise HTTPException(status_code=403, detail="Cross-origin cookie refresh blocked")
 
     try:
@@ -737,7 +762,7 @@ async def refresh_token(
     if not is_admin and session.expires_at and session.expires_at < now_naive:
         await db.delete(session)
         await db.commit()
-        response.delete_cookie(key="refresh_token", path="/api/auth")
+        clear_refresh_cookie(response)
         raise HTTPException(status_code=401, detail="Session has expired. Please log in again.")
 
     # Rotate: issue new tokens adhering to role & subscription plan policy
@@ -767,6 +792,48 @@ async def refresh_token(
     )
 
 
+@router.post("/session-cookie")
+async def sync_session_cookie(
+    response: Response,
+    data: RefreshRequest,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Set/mirror the first-party HttpOnly refresh_token cookie on the caller's origin without rotating tokens.
+    Used after cross-origin OAuth redirects so browser reloads carry a first-party session cookie.
+    """
+    token_str = (data.refresh_token or "").strip()
+    if not token_str:
+        raise HTTPException(status_code=401, detail="Refresh token required")
+
+    try:
+        payload = decode_token(token_str)
+        if payload.get("type") != "refresh" or payload.get("sub") != current_user.id:
+            raise ValueError("Invalid refresh token owner")
+    except Exception:
+        raise HTTPException(status_code=401, detail="Invalid refresh token")
+
+    session = await db.scalar(
+        select(Session).where(Session.user_id == current_user.id, Session.refresh_token == token_str)
+    )
+    if not session:
+        raise HTTPException(status_code=401, detail="Session not found or expired")
+
+    now_naive = datetime.now(timezone.utc).replace(tzinfo=None)
+    is_admin = (getattr(current_user, "role", None) or "").lower() == "admin"
+    if not is_admin and session.expires_at and session.expires_at < now_naive:
+        raise HTTPException(status_code=401, detail="Session has expired. Please log in again.")
+
+    max_age = (
+        _ADMIN_COOKIE_MAX_AGE
+        if is_admin or not session.expires_at
+        else max(1, int((session.expires_at - now_naive).total_seconds()))
+    )
+    set_refresh_cookie(response, session.refresh_token, max_age)
+    return {"cookie_synced": True}
+
+
 @router.post("/logout")
 async def logout(
     request: Request,
@@ -777,7 +844,7 @@ async def logout(
 ):
     """Logout and invalidate the user's sessions (current device or all devices)."""
     # Delete HttpOnly cookie
-    response.delete_cookie(key="refresh_token", path="/api/auth")
+    clear_refresh_cookie(response)
 
     # Blacklist the current access token's JTI in Redis so it can't be reused
     await _blacklist_current_access_token(request)
@@ -1256,7 +1323,7 @@ async def reset_password(
     )
     await db.flush()
     await db.commit()
-    response.delete_cookie(key="refresh_token", path="/api/auth")
+    clear_refresh_cookie(response)
 
     logger.info("Password reset completed", extra={"user_id": user_id})
     return {"message": "Your password has been successfully reset. You may now log in with your new password."}

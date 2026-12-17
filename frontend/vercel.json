@@ -106,7 +106,11 @@
   ],
   "rewrites": [
     {
-      "source": "/((?!assets/|sw\\.js|llms\\.txt|robots\\.txt|sitemap\\.xml|manifest\\.json|google[a-z0-9]+\\.html|\\.well-known/).*)",
+      "source": "/api/auth/(.*)",
+      "destination": "https://convertx-ai-production.up.railway.app/api/auth/$1"
+    },
+    {
+      "source": "/((?!api/auth/|assets/|sw\\.js|llms\\.txt|robots\\.txt|sitemap\\.xml|manifest\\.json|google[a-z0-9]+\\.html|\\.well-known/).*)",
       "destination": "/index.html"
     }
   ]

@@ -232,3 +232,64 @@ async def test_guest_user_isolation():
     assert g2.role == UserRole.USER
     assert g1.plan == SubscriptionPlan.FREE
     assert g1.is_email_verified is False
+
+
+@pytest.mark.asyncio
+async def test_session_cookie_sync_and_cross_origin_refresh_guard(async_client):
+    """
+    Verify /api/auth/session-cookie mirrors first-party HttpOnly cookies without rotating tokens,
+    and /api/auth/refresh cookie origin checks allow trusted ConvertX Vercel origins while blocking untrusted origins.
+    """
+    from app.database import create_tables
+
+    await create_tables()
+    uid = uuid.uuid4().hex[:8]
+    email = f"cookiesync_{uid}@example.com"
+    pwd = "CookieSyncPassword123!"
+
+    reg = await async_client.post(
+        "/api/auth/register",
+        json={"email": email, "username": f"cs_{uid}", "password": pwd},
+    )
+    assert reg.status_code in (200, 201), reg.text
+
+    login = await async_client.post("/api/auth/login", data={"username": email, "password": pwd})
+    assert login.status_code == 200, login.text
+    tokens = login.json()
+    access_tok = tokens["access_token"]
+    refresh_tok = tokens["refresh_token"]
+
+    # Sync cookie endpoint requires matching user & active session refresh token
+    bad_sync = await async_client.post(
+        "/api/auth/session-cookie",
+        json={"refresh_token": "not_a_valid_refresh_token"},
+        headers={"Authorization": f"Bearer {access_tok}"},
+    )
+    assert bad_sync.status_code == 401
+
+    good_sync = await async_client.post(
+        "/api/auth/session-cookie",
+        json={"refresh_token": refresh_tok},
+        headers={"Authorization": f"Bearer {access_tok}"},
+    )
+    assert good_sync.status_code == 200
+    assert good_sync.json()["cookie_synced"] is True
+    assert "refresh_token=" in (good_sync.headers.get("set-cookie") or "")
+
+    # Untrusted cross-origin cookie refresh is blocked (403)
+    blocked = await async_client.post(
+        "/api/auth/refresh",
+        headers={"Origin": "https://evil-attacker.example.com"},
+        cookies={"refresh_token": refresh_tok},
+    )
+    assert blocked.status_code == 403
+
+    # Canonical production frontend origin is allowed to refresh with cookie
+    allowed = await async_client.post(
+        "/api/auth/refresh",
+        headers={"Origin": "https://convertx-ai.vercel.app"},
+        cookies={"refresh_token": refresh_tok},
+    )
+    assert allowed.status_code == 200, allowed.text
+    assert allowed.json()["access_token"] != access_tok
+

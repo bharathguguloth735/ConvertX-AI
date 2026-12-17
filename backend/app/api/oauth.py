@@ -238,7 +238,7 @@ async def _complete_oauth_login(
         if updated:
             await db.commit()
 
-    from app.api.auth import issue_user_session
+    from app.api.auth import issue_user_session, set_refresh_cookie
 
     access_token, refresh_token, _expires_at, _policy, cookie_max_age = await issue_user_session(
         user=user,
@@ -263,15 +263,7 @@ async def _complete_oauth_login(
     frontend_url = (settings.frontend_url or "http://localhost:5175").strip().rstrip("/")
     redirect_url = f"{frontend_url}/auth/callback#access_token={access_token}&refresh_token={refresh_token}"
     response = RedirectResponse(url=redirect_url)
-    response.set_cookie(
-        key="refresh_token",
-        value=refresh_token,
-        httponly=True,
-        secure=bool(settings.is_production or settings.app_env == "staging" or settings.enforce_https),
-        samesite="lax",
-        max_age=cookie_max_age,
-        path="/api/auth",
-    )
+    set_refresh_cookie(response, refresh_token, cookie_max_age)
     return response
 
 

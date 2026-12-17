@@ -16,7 +16,8 @@ export function useJobNotifications(): void {
   const reconnectAttemptRef = useRef(0);
 
   useEffect(() => {
-    if (!isAuthenticated || typeof window === 'undefined') {
+    // Wait until in-memory accessToken has hydrated so we don't fire unauthenticated HTTP or WS handshakes on reload
+    if (!isAuthenticated || !accessToken || typeof window === 'undefined') {
       setConnected(false);
       return;
     }

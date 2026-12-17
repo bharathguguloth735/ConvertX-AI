@@ -1,5 +1,12 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { buildApiUrl, buildApiWsUrl, getApiBaseUrl, resolveApiAssetUrl } from '../apiUrls';
+import {
+  buildApiUrl,
+  buildApiWsUrl,
+  getApiBaseUrl,
+  getAuthApiBaseUrl,
+  isAuthCredentialPath,
+  resolveApiAssetUrl,
+} from '../apiUrls';
 
 describe('apiUrls utility', () => {
   afterEach(() => {
@@ -116,5 +123,30 @@ describe('apiUrls utility', () => {
     expect(resolveApiAssetUrl('/api/files/download/123/cert.pdf?token=hmac')).toBe(
       'https://convertx-ai-production.up.railway.app/api/files/download/123/cert.pdf?token=hmac'
     );
+  });
+
+  it('routes cookie-bearing /auth/* paths same-origin on cross-origin HTTPS deployments without changing upload API base', () => {
+    expect(
+      getAuthApiBaseUrl('https://convertx-ai-production.up.railway.app/api', {
+        protocol: 'https:',
+        origin: 'https://convertx-ai.vercel.app',
+      })
+    ).toBe('/api');
+
+    expect(
+      getAuthApiBaseUrl('https://convertx-ai-production.up.railway.app/api', {
+        protocol: 'https:',
+        origin: 'https://convertx-ai-production.up.railway.app',
+      })
+    ).toBe('https://convertx-ai-production.up.railway.app/api');
+
+    expect(getAuthApiBaseUrl('/api', { protocol: 'https:', origin: 'https://convertx-ai.vercel.app' })).toBe('/api');
+
+    expect(isAuthCredentialPath('/auth/login')).toBe(true);
+    expect(isAuthCredentialPath('/auth/refresh')).toBe(true);
+    expect(isAuthCredentialPath('/auth/logout')).toBe(true);
+    expect(isAuthCredentialPath('/auth/session-cookie')).toBe(true);
+    expect(isAuthCredentialPath('/auth/oauth/google/login')).toBe(false);
+    expect(isAuthCredentialPath('/pdf/compress')).toBe(false);
   });
 });

@@ -2,14 +2,21 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import { User, AuthState } from '@/types';
+import { broadcastLogoutSync, resetAuthSyncCache } from '@/utils/authSync';
+
+interface LogoutOptions {
+  broadcast?: boolean;
+}
 
 interface AuthStore extends AuthState {
   sessionExpiresAt: string | null;
+  isHydratingSession: boolean;
   setAuth: (user: User, accessToken: string, refreshToken: string, sessionExpiresAt?: string | null) => void;
   setTokens: (accessToken: string, refreshToken: string) => void;
   setUser: (user: User) => void;
   setSessionExpiresAt: (expiresAt: string | null) => void;
-  logout: () => void;
+  setHydratingSession: (hydrating: boolean) => void;
+  logout: (options?: LogoutOptions) => void;
 }
 
 function resolveSessionExpiresAt(user: User, explicitExpiresAt?: string | null): string | null {
@@ -33,18 +40,26 @@ export const useAuthStore = create<AuthStore>()(
       refreshToken: null,
       isAuthenticated: false,
       sessionExpiresAt: null,
+      isHydratingSession: false,
 
-      setAuth: (user, accessToken, refreshToken, sessionExpiresAt) =>
+      setAuth: (user, accessToken, refreshToken, sessionExpiresAt) => {
+        resetAuthSyncCache();
         set({
           user,
           accessToken,
           refreshToken,
           isAuthenticated: true,
+          isHydratingSession: false,
           sessionExpiresAt: resolveSessionExpiresAt(user, sessionExpiresAt),
-        }),
+        });
+      },
 
       setTokens: (accessToken, refreshToken) =>
-        set({ accessToken, refreshToken }),
+        set((state) => ({
+          accessToken,
+          refreshToken,
+          isHydratingSession: accessToken ? false : state.isHydratingSession,
+        })),
 
       setUser: (user) =>
         set((state) => ({
@@ -59,14 +74,23 @@ export const useAuthStore = create<AuthStore>()(
 
       setSessionExpiresAt: (sessionExpiresAt) => set({ sessionExpiresAt }),
 
-      logout: () =>
+      setHydratingSession: (isHydratingSession) => set({ isHydratingSession }),
+
+      logout: (options) => {
         set({
           user: null,
           accessToken: null,
           refreshToken: null,
           isAuthenticated: false,
           sessionExpiresAt: null,
-        }),
+          isHydratingSession: false,
+        });
+        if (options?.broadcast !== false) {
+          broadcastLogoutSync();
+        } else {
+          resetAuthSyncCache();
+        }
+      },
     }),
     {
       name: 'convertxai-auth',
@@ -78,6 +102,11 @@ export const useAuthStore = create<AuthStore>()(
         isAuthenticated: state.isAuthenticated,
         sessionExpiresAt: state.sessionExpiresAt,
       }),
+      onRehydrateStorage: () => (state) => {
+        if (state && state.isAuthenticated && !state.accessToken) {
+          state.setHydratingSession(true);
+        }
+      },
     }
   )
 );

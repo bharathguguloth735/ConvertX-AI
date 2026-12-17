@@ -6,16 +6,18 @@ import { ConvertXPageSkeleton } from '@/components/SkeletonLoaders';
 // ─── Auth Guard (Protected User Dashboard) ───────────────────────────────────
 
 export const RequireAuth: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { isAuthenticated } = useAuthStore();
+  const { isAuthenticated, accessToken, isHydratingSession } = useAuthStore();
   if (!isAuthenticated) return <Navigate to="/login" replace />;
+  if (!accessToken && isHydratingSession) return <ConvertXPageSkeleton />;
   return <>{children}</>;
 };
 
 // ─── Admin Guard (Platform Management Portal) ────────────────────────────────
 
 export const RequireAdmin: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { isAuthenticated, user } = useAuthStore();
+  const { isAuthenticated, user, accessToken, isHydratingSession } = useAuthStore();
   if (!isAuthenticated) return <Navigate to="/admin/login" replace />;
+  if (!accessToken && isHydratingSession) return <ConvertXPageSkeleton />;
   if (user?.role !== 'admin') return <Navigate to="/dashboard" replace />;
   return <>{children}</>;
 };

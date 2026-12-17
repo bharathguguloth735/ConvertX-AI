@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { X, Menu, LogOut, ShieldCheck } from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
+import { revokeServerSession } from '@/api/client';
 import { useThemeStore } from '@/store/themeStore';
 import { useNetworkStore } from '@/store/networkStore';
 
@@ -16,8 +17,15 @@ import { NotificationCenter } from './NotificationCenter';
 
 export const Navbar: React.FC = () => {
   const { t } = useTranslation();
-  const { isAuthenticated, user, logout } = useAuthStore();
+  const { isAuthenticated, user, logout, accessToken, refreshToken } = useAuthStore();
   const isAdmin = Boolean(isAuthenticated && user?.role === 'admin');
+
+  const handleLogout = () => {
+    logout();
+    if (accessToken || refreshToken) {
+      void revokeServerSession(accessToken, refreshToken);
+    }
+  };
   const { setHubOpen, isHubOpen } = useThemeStore();
   const bannerHeight = useNetworkStore((s) => s.bannerHeight);
   const [scrolled, setScrolled] = useState(false);
@@ -355,7 +363,7 @@ export const Navbar: React.FC = () => {
               </Link>
               <button
                 type="button"
-                onClick={() => logout()}
+                onClick={handleLogout}
                 title="Logout"
                 aria-label="Logout"
                 className="w-9 h-9 lg:w-10 lg:h-10 flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-brand-600 dark:hover:text-brand-400 rounded-xl border border-slate-200/70 dark:border-slate-800 transition-colors cursor-pointer shrink-0"
@@ -411,7 +419,7 @@ export const Navbar: React.FC = () => {
         onClose={() => setMobileOpen(false)}
         isAuthenticated={isAuthenticated}
         isAdmin={isAdmin}
-        onLogout={logout}
+        onLogout={handleLogout}
         topOffset={navHeight + bannerHeight}
       />
     </nav>

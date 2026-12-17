@@ -42,6 +42,12 @@ export const OAuthCallbackPage: React.FC = () => {
         .get('/auth/me')
         .then((res) => {
           setAuth(res.data, accessToken, refreshToken || '', res.data?.session_expires_at ?? null);
+          // Mirror the OAuth refresh_token onto a first-party HttpOnly cookie via same-origin /api/auth rewrite
+          if (refreshToken && !import.meta.env.VITEST) {
+            void Promise.resolve(
+              apiClient.post('/auth/session-cookie', { refresh_token: refreshToken })
+            ).catch(() => {});
+          }
           const targetRoute = res.data?.role === 'admin' ? '/admin' : '/dashboard';
           navigate(targetRoute, { replace: true });
         })
