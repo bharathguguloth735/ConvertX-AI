@@ -480,13 +480,16 @@ export const AdminRefundDetailsModal: React.FC<{
   if (!isOpen || !transaction) return null;
 
   let refundMeta: any = null;
+  let failureMeta: any = null;
   try {
     if (transaction.metadata_json) {
       const parsed = JSON.parse(transaction.metadata_json);
       refundMeta = parsed.refund || null;
+      failureMeta = parsed.failure || null;
     }
   } catch {}
 
+  const isFailed = transaction.status === 'failed';
   const [copiedRef, setCopiedRef] = useState(false);
 
   const handleCopy = (text: string) => {
@@ -510,15 +513,23 @@ export const AdminRefundDetailsModal: React.FC<{
         >
           <div className="flex items-start justify-between pb-4 border-b border-slate-100">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-2xl bg-amber-50 border border-amber-100 flex items-center justify-center text-amber-600 shadow-xs">
+              <div
+                className={`w-10 h-10 rounded-2xl border flex items-center justify-center shadow-xs ${
+                  isFailed
+                    ? 'bg-red-50 border-red-100 text-red-600'
+                    : 'bg-amber-50 border-amber-100 text-amber-600'
+                }`}
+              >
                 <FileText className="w-5 h-5" />
               </div>
               <div>
                 <h2 className="text-base sm:text-lg font-black text-slate-900 tracking-tight">
-                  Refund Audit & Gateway Record
+                  {isFailed ? 'Failed Payment & Gateway Record' : 'Refund Audit & Gateway Record'}
                 </h2>
                 <p className="text-xs text-slate-500 font-medium">
-                  Official reversal ledger for {transaction.transaction_id}
+                  {isFailed
+                    ? `Diagnostic failure record for ${transaction.transaction_id}`
+                    : `Official reversal ledger for ${transaction.transaction_id}`}
                 </p>
               </div>
             </div>
@@ -535,64 +546,109 @@ export const AdminRefundDetailsModal: React.FC<{
             <div className="p-3 bg-rose-50/70 border border-rose-200/80 rounded-2xl flex items-center justify-between">
               <div>
                 <span className="text-[10px] uppercase font-bold text-rose-700 tracking-wider">Status</span>
-                <p className="font-black text-rose-900 text-sm">REFUNDED & REVERSED</p>
+                <p className="font-black text-rose-900 text-sm">
+                  {isFailed ? 'FAILED / DECLINED' : 'REFUNDED & REVERSED'}
+                </p>
               </div>
               <div className="text-right">
-                <span className="text-[10px] uppercase font-bold text-slate-500">Refund Amount</span>
+                <span className="text-[10px] uppercase font-bold text-slate-500">
+                  {isFailed ? 'Attempted Amount' : 'Refund Amount'}
+                </span>
                 <p className="font-black text-slate-900 text-sm">
-                  {transaction.currency} {refundMeta?.refund_amount || transaction.amount}
+                  {transaction.currency} {isFailed ? transaction.amount : refundMeta?.refund_amount || transaction.amount}
                 </p>
               </div>
             </div>
 
-            {/* Key-Value Details */}
-            <div className="bg-slate-50 rounded-2xl p-3.5 border border-slate-200/70 space-y-2">
-              <div className="flex justify-between items-center py-1 border-b border-slate-200/50">
-                <span className="text-slate-500 font-medium">User Contact:</span>
-                <span className="font-bold text-slate-800">{transaction.billing_email || transaction.user_id}</span>
-              </div>
-              <div className="flex justify-between items-center py-1 border-b border-slate-200/50">
-                <span className="text-slate-500 font-medium">Refund Channel:</span>
-                <span className="font-bold text-slate-800 capitalize">
-                  {refundMeta?.refund_channel?.replace('_', ' ') || 'Gateway Reversal'}
-                </span>
-              </div>
-              <div className="flex justify-between items-center py-1 border-b border-slate-200/50">
-                <span className="text-slate-500 font-medium">Gateway Ref / UTR:</span>
-                <div className="flex items-center gap-1.5 font-mono font-bold text-brand-600">
-                  <span>{refundMeta?.external_refund_id || transaction.bank_ref || 'rfnd_system_credit'}</span>
-                  <button
-                    onClick={() => handleCopy(refundMeta?.external_refund_id || transaction.bank_ref || '')}
-                    className="text-slate-400 hover:text-slate-600"
-                  >
-                    {copiedRef ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
-                  </button>
+            {isFailed ? (
+              <div className="bg-slate-50 rounded-2xl p-3.5 border border-slate-200/70 space-y-2">
+                <div className="flex justify-between items-center py-1 border-b border-slate-200/50">
+                  <span className="text-slate-500 font-medium">User Contact:</span>
+                  <span className="font-bold text-slate-800">{transaction.billing_email || transaction.user_id}</span>
+                </div>
+                <div className="flex justify-between items-center py-1 border-b border-slate-200/50">
+                  <span className="text-slate-500 font-medium">Original Order ID:</span>
+                  <span className="font-mono font-bold text-slate-800">
+                    {failureMeta?.original_order_id || transaction.order_id || '—'}
+                  </span>
+                </div>
+                <div className="flex justify-between items-center py-1 border-b border-slate-200/50">
+                  <span className="text-slate-500 font-medium">Error Code:</span>
+                  <span className="font-mono font-bold text-red-700">
+                    {failureMeta?.error_code || transaction.bank_ref || 'PAYMENT_FAILED'}
+                  </span>
+                </div>
+                <div className="flex justify-between items-center py-1 border-b border-slate-200/50 gap-3">
+                  <span className="text-slate-500 font-medium shrink-0">Failure Description:</span>
+                  <span className="font-medium text-slate-800 text-right">
+                    {failureMeta?.error_description || failureMeta?.error_reason || 'Gateway declined payment'}
+                  </span>
+                </div>
+                {failureMeta?.error_reason && (
+                  <div className="flex justify-between items-center py-1 border-b border-slate-200/50">
+                    <span className="text-slate-500 font-medium">Gateway Reason:</span>
+                    <span className="font-medium text-slate-800">{failureMeta.error_reason}</span>
+                  </div>
+                )}
+                <div className="flex justify-between items-center py-1">
+                  <span className="text-slate-500 font-medium">Timestamp:</span>
+                  <span className="font-mono text-slate-600">
+                    {transaction.created_at ? new Date(transaction.created_at).toLocaleString() : 'Recently'}
+                  </span>
                 </div>
               </div>
-              <div className="flex justify-between items-center py-1 border-b border-slate-200/50">
-                <span className="text-slate-500 font-medium">Refund Reason:</span>
-                <span className="font-medium text-slate-800 text-right max-w-[200px] truncate">
-                  {refundMeta?.refund_reason || 'Customer requested cancellation'}
-                </span>
-              </div>
-              <div className="flex justify-between items-center py-1 border-b border-slate-200/50">
-                <span className="text-slate-500 font-medium">Processed By:</span>
-                <span className="font-medium text-slate-700">{refundMeta?.refunded_by || 'Admin Portal'}</span>
-              </div>
-              <div className="flex justify-between items-center py-1">
-                <span className="text-slate-500 font-medium">Timestamp:</span>
-                <span className="font-mono text-slate-600">
-                  {refundMeta?.refunded_at ? new Date(refundMeta.refunded_at).toLocaleString() : 'Recently'}
-                </span>
-              </div>
-            </div>
+            ) : (
+              <>
+                {/* Key-Value Details */}
+                <div className="bg-slate-50 rounded-2xl p-3.5 border border-slate-200/70 space-y-2">
+                  <div className="flex justify-between items-center py-1 border-b border-slate-200/50">
+                    <span className="text-slate-500 font-medium">User Contact:</span>
+                    <span className="font-bold text-slate-800">{transaction.billing_email || transaction.user_id}</span>
+                  </div>
+                  <div className="flex justify-between items-center py-1 border-b border-slate-200/50">
+                    <span className="text-slate-500 font-medium">Refund Channel:</span>
+                    <span className="font-bold text-slate-800 capitalize">
+                      {refundMeta?.refund_channel?.replace('_', ' ') || 'Gateway Reversal'}
+                    </span>
+                  </div>
+                  <div className="flex justify-between items-center py-1 border-b border-slate-200/50">
+                    <span className="text-slate-500 font-medium">Gateway Ref / UTR:</span>
+                    <div className="flex items-center gap-1.5 font-mono font-bold text-brand-600">
+                      <span>{refundMeta?.external_refund_id || transaction.bank_ref || 'rfnd_system_credit'}</span>
+                      <button
+                        onClick={() => handleCopy(refundMeta?.external_refund_id || transaction.bank_ref || '')}
+                        className="text-slate-400 hover:text-slate-600"
+                      >
+                        {copiedRef ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
+                      </button>
+                    </div>
+                  </div>
+                  <div className="flex justify-between items-center py-1 border-b border-slate-200/50">
+                    <span className="text-slate-500 font-medium">Refund Reason:</span>
+                    <span className="font-medium text-slate-800 text-right max-w-[200px] truncate">
+                      {refundMeta?.refund_reason || 'Customer requested cancellation'}
+                    </span>
+                  </div>
+                  <div className="flex justify-between items-center py-1 border-b border-slate-200/50">
+                    <span className="text-slate-500 font-medium">Processed By:</span>
+                    <span className="font-medium text-slate-700">{refundMeta?.refunded_by || 'Admin Portal'}</span>
+                  </div>
+                  <div className="flex justify-between items-center py-1">
+                    <span className="text-slate-500 font-medium">Timestamp:</span>
+                    <span className="font-mono text-slate-600">
+                      {refundMeta?.refunded_at ? new Date(refundMeta.refunded_at).toLocaleString() : 'Recently'}
+                    </span>
+                  </div>
+                </div>
 
-            {/* Admin Notes if present */}
-            {refundMeta?.admin_notes && (
-              <div className="p-3 bg-amber-50/60 border border-amber-200/70 rounded-xl text-amber-900">
-                <p className="font-bold text-[11px] uppercase tracking-wider mb-0.5">Admin Remarks:</p>
-                <p className="text-xs">{refundMeta.admin_notes}</p>
-              </div>
+                {/* Admin Notes if present */}
+                {refundMeta?.admin_notes && (
+                  <div className="p-3 bg-amber-50/60 border border-amber-200/70 rounded-xl text-amber-900">
+                    <p className="font-bold text-[11px] uppercase tracking-wider mb-0.5">Admin Remarks:</p>
+                    <p className="text-xs">{refundMeta.admin_notes}</p>
+                  </div>
+                )}
+              </>
             )}
 
             {/* External Gateway Portal Button */}

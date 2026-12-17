@@ -66,22 +66,32 @@ export const BillingHistoryTable: React.FC<BillingHistoryTableProps> = ({
                       <td className="py-3 px-4 font-bold text-slate-900 whitespace-nowrap">₹{tx.amount}.00</td>
                       <td className="py-3 px-4 text-slate-700 font-medium whitespace-nowrap">{tx.payment_method}</td>
                       <td className="py-3 px-4 whitespace-nowrap">
-                        <span className="badge badge-success text-[10px] font-bold">PAID</span>
+                        {tx.status === 'failed' ? (
+                          <span className="badge badge-error text-[10px] font-bold">FAILED</span>
+                        ) : tx.status === 'refunded' ? (
+                          <span className="badge badge-warn text-[10px] font-bold">REFUNDED</span>
+                        ) : (
+                          <span className="badge badge-success text-[10px] font-bold">PAID</span>
+                        )}
                       </td>
                       <td className="py-3 px-4 !text-right text-right whitespace-nowrap">
                         <div className="flex items-center justify-end">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              downloadTaxInvoice(tx);
-                            }}
-                            className="shrink-0 flex-shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-brand-50 hover:bg-brand-100 text-brand-700 transition-all font-bold text-xs border border-brand-200/90 cursor-pointer shadow-2xs hover:shadow-xs active:scale-95"
-                            title="Download Official Invoice"
-                          >
-                            <Download className="w-3.5 h-3.5 text-brand-600 flex-shrink-0" />
-                            <span className="whitespace-nowrap">Invoice (PDF)</span>
-                          </button>
+                          {tx.status === 'failed' ? (
+                            <span className="text-[11px] font-medium text-slate-400">Payment Failed</span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                downloadTaxInvoice(tx);
+                              }}
+                              className="shrink-0 flex-shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-brand-50 hover:bg-brand-100 text-brand-700 transition-all font-bold text-xs border border-brand-200/90 cursor-pointer shadow-2xs hover:shadow-xs active:scale-95"
+                              title="Download Official Invoice"
+                            >
+                              <Download className="w-3.5 h-3.5 text-brand-600 flex-shrink-0" />
+                              <span className="whitespace-nowrap">Invoice (PDF)</span>
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>

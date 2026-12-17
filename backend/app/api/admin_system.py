@@ -145,6 +145,10 @@ async def get_analytics(
         await db.scalar(select(func.count(PaymentTransaction.id)).where(PaymentTransaction.payment_status == "success"))
         or 0
     )
+    failed_orders_count = (
+        await db.scalar(select(func.count(PaymentTransaction.id)).where(PaymentTransaction.payment_status == "failed"))
+        or 0
+    )
     refunded_orders_count = (
         await db.scalar(
             select(func.count(PaymentTransaction.id)).where(PaymentTransaction.payment_status == "refunded")
@@ -456,6 +460,7 @@ async def get_analytics(
             "revenue_today": round(revenue_today, 2),
             "revenue_this_month": round(revenue_this_month, 2),
             "successful_orders": successful_orders_count,
+            "failed_orders": failed_orders_count,
             "refunded_orders": refunded_orders_count,
             "growth_rate_pct": 18.5,
             "arpu": arpu,

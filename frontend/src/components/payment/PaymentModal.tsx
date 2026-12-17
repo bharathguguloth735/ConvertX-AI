@@ -160,6 +160,30 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
         return;
       }
 
+      const reportPaymentFailure = async (failurePayload: {
+        order_id: string;
+        transaction_id?: string;
+        error_code?: string;
+        error_description?: string;
+        error_reason?: string;
+        error_step?: string;
+        error_source?: string;
+      }) => {
+        try {
+          await apiClient.post('/payments/record-failure', {
+            ...failurePayload,
+            plan_id: plan.id,
+            amount: totalAmount,
+            currency: 'INR',
+            payment_method: 'Razorpay',
+            billing_name: billingName,
+            billing_email: billingEmail,
+          });
+        } catch {
+          // Best-effort failure logging must never block error feedback to the user.
+        }
+      };
+
       const options = {
         key: razorpayKey,
         amount: Math.round(totalAmount * 100),
@@ -234,6 +258,14 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
             onPaymentSuccess(result);
             toast.success(`Payment verified via Razorpay! Welcome to ConvertXAI ${plan.name}.`);
           } catch (err: any) {
+            await reportPaymentFailure({
+              order_id: response?.razorpay_order_id || currentOrder?.razorpay_order_id || currentOrder?.order_id || `CNTAI_FAIL_${Date.now()}`,
+              transaction_id: response?.razorpay_payment_id,
+              error_code: 'VERIFICATION_FAILED',
+              error_description: err.response?.data?.detail || 'Payment verification failed on server',
+              error_step: 'payment_verification',
+              error_source: 'backend',
+            });
             setIsProcessing(false);
             toast.error(err.response?.data?.detail || 'Verification error with Razorpay. Please contact support.');
           }
@@ -244,7 +276,17 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
       const rzpInstance = new (window as any).Razorpay(options);
       rzpInstance.on('payment.failed', function (resp: any) {
         setIsProcessing(false);
-        toast.error(resp?.error?.description || 'Payment was declined or cancelled');
+        const errInfo = resp?.error || {};
+        void reportPaymentFailure({
+          order_id: errInfo?.metadata?.order_id || currentOrder?.razorpay_order_id || currentOrder?.order_id || `CNTAI_FAIL_${Date.now()}`,
+          transaction_id: errInfo?.metadata?.payment_id,
+          error_code: errInfo?.code || 'GATEWAY_FAILED',
+          error_description: errInfo?.description || 'Payment was declined or failed',
+          error_reason: errInfo?.reason,
+          error_step: errInfo?.step,
+          error_source: errInfo?.source || 'razorpay',
+        });
+        toast.error(errInfo?.description || 'Payment was declined or cancelled');
       });
       rzpInstance.open();
     } catch (err: any) {

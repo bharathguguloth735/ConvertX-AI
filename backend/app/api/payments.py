@@ -491,6 +491,185 @@ async def verify_payment(
     }
 
 
+class RecordFailedPaymentRequest(BaseModel):
+    order_id: str
+    transaction_id: Optional[str] = None
+    plan_id: str
+    amount: Optional[float] = None
+    currency: str = "INR"
+    payment_method: str = "Razorpay"
+    billing_name: Optional[str] = None
+    billing_email: Optional[str] = None
+    error_code: Optional[str] = None
+    error_description: Optional[str] = None
+    error_reason: Optional[str] = None
+    error_step: Optional[str] = None
+    error_source: Optional[str] = None
+
+
+async def _resolve_or_create_webhook_user_id(
+    db: AsyncSession,
+    user_id: Optional[str],
+    billing_email: str = "",
+    billing_name: str = "Guest Checkout",
+) -> tuple[Optional[User], str]:
+    """Resolve an existing user for webhook attribution or provision a guest row to satisfy FK integrity."""
+    from app.models import SubscriptionPlan, UserRole
+    from app.security.auth import hash_password
+
+    if user_id:
+        user_res = await db.execute(select(User).where(User.id == user_id))
+        found = user_res.scalar_one_or_none()
+        if found:
+            return found, found.id
+
+    if billing_email:
+        user_res = await db.execute(select(User).where(User.email == billing_email))
+        found = user_res.scalar_one_or_none()
+        if found:
+            return found, found.id
+
+    guest_id = f"guest_pay_{uuid.uuid4().hex[:14]}"
+    guest = User(
+        id=guest_id,
+        email=f"{guest_id}@guest.convertxai.ai",
+        username=guest_id,
+        hashed_password=hash_password(uuid.uuid4().hex),
+        full_name=(billing_name or "Guest Checkout")[:100],
+        role=UserRole.USER,
+        plan=SubscriptionPlan.FREE,
+        is_active=True,
+        is_email_verified=False,
+    )
+    db.add(guest)
+    await db.flush()
+    return None, guest.id
+
+
+async def _persist_failed_payment(
+    db: AsyncSession,
+    *,
+    user_id: str,
+    raw_order_id: Optional[str],
+    raw_transaction_id: Optional[str],
+    plan_key: str,
+    amount: float,
+    currency: str,
+    payment_method: str,
+    billing_name: Optional[str],
+    billing_email: Optional[str],
+    failure_info: dict[str, Any],
+) -> PaymentTransaction:
+    """Persist a failed payment attempt idempotently without upgrading the user's plan or colliding on order_id."""
+    clean_txn_id = (raw_transaction_id or "").strip()[:100]
+    if clean_txn_id:
+        existing_res = await db.execute(
+            select(PaymentTransaction).where(PaymentTransaction.transaction_id == clean_txn_id)
+        )
+        existing = existing_res.scalar_one_or_none()
+        if existing:
+            return existing
+
+    base_order_id = (raw_order_id or f"CNTAI_FAIL_{uuid.uuid4().hex[:10].upper()}").strip()
+    txn_id = clean_txn_id or f"fail_{uuid.uuid4().hex[:14]}"
+    failed_order_id = f"{base_order_id[:82]}__fail_{uuid.uuid4().hex[:8]}"
+
+    txn = PaymentTransaction(
+        id=str(uuid.uuid4()),
+        user_id=user_id,
+        order_id=failed_order_id,
+        transaction_id=txn_id,
+        idempotency_key=f"idemp_fail_{txn_id}",
+        plan=plan_key,
+        amount=float(amount),
+        currency=(currency or "INR").upper()[:10],
+        payment_method=(payment_method or "Razorpay")[:50],
+        payment_status="failed",
+        billing_name=(billing_name or "Valued Customer")[:255],
+        billing_email=(billing_email or "")[:255],
+        tax_amount=0.0,
+        bank_ref=failure_info.get("error_code") or "GATEWAY_FAILED",
+        metadata_json=json.dumps(
+            {
+                "failure": {
+                    **failure_info,
+                    "original_order_id": base_order_id,
+                    "recorded_at": datetime.now(timezone.utc).isoformat(),
+                }
+            }
+        ),
+        created_at=datetime.now(timezone.utc).replace(tzinfo=None),
+    )
+    db.add(txn)
+    db.add(
+        AuditLog(
+            id=str(uuid.uuid4()),
+            user_id=user_id,
+            action="PAYMENT_FAILED",
+            details=(
+                f"Failed {plan_key} payment ({currency} {amount:.2f}) via {payment_method}. "
+                f"Order: {base_order_id}, Code: {failure_info.get('error_code') or 'unknown'}"
+            ),
+            created_at=datetime.now(timezone.utc).replace(tzinfo=None),
+        )
+    )
+    await db.commit()
+    await db.refresh(txn)
+    return txn
+
+
+@router.post("/record-failure", dependencies=[Depends(_payment_limiter)])
+async def record_failed_payment(
+    data: RecordFailedPaymentRequest,
+    current_user: User = Depends(get_current_user_or_guest),
+    db: AsyncSession = Depends(get_db),
+):
+    """Record a failed checkout or payment verification attempt so admins can audit failed transactions."""
+    plan_key = data.plan_id.lower().strip() or "pro"
+    catalog_price = float(
+        PLAN_PRICING.get(plan_key, {}).get("price")
+        or GLOBAL_PLAN_PRICING.get(plan_key, {}).get("prices", {}).get(data.currency.upper(), 0.0)
+        or 0.0
+    )
+    amount = float(data.amount) if data.amount is not None else catalog_price
+
+    txn = await _persist_failed_payment(
+        db,
+        user_id=current_user.id,
+        raw_order_id=data.order_id,
+        raw_transaction_id=data.transaction_id,
+        plan_key=plan_key,
+        amount=amount,
+        currency=data.currency,
+        payment_method=data.payment_method,
+        billing_name=data.billing_name or current_user.full_name or current_user.username,
+        billing_email=data.billing_email or ("" if getattr(current_user, "is_guest", False) else current_user.email),
+        failure_info={
+            "gateway": "razorpay",
+            "error_code": (data.error_code or "PAYMENT_FAILED")[:80],
+            "error_description": (data.error_description or "Payment attempt failed or declined")[:400],
+            "error_reason": (data.error_reason or "")[:120],
+            "error_step": (data.error_step or "")[:120],
+            "error_source": (data.error_source or "")[:120],
+        },
+    )
+    log_event(
+        "payment.failed",
+        user_id=current_user.id,
+        plan=plan_key,
+        amount=amount,
+        transaction_id=txn.transaction_id,
+        order_id=data.order_id,
+        error_code=data.error_code,
+    )
+    return {
+        "recorded": True,
+        "status": txn.payment_status,
+        "transaction_id": txn.transaction_id,
+        "order_id": data.order_id,
+    }
+
+
 # ─── Global Multi-Currency & Stripe Gateway Endpoints ─────────────────────────
 
 
@@ -874,14 +1053,10 @@ async def stripe_webhook(
             else float(GLOBAL_PLAN_PRICING.get(plan_key, {}).get("prices", {}).get(currency, 9.99))
         )
 
-        # Find user by user_id or customer_email if user_id is missing
-        user = None
-        if user_id:
-            user_res = await db.execute(select(User).where(User.id == user_id))
-            user = user_res.scalar_one_or_none()
-        elif customer_email:
-            user_res = await db.execute(select(User).where(User.email == customer_email))
-            user = user_res.scalar_one_or_none()
+        billing_name = event_obj.get("customer_details", {}).get("name") or "Valued Customer"
+        user, resolved_user_id = await _resolve_or_create_webhook_user_id(
+            db, user_id, billing_email=customer_email, billing_name=billing_name
+        )
 
         if user and not getattr(user, "is_guest", False):
             user.plan = plan_key
@@ -899,7 +1074,7 @@ async def stripe_webhook(
 
         txn = PaymentTransaction(
             id=str(uuid.uuid4()),
-            user_id=user.id if user else (user_id or str(uuid.uuid4())),
+            user_id=resolved_user_id,
             order_id=session_id,
             transaction_id=f"txn_stripe_{session_id[-12:]}",
             idempotency_key=idempotency_key,
@@ -908,7 +1083,7 @@ async def stripe_webhook(
             currency=currency,
             payment_method="stripe_card",
             payment_status="success",
-            billing_name=event_obj.get("customer_details", {}).get("name") or "Valued Customer",
+            billing_name=billing_name,
             billing_email=customer_email,
             tax_amount=round(amount * 0.18, 2),
             bank_ref=f"STRIPE_{session_id[-8:].upper()}",
@@ -938,7 +1113,40 @@ async def stripe_webhook(
             event=event_type,
             session_id=session_id,
             plan=plan_key,
-            user_id=user.id if user else user_id,
+            user_id=resolved_user_id,
+        )
+    elif event_type in ("payment_intent.payment_failed", "charge.failed"):
+        last_err = event_obj.get("last_payment_error") or {}
+        amount_raw = event_obj.get("amount") or 0
+        currency = (event_obj.get("currency") or "usd").upper()
+        amount = float(amount_raw) / 100.0 if amount_raw else 0.0
+        billing_name = event_obj.get("billing_details", {}).get("name") or "Valued Customer"
+        billing_email = event_obj.get("billing_details", {}).get("email") or customer_email
+        _, resolved_user_id = await _resolve_or_create_webhook_user_id(
+            db, user_id, billing_email=billing_email, billing_name=billing_name
+        )
+        await _persist_failed_payment(
+            db,
+            user_id=resolved_user_id,
+            raw_order_id=session_id,
+            raw_transaction_id=f"txn_stripe_fail_{session_id[-12:]}",
+            plan_key=plan_key,
+            amount=amount,
+            currency=currency,
+            payment_method="stripe_card",
+            billing_name=billing_name,
+            billing_email=billing_email,
+            failure_info={
+                "gateway": "stripe_webhook",
+                "event": event_type,
+                "error_code": last_err.get("code") or event_obj.get("failure_code") or "STRIPE_PAYMENT_FAILED",
+                "error_description": (
+                    last_err.get("message")
+                    or event_obj.get("failure_message")
+                    or "Stripe payment intent failed"
+                ),
+                "error_reason": last_err.get("decline_code") or "",
+            },
         )
 
     return {
@@ -1023,38 +1231,94 @@ async def razorpay_webhook(
     event_type = event.get("event", "")
     logger.info(f"[PAYMENTS] Razorpay webhook event: {event_type}")
 
-    if event_type == "payment.captured":
+    if event_type in ("payment.captured", "payment.failed"):
         payment = event.get("payload", {}).get("payment", {}).get("entity", {})
         razorpay_order_id = payment.get("order_id", "")
         razorpay_payment_id = payment.get("id", "")
         amount_paise = payment.get("amount", 0)
         amount_inr = amount_paise / 100.0
-        notes = payment.get("notes", {})
+        notes = payment.get("notes", {}) or {}
         user_id = notes.get("user_id", "")
-        plan_key = notes.get("plan_id", "").lower()
+        plan_key = (notes.get("plan_id") or "pro").lower()
+        billing_email = payment.get("email") or notes.get("billing_email", "")
+        billing_name = payment.get("name") or notes.get("billing_name", "Valued Customer")
 
-        if user_id and plan_key and plan_key in PLAN_PRICING:
+        if event_type == "payment.failed":
+            _, resolved_user_id = await _resolve_or_create_webhook_user_id(
+                db, user_id or None, billing_email=billing_email, billing_name=billing_name
+            )
+            await _persist_failed_payment(
+                db,
+                user_id=resolved_user_id,
+                raw_order_id=razorpay_order_id or f"order_{razorpay_payment_id}",
+                raw_transaction_id=razorpay_payment_id or None,
+                plan_key=plan_key,
+                amount=amount_inr or float(PLAN_PRICING.get(plan_key, {}).get("price", 0)),
+                currency=payment.get("currency", "INR"),
+                payment_method=payment.get("method", "razorpay_webhook"),
+                billing_name=billing_name,
+                billing_email=billing_email,
+                failure_info={
+                    "gateway": "razorpay_webhook",
+                    "event": event_type,
+                    "error_code": payment.get("error_code") or "PAYMENT_FAILED",
+                    "error_description": payment.get("error_description") or "Razorpay payment failed",
+                    "error_reason": payment.get("error_reason") or "",
+                    "error_step": payment.get("error_step") or "",
+                    "error_source": payment.get("error_source") or "",
+                },
+            )
+        elif user_id and plan_key and plan_key in PLAN_PRICING:
             try:
-                result = await db.execute(select(User).where(User.id == user_id))
-                user = result.scalar_one_or_none()
-                if user:
+                user, resolved_user_id = await _resolve_or_create_webhook_user_id(
+                    db, user_id, billing_email=billing_email, billing_name=billing_name
+                )
+                if user and not getattr(user, "is_guest", False):
                     user.plan = plan_key
                     user.ai_requests_used = 0
-                    audit = AuditLog(
-                        id=str(uuid.uuid4()),
-                        user_id=user_id,
-                        action="SUBSCRIPTION_UPGRADED_WEBHOOK",
-                        details=(
-                            f"[AUTHORITATIVE] Webhook upgrade to {plan_key} for INR {amount_inr:.2f}. "
-                            f"RZP Order: {razorpay_order_id}, Payment: {razorpay_payment_id}"
-                        ),
+                    db.add(
+                        AuditLog(
+                            id=str(uuid.uuid4()),
+                            user_id=user.id,
+                            action="SUBSCRIPTION_UPGRADED_WEBHOOK",
+                            details=(
+                                f"[AUTHORITATIVE] Webhook upgrade to {plan_key} for INR {amount_inr:.2f}. "
+                                f"RZP Order: {razorpay_order_id}, Payment: {razorpay_payment_id}"
+                            ),
+                        )
                     )
-                    db.add(audit)
-                    await db.flush()
-                    logger.info(
-                        f"[PAYMENTS] Webhook: upgraded user {user_id} to plan '{plan_key}' "
-                        f"via payment {razorpay_payment_id}"
-                    )
+                if razorpay_payment_id:
+                    existing_txn = (
+                        await db.execute(
+                            select(PaymentTransaction).where(
+                                PaymentTransaction.transaction_id == razorpay_payment_id
+                            )
+                        )
+                    ).scalar_one_or_none()
+                    if not existing_txn:
+                        db.add(
+                            PaymentTransaction(
+                                id=str(uuid.uuid4()),
+                                user_id=resolved_user_id,
+                                order_id=razorpay_order_id or f"order_{razorpay_payment_id}",
+                                transaction_id=razorpay_payment_id,
+                                idempotency_key=f"idemp_rzp_wh_{razorpay_payment_id}",
+                                plan=plan_key,
+                                amount=amount_inr or float(PLAN_PRICING[plan_key]["price"]),
+                                currency=payment.get("currency", "INR"),
+                                payment_method=payment.get("method", "razorpay"),
+                                payment_status="success",
+                                billing_name=billing_name,
+                                billing_email=billing_email,
+                                tax_amount=round(amount_inr - (amount_inr / 1.18), 2) if amount_inr > 0 else 0.0,
+                                created_at=datetime.now(timezone.utc).replace(tzinfo=None),
+                            )
+                        )
+                await db.commit()
+                logger.info(
+                    f"[PAYMENTS] Webhook: upgraded user {resolved_user_id} to plan '{plan_key}' "
+                    f"via payment {razorpay_payment_id}"
+                )
             except Exception as e:
                 logger.error(f"[PAYMENTS] Webhook DB error: {e}")
 
@@ -1070,8 +1334,13 @@ async def get_order_status(
     result = await db.execute(select(PaymentTransaction).where(PaymentTransaction.order_id == order_id))
     txn = result.scalar_one_or_none()
     if txn:
+        mapped_status = (
+            "paid"
+            if txn.payment_status == "success"
+            else ("failed" if txn.payment_status == "failed" else txn.payment_status)
+        )
         return {
-            "status": "paid",
+            "status": mapped_status,
             "transaction_id": txn.transaction_id,
             "order_id": txn.order_id,
             "plan": txn.plan,
@@ -1190,9 +1459,54 @@ async def razorpay_payment_webhook(
     notes = payment_entity.get("notes", {}) or {}
     user_id = notes.get("user_id")
     plan_key = (notes.get("plan_id") or notes.get("plan") or "pro").lower()
+    is_failed_event = (
+        event_type == "payment.failed"
+        or "failed" in str(event_type).lower()
+        or str(payment_entity.get("status") or "").lower() == "failed"
+    )
 
-    if not payment_id:
+    if not payment_id and not is_failed_event:
         return {"status": "ignored", "reason": "no_payment_id"}
+
+    amount = (
+        float(payment_entity.get("amount", 0)) / 100.0
+        if payment_entity.get("amount")
+        else float(PLAN_PRICING.get(plan_key, {}).get("price", 0))
+    )
+    payment_method = payment_entity.get("method", "webhook")
+    billing_name = payment_entity.get("name") or notes.get("billing_name", "Valued Customer")
+    billing_email = payment_entity.get("email") or notes.get("billing_email", "")
+
+    if is_failed_event:
+        _, resolved_user_id = await _resolve_or_create_webhook_user_id(
+            db, user_id, billing_email=billing_email, billing_name=billing_name
+        )
+        txn = await _persist_failed_payment(
+            db,
+            user_id=resolved_user_id,
+            raw_order_id=order_id or (f"order_{payment_id}" if payment_id else None),
+            raw_transaction_id=payment_id,
+            plan_key=plan_key,
+            amount=amount,
+            currency=payment_entity.get("currency", "INR"),
+            payment_method=payment_method,
+            billing_name=billing_name,
+            billing_email=billing_email,
+            failure_info={
+                "gateway": "razorpay_webhook",
+                "event": event_type,
+                "error_code": payment_entity.get("error_code") or payload.get("error_code") or "PAYMENT_FAILED",
+                "error_description": (
+                    payment_entity.get("error_description")
+                    or payload.get("error_description")
+                    or "Gateway payment failed"
+                ),
+                "error_reason": payment_entity.get("error_reason") or "",
+                "error_step": payment_entity.get("error_step") or "",
+                "error_source": payment_entity.get("error_source") or "",
+            },
+        )
+        return {"status": "recorded_failure", "event": event_type, "transaction_id": txn.transaction_id}
 
     idempotency_key = f"idemp_rzp_event_{payment_id}"
 
@@ -1207,33 +1521,26 @@ async def razorpay_payment_webhook(
     if existing.scalar_one_or_none():
         return {"status": "ok", "message": "Already processed", "transaction_id": payment_id}
 
-    amount = (
-        float(payment_entity.get("amount", 0)) / 100.0
-        if payment_entity.get("amount")
-        else float(PLAN_PRICING.get(plan_key, {}).get("price", 0))
+    user, resolved_user_id = await _resolve_or_create_webhook_user_id(
+        db, user_id, billing_email=billing_email, billing_name=billing_name
     )
-    payment_method = payment_entity.get("method", "webhook")
-
-    if user_id:
-        user_res = await db.execute(select(User).where(User.id == user_id))
-        user = user_res.scalar_one_or_none()
-        if user and not getattr(user, "is_guest", False):
-            user.plan = plan_key
-            user.ai_requests_used = 0
-            db.add(user)
-            db.add(
-                AuditLog(
-                    id=str(uuid.uuid4()),
-                    user_id=user.id,
-                    action="SUBSCRIPTION_UPGRADED_WEBHOOK",
-                    details=f"Upgraded to {plan_key} via webhook for {amount}. Txn: {payment_id}",
-                    created_at=datetime.now(timezone.utc).replace(tzinfo=None),
-                )
+    if user and not getattr(user, "is_guest", False):
+        user.plan = plan_key
+        user.ai_requests_used = 0
+        db.add(user)
+        db.add(
+            AuditLog(
+                id=str(uuid.uuid4()),
+                user_id=user.id,
+                action="SUBSCRIPTION_UPGRADED_WEBHOOK",
+                details=f"Upgraded to {plan_key} via webhook for {amount}. Txn: {payment_id}",
+                created_at=datetime.now(timezone.utc).replace(tzinfo=None),
             )
+        )
 
     txn = PaymentTransaction(
         id=str(uuid.uuid4()),
-        user_id=user_id or str(uuid.uuid4()),
+        user_id=resolved_user_id,
         order_id=order_id or f"order_{payment_id}",
         transaction_id=payment_id,
         idempotency_key=idempotency_key,
@@ -1242,8 +1549,8 @@ async def razorpay_payment_webhook(
         currency=payment_entity.get("currency", "INR"),
         payment_method=payment_method,
         payment_status="success",
-        billing_name=payment_entity.get("name") or notes.get("billing_name", "Valued Customer"),
-        billing_email=payment_entity.get("email") or notes.get("billing_email", ""),
+        billing_name=billing_name,
+        billing_email=billing_email,
         tax_amount=round(amount - (amount / 1.18), 2) if amount > 0 else 0.0,
         bank_ref=payment_entity.get("acquirer_data", {}).get("bank_transaction_id")
         or f"UTR_{uuid.uuid4().hex[:10].upper()}",

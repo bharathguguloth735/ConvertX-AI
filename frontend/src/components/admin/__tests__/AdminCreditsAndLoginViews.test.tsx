@@ -423,4 +423,110 @@ describe('AdminLoginActivityView', () => {
     expect(await screen.findByText(/Unable to load live platform analytics right now\./i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Retry/i })).toBeInTheDocument();
   });
+
+  it('filters All, Success, Failed, and Refunded payments with counts and shows failed payment diagnostics', async () => {
+    Object.defineProperty(window, 'matchMedia', {
+      writable: true,
+      configurable: true,
+      value: (query: string) => ({
+        matches: false,
+        media: query,
+        onchange: null,
+        addListener: () => {},
+        removeListener: () => {},
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        dispatchEvent: () => false,
+      }),
+    });
+    const { PaymentsView } = await import('../AdminJobsAndPayments');
+    const mockResponse = {
+      summary: { all: 3, success: 1, failed: 1, refunded: 1 },
+      items: [
+        {
+          id: 'p1',
+          user_id: 'user_ok_001',
+          order_id: 'ord_ok_1',
+          transaction_id: 'pay_ok_123',
+          plan: 'pro',
+          amount: 499,
+          currency: 'INR',
+          payment_method: 'upi',
+          billing_email: 'paid@example.com',
+          status: 'success',
+          created_at: '2026-12-17T10:00:00',
+        },
+        {
+          id: 'p2',
+          user_id: 'user_fail_002',
+          order_id: 'ord_fail_2__fail_abc',
+          transaction_id: 'pay_fail_456',
+          plan: 'business',
+          amount: 1999,
+          currency: 'INR',
+          payment_method: 'Razorpay',
+          billing_email: 'declined@example.com',
+          status: 'failed',
+          metadata_json: JSON.stringify({
+            failure: {
+              original_order_id: 'ord_fail_2',
+              error_code: 'BAD_REQUEST_ERROR',
+              error_description: 'Card declined by issuer bank',
+              error_reason: 'payment_declined',
+            },
+          }),
+          created_at: '2026-12-17T11:00:00',
+        },
+        {
+          id: 'p3',
+          user_id: 'user_ref_003',
+          order_id: 'ord_ref_3',
+          transaction_id: 'pay_ref_789',
+          plan: 'student',
+          amount: 99,
+          currency: 'INR',
+          payment_method: 'card',
+          billing_email: 'refund@example.com',
+          status: 'refunded',
+          created_at: '2026-12-17T12:00:00',
+        },
+      ],
+    };
+
+    vi.spyOn(apiClient, 'get').mockImplementation(async (_url, config?: any) => {
+      const status = config?.params?.status;
+      return {
+        data: {
+          ...mockResponse,
+          items: status
+            ? mockResponse.items.filter((item) => item.status === status)
+            : mockResponse.items,
+        },
+      };
+    });
+
+    renderWithQuery(<PaymentsView />);
+
+    expect(await screen.findByText('pay_ok_123')).toBeInTheDocument();
+    expect(screen.getByText('pay_fail_456')).toBeInTheDocument();
+    expect(screen.getByText('pay_ref_789')).toBeInTheDocument();
+
+    expect(screen.getByRole('button', { name: 'All (3)' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Success (1)' })).toBeInTheDocument();
+    const failedBtn = screen.getByRole('button', { name: 'Failed (1)' });
+    expect(failedBtn).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Refunded (1)' })).toBeInTheDocument();
+
+    fireEvent.click(failedBtn);
+    await waitFor(() => {
+      expect(screen.getByText('pay_fail_456')).toBeInTheDocument();
+      expect(screen.queryByText('pay_ok_123')).not.toBeInTheDocument();
+    });
+
+    const detailsBtn = screen.getByRole('button', { name: /Details/i });
+    fireEvent.click(detailsBtn);
+    expect(await screen.findByText('Failed Payment & Gateway Record')).toBeInTheDocument();
+    expect(screen.getByText('BAD_REQUEST_ERROR')).toBeInTheDocument();
+    expect(screen.getByText('FAILED / DECLINED')).toBeInTheDocument();
+  });
 });

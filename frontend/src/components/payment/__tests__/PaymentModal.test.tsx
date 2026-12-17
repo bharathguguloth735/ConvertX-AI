@@ -1,21 +1,23 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { PaymentModal } from '../PaymentModal';
 import { useAuthStore } from '@/store/authStore';
+import apiClient from '@/api/client';
 
 vi.mock('@/api/client', () => ({
   default: {
     post: vi.fn().mockResolvedValue({
       data: {
         order_id: 'order_test_123',
-        key_id: 'rzp_test_123',
-        amount_paise: 49900,
+        razorpay_order_id: 'rzp_ord_123',
+        razorpay_key_id: 'rzp_test_123',
+        amount: 499,
       },
     }),
   },
 }));
 
-describe('PaymentModal responsive mobile layout', () => {
+describe('PaymentModal responsive mobile layout & failure logging', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     useAuthStore.setState({
@@ -65,5 +67,51 @@ describe('PaymentModal responsive mobile layout', () => {
 
     const refundText = screen.getByText('Instant activation • 7-day refund guarantee');
     expect(refundText.className).toContain('min-[380px]:whitespace-nowrap');
+  });
+
+  it('records failed Razorpay payments via /payments/record-failure', async () => {
+    const handlers: Record<string, (payload: any) => void> = {};
+    (window as any).Razorpay = vi.fn().mockImplementation(() => ({
+      on: (eventName: string, cb: (payload: any) => void) => {
+        handlers[eventName] = cb;
+      },
+      open: () => {
+        handlers['payment.failed']?.({
+          error: {
+            code: 'GATEWAY_ERROR',
+            description: 'Payment declined by bank',
+            reason: 'payment_declined',
+            step: 'payment_authentication',
+            source: 'issuer',
+            metadata: { order_id: 'rzp_ord_123', payment_id: 'pay_fail_999' },
+          },
+        });
+      },
+    }));
+
+    render(
+      <PaymentModal
+        isOpen
+        onClose={vi.fn()}
+        plan={{ id: 'pro', name: 'Pro', price: 499 }}
+        onPaymentSuccess={vi.fn()}
+      />
+    );
+
+    const payBtn = await screen.findByRole('button', { name: /Pay ₹499 with Razorpay/i });
+    fireEvent.click(payBtn);
+
+    await waitFor(() => {
+      expect(apiClient.post).toHaveBeenCalledWith(
+        '/payments/record-failure',
+        expect.objectContaining({
+          order_id: 'rzp_ord_123',
+          transaction_id: 'pay_fail_999',
+          plan_id: 'pro',
+          error_code: 'GATEWAY_ERROR',
+          error_description: 'Payment declined by bank',
+        })
+      );
+    });
   });
 });

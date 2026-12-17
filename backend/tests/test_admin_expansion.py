@@ -295,3 +295,108 @@ async def test_admin_analytics_aggregation_supports_datetime_and_postgres_safe_q
     assert len(payload["users"]["monthly_trend"]) == 12
     assert payload["revenue"]["gross_revenue"] >= 499.0
     assert payload["students"]["active_verified"] >= 1
+
+
+@pytest.mark.asyncio
+async def test_admin_payments_records_and_filters_success_and_failed_transactions(
+    mock_user, auth_headers, mock_admin, admin_auth_headers, async_client
+):
+    """Failed payments record cleanly without upgrading the user, coexist with retries, and filter in /admin/payments."""
+    order_res = await async_client.post(
+        "/api/payments/create-order",
+        headers=auth_headers,
+        json={"plan_id": "pro", "billing_name": "Retry Tester", "billing_email": mock_user.email},
+    )
+    assert order_res.status_code == 200
+    order_data = order_res.json()
+
+    # 1. Record a gateway failure for that order
+    fail_txn_id = f"pay_fail_{uuid.uuid4().hex[:10]}"
+    fail_res = await async_client.post(
+        "/api/payments/record-failure",
+        headers=auth_headers,
+        json={
+            "order_id": order_data["order_id"],
+            "transaction_id": fail_txn_id,
+            "plan_id": "pro",
+            "amount": 499.0,
+            "currency": "INR",
+            "payment_method": "Razorpay",
+            "billing_name": "Retry Tester",
+            "billing_email": mock_user.email,
+            "error_code": "BAD_REQUEST_ERROR",
+            "error_description": "Insufficient balance in account",
+            "error_reason": "payment_failed",
+        },
+    )
+    assert fail_res.status_code == 200
+    assert fail_res.json()["status"] == "failed"
+
+    # 2. Retry succeeds on the exact same order_id without IntegrityError
+    ok_txn_id = f"pay_ok_{uuid.uuid4().hex[:10]}"
+    ok_res = await async_client.post(
+        "/api/payments/verify",
+        headers=auth_headers,
+        json={
+            "order_id": order_data["order_id"],
+            "order_token": order_data["order_token"],
+            "transaction_id": ok_txn_id,
+            "plan_id": "pro",
+            "amount": 499.0,
+            "payment_method": "Razorpay",
+            "billing_name": "Retry Tester",
+            "billing_email": mock_user.email,
+        },
+    )
+    assert ok_res.status_code == 200
+    assert ok_res.json()["success"] is True
+
+    # 3. Webhook payment.failed also records failed attempt instead of marking success
+    wh_fail_txn = f"pay_whfail_{uuid.uuid4().hex[:10]}"
+    wh_res = await async_client.post(
+        "/api/payments/webhook",
+        json={
+            "event": "payment.failed",
+            "payload": {
+                "payment": {
+                    "entity": {
+                        "id": wh_fail_txn,
+                        "order_id": f"order_{uuid.uuid4().hex[:8]}",
+                        "amount": 199900,
+                        "currency": "INR",
+                        "method": "upi",
+                        "status": "failed",
+                        "error_code": "GATEWAY_ERROR",
+                        "error_description": "UPI bank timeout",
+                        "notes": {"plan_id": "business", "billing_email": "wh@example.com"},
+                    }
+                }
+            },
+        },
+    )
+    assert wh_res.status_code == 200
+    assert wh_res.json()["status"] == "recorded_failure"
+
+    # 4. Admin /payments lists All, Success, Failed, and supports ?status= filter
+    all_res = await async_client.get("/api/admin/payments", headers=admin_auth_headers)
+    assert all_res.status_code == 200
+    all_payload = all_res.json()
+    assert all_payload["summary"]["success"] >= 1
+    assert all_payload["summary"]["failed"] >= 2
+    assert all_payload["summary"]["all"] >= all_payload["summary"]["success"] + all_payload["summary"]["failed"]
+    txn_ids_all = {item["transaction_id"] for item in all_payload["items"]}
+    assert fail_txn_id in txn_ids_all
+    assert ok_txn_id in txn_ids_all
+    assert wh_fail_txn in txn_ids_all
+
+    failed_only = await async_client.get("/api/admin/payments?status=failed", headers=admin_auth_headers)
+    assert failed_only.status_code == 200
+    failed_items = failed_only.json()["items"]
+    assert all(item["status"] == "failed" for item in failed_items)
+    assert any(item["transaction_id"] == fail_txn_id for item in failed_items)
+
+    success_only = await async_client.get("/api/admin/payments?status=success", headers=admin_auth_headers)
+    assert success_only.status_code == 200
+    success_items = success_only.json()["items"]
+    assert all(item["status"] == "success" for item in success_items)
+    assert any(item["transaction_id"] == ok_txn_id for item in success_items)

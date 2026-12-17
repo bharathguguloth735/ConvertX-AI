@@ -56,24 +56,46 @@ class RefundPaymentRequest(BaseModel):
 @router.get("/payments")
 async def get_payments(
     page: int = Query(1, ge=1),
-    per_page: int = Query(50, ge=1, le=100),
+    per_page: int = Query(100, ge=1, le=200),
+    status: Optional[str] = Query(None, description="Optional filter: all, success, failed, refunded"),
     admin: User = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ):
-    """Retrieve all payment transactions with complete metadata for audit and reporting."""
-    result = await db.execute(
-        select(PaymentTransaction)
-        .order_by(desc(PaymentTransaction.created_at))
-        .offset((page - 1) * per_page)
-        .limit(per_page)
-    )
+    """Retrieve payment transactions with status counts (success, failed, refunded) for audit and reporting."""
+    status_rows = (
+        await db.execute(
+            select(PaymentTransaction.payment_status, func.count(PaymentTransaction.id)).group_by(
+                PaymentTransaction.payment_status
+            )
+        )
+    ).fetchall()
+    status_counts = {str(row[0]).lower(): int(row[1]) for row in status_rows if row[0]}
+    all_count = sum(status_counts.values())
+
+    stmt = select(PaymentTransaction).order_by(desc(PaymentTransaction.created_at))
+    normalized_status = (status or "").strip().lower()
+    if normalized_status and normalized_status != "all":
+        stmt = stmt.where(PaymentTransaction.payment_status == normalized_status)
+
+    result = await db.execute(stmt.offset((page - 1) * per_page).limit(per_page))
     payments = result.scalars().all()
-    total = await db.scalar(select(func.count(PaymentTransaction.id))) or len(payments)
+
+    total = (
+        all_count
+        if (not normalized_status or normalized_status == "all")
+        else status_counts.get(normalized_status, len(payments))
+    )
 
     return {
         "total": total,
         "page": page,
         "per_page": per_page,
+        "summary": {
+            "all": all_count,
+            "success": status_counts.get("success", 0),
+            "failed": status_counts.get("failed", 0),
+            "refunded": status_counts.get("refunded", 0),
+        },
         "items": [
             {
                 "id": p.id,

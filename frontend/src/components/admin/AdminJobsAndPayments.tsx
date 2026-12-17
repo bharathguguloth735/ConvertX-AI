@@ -10,6 +10,29 @@ import {
   PaymentTransactionItem,
 } from './AdminRefundModal';
 
+type PaymentStatusFilter = 'all' | 'success' | 'failed' | 'refunded';
+
+interface PaymentSummaryCounts {
+  all: number;
+  success: number;
+  failed: number;
+  refunded: number;
+}
+
+function parsePaymentFailure(metadataJson?: string): { code?: string; reason?: string } | null {
+  if (!metadataJson) return null;
+  try {
+    const parsed = JSON.parse(metadataJson);
+    const failure = parsed?.failure;
+    if (!failure || typeof failure !== 'object') return null;
+    const reason = failure.error_description || failure.error_reason || undefined;
+    const code = failure.error_code || undefined;
+    return reason || code ? { code, reason } : null;
+  } catch {
+    return null;
+  }
+}
+
 export function JobsView() {
   const { data, isLoading } = useQuery<{ items: { id: string; user_id: string; job_type: string; status: string; progress: number; created_at: string }[] }>({
     queryKey: ['admin', 'jobs'],
@@ -46,7 +69,7 @@ export function JobsView() {
 export function PaymentsView() {
   const queryClient = useQueryClient();
   const [searchTerm, setSearchTerm] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'success' | 'refunded'>('all');
+  const [statusFilter, setStatusFilter] = useState<PaymentStatusFilter>('all');
 
   // Modal states
   const [activeRefundTxn, setActiveRefundTxn] = useState<PaymentTransactionItem | null>(null);
@@ -54,9 +77,15 @@ export function PaymentsView() {
 
   const { data, isLoading } = useQuery<{
     items: PaymentTransactionItem[];
+    summary?: PaymentSummaryCounts;
   }>({
-    queryKey: ['admin', 'payments'],
-    queryFn: async () => (await apiClient.get('/admin/payments')).data,
+    queryKey: ['admin', 'payments', statusFilter],
+    queryFn: async () =>
+      (
+        await apiClient.get('/admin/payments', {
+          params: statusFilter === 'all' ? undefined : { status: statusFilter },
+        })
+      ).data,
     refetchInterval: 4000,
   });
 
@@ -87,24 +116,47 @@ export function PaymentsView() {
     },
   });
 
+  const summaryCounts = useMemo<PaymentSummaryCounts>(() => {
+    if (data?.summary) return data.summary;
+    const items = data?.items || [];
+    return {
+      all: items.length,
+      success: items.filter((item) => item.status === 'success').length,
+      failed: items.filter((item) => item.status === 'failed').length,
+      refunded: items.filter((item) => item.status === 'refunded').length,
+    };
+  }, [data?.items, data?.summary]);
+
   const filteredItems = useMemo(() => {
     if (!data?.items) return [];
+    const q = searchTerm.trim().toLowerCase();
     return data.items.filter((item) => {
       const matchesSearch =
-        searchTerm === '' ||
-        item.transaction_id?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        item.billing_email?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        item.user_id?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        item.plan?.toLowerCase().includes(searchTerm.toLowerCase());
+        q === '' ||
+        item.transaction_id?.toLowerCase().includes(q) ||
+        item.billing_email?.toLowerCase().includes(q) ||
+        item.user_id?.toLowerCase().includes(q) ||
+        item.plan?.toLowerCase().includes(q);
 
-      const matchesStatus =
-        statusFilter === 'all' || item.status === statusFilter;
+      const matchesStatus = statusFilter === 'all' || item.status === statusFilter;
 
       return matchesSearch && matchesStatus;
     });
   }, [data?.items, searchTerm, statusFilter]);
 
-  if (isLoading) return <Loading />;
+  if (isLoading && !data) return <Loading />;
+
+  const statusTabs: {
+    id: PaymentStatusFilter;
+    label: string;
+    count: number;
+    activeClass: string;
+  }[] = [
+    { id: 'all', label: 'All', count: summaryCounts.all, activeClass: 'bg-white text-slate-900 shadow-xs' },
+    { id: 'success', label: 'Success', count: summaryCounts.success, activeClass: 'bg-white text-emerald-700 shadow-xs' },
+    { id: 'failed', label: 'Failed', count: summaryCounts.failed, activeClass: 'bg-white text-red-700 shadow-xs' },
+    { id: 'refunded', label: 'Refunded', count: summaryCounts.refunded, activeClass: 'bg-white text-amber-700 shadow-xs' },
+  ];
 
   return (
     <div className="space-y-4">
@@ -123,103 +175,119 @@ export function PaymentsView() {
 
         <div className="flex items-center gap-2 w-full sm:w-auto justify-start sm:justify-end flex-wrap">
           <Filter className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-          <div className="flex bg-slate-100 p-0.5 rounded-xl text-xs font-bold text-slate-600 shrink-0">
-            <button
-              onClick={() => setStatusFilter('all')}
-              className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
-                statusFilter === 'all' ? 'bg-white text-slate-900 shadow-xs' : 'hover:text-slate-900'
-              }`}
-            >
-              All ({data?.items.length || 0})
-            </button>
-            <button
-              onClick={() => setStatusFilter('success')}
-              className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
-                statusFilter === 'success' ? 'bg-white text-emerald-700 shadow-xs' : 'hover:text-slate-900'
-              }`}
-            >
-              Success
-            </button>
-            <button
-              onClick={() => setStatusFilter('refunded')}
-              className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
-                statusFilter === 'refunded' ? 'bg-white text-rose-700 shadow-xs' : 'hover:text-slate-900'
-              }`}
-            >
-              Refunded
-            </button>
+          <div className="flex flex-wrap bg-slate-100 p-0.5 rounded-xl text-xs font-bold text-slate-600 shrink-0">
+            {statusTabs.map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setStatusFilter(tab.id)}
+                className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
+                  statusFilter === tab.id ? tab.activeClass : 'hover:text-slate-900'
+                }`}
+              >
+                {tab.label} ({tab.count})
+              </button>
+            ))}
           </div>
         </div>
       </div>
 
       {/* Main Transactions Table */}
       <Table headers={['Date', 'Txn ID', 'User / Contact', 'Plan', 'Amount', 'Method', 'Status', 'Actions']}>
-        {filteredItems.map((p) => {
-          const hasRefund = p.status === 'refunded';
-          return (
-            <tr key={p.id} className="hover:bg-slate-50/70 transition-colors">
-              <td className="px-4 py-3.5 text-xs text-slate-500 font-medium whitespace-nowrap">
-                {p.created_at ? new Date(p.created_at).toLocaleDateString() : '—'}
-              </td>
-              <td className="px-4 py-3.5 font-mono text-xs text-slate-700 font-bold">
-                {p.transaction_id || p.id.slice(0, 8)}
-              </td>
-              <td className="px-4 py-3.5">
-                <p className="font-mono text-[10px] text-slate-400 font-bold">UID: {p.user_id.slice(0, 8)}</p>
-                <p className="text-xs text-slate-700 font-medium truncate max-w-[150px]">{p.billing_email || '—'}</p>
-              </td>
-              <td className="px-4 py-3.5">
-                <span className={`badge ${p.plan === 'pro' ? 'badge-info' : p.plan === 'student' ? 'badge-success' : 'badge-neutral'} uppercase`}>
-                  {p.plan}
-                </span>
-              </td>
-              <td className="px-4 py-3.5 font-black text-slate-900 text-sm whitespace-nowrap">
-                {p.currency} {p.amount}
-              </td>
-              <td className="px-4 py-3.5">
-                <div className="flex items-center gap-1.5 capitalize font-bold text-slate-600 text-xs whitespace-nowrap">
-                  <CreditCard className="w-3.5 h-3.5 text-slate-400" />
-                  {p.payment_method || 'card'}
-                </div>
-              </td>
-              <td className="px-4 py-3.5">
-                <span
-                  className={`badge uppercase font-bold text-[10px] ${
-                    p.status === 'success'
-                      ? 'badge-success'
-                      : p.status === 'refunded'
-                      ? 'badge-error'
-                      : 'badge-warn'
-                  }`}
-                >
-                  {p.status}
-                </span>
-              </td>
-              <td className="px-4 py-3.5 text-right whitespace-nowrap">
-                {p.status === 'success' && (
-                  <button
-                    onClick={() => setActiveRefundTxn(p)}
-                    className="inline-flex items-center gap-1.5 text-xs py-1.5 px-3 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-xl border border-rose-200/80 font-bold transition-all shadow-2xs hover:shadow-xs active:scale-95 cursor-pointer whitespace-nowrap"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    <span>Refund</span>
-                  </button>
-                )}
+        {filteredItems.length === 0 ? (
+          <tr>
+            <td colSpan={8} className="px-4 py-10 text-center text-xs font-medium text-slate-400">
+              {statusFilter === 'failed'
+                ? 'No failed payment transactions recorded.'
+                : statusFilter === 'success'
+                ? 'No successful payment transactions recorded.'
+                : statusFilter === 'refunded'
+                ? 'No refunded payment transactions recorded.'
+                : 'No payment transactions match your filters yet.'}
+            </td>
+          </tr>
+        ) : (
+          filteredItems.map((p) => {
+            const hasRefund = p.status === 'refunded';
+            const isFailed = p.status === 'failed';
+            const failureInfo = isFailed ? parsePaymentFailure(p.metadata_json) : null;
+            return (
+              <tr key={p.id} className="hover:bg-slate-50/70 transition-colors">
+                <td className="px-4 py-3.5 text-xs text-slate-500 font-medium whitespace-nowrap">
+                  {p.created_at ? new Date(p.created_at).toLocaleDateString() : '—'}
+                </td>
+                <td className="px-4 py-3.5 font-mono text-xs text-slate-700 font-bold">
+                  {p.transaction_id || p.id.slice(0, 8)}
+                </td>
+                <td className="px-4 py-3.5">
+                  <p className="font-mono text-[10px] text-slate-400 font-bold">UID: {p.user_id.slice(0, 8)}</p>
+                  <p className="text-xs text-slate-700 font-medium truncate max-w-[150px]">{p.billing_email || '—'}</p>
+                </td>
+                <td className="px-4 py-3.5">
+                  <span className={`badge ${p.plan === 'pro' ? 'badge-info' : p.plan === 'student' ? 'badge-success' : 'badge-neutral'} uppercase`}>
+                    {p.plan}
+                  </span>
+                </td>
+                <td className="px-4 py-3.5 font-black text-slate-900 text-sm whitespace-nowrap">
+                  {p.currency} {p.amount}
+                </td>
+                <td className="px-4 py-3.5">
+                  <div className="flex items-center gap-1.5 capitalize font-bold text-slate-600 text-xs whitespace-nowrap">
+                    <CreditCard className="w-3.5 h-3.5 text-slate-400" />
+                    {p.payment_method || 'card'}
+                  </div>
+                </td>
+                <td className="px-4 py-3.5">
+                  <div className="flex flex-col items-start gap-1">
+                    <span
+                      className={`badge uppercase font-bold text-[10px] ${
+                        p.status === 'success'
+                          ? 'badge-success'
+                          : p.status === 'failed'
+                          ? 'badge-error'
+                          : p.status === 'refunded'
+                          ? 'badge-warn'
+                          : 'badge-pending'
+                      }`}
+                    >
+                      {p.status}
+                    </span>
+                    {isFailed && failureInfo?.reason && (
+                      <span
+                        className="text-[10px] text-red-600 font-medium max-w-[180px] truncate"
+                        title={failureInfo.reason}
+                      >
+                        {failureInfo.reason}
+                      </span>
+                    )}
+                  </div>
+                </td>
+                <td className="px-4 py-3.5 text-right whitespace-nowrap">
+                  {p.status === 'success' && (
+                    <button
+                      onClick={() => setActiveRefundTxn(p)}
+                      className="inline-flex items-center gap-1.5 text-xs py-1.5 px-3 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-xl border border-rose-200/80 font-bold transition-all shadow-2xs hover:shadow-xs active:scale-95 cursor-pointer whitespace-nowrap"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>Refund</span>
+                    </button>
+                  )}
 
-                {hasRefund && (
-                  <button
-                    onClick={() => setActiveDetailsTxn(p)}
-                    className="inline-flex items-center gap-1.5 text-xs py-1.5 px-3 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl border border-slate-200 font-semibold transition-all cursor-pointer whitespace-nowrap"
-                    title="View refund ledger & external gateway info"
-                  >
-                    <FileText className="w-3.5 h-3.5 text-slate-500" />
-                    <span>Details</span>
-                  </button>
-                )}
-              </td>
-            </tr>
-          );
-        })}
+                  {(hasRefund || isFailed) && (
+                    <button
+                      onClick={() => setActiveDetailsTxn(p)}
+                      className="inline-flex items-center gap-1.5 text-xs py-1.5 px-3 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl border border-slate-200 font-semibold transition-all cursor-pointer whitespace-nowrap"
+                      title={isFailed ? 'View payment failure diagnostics & gateway info' : 'View refund ledger & external gateway info'}
+                    >
+                      <FileText className="w-3.5 h-3.5 text-slate-500" />
+                      <span>Details</span>
+                    </button>
+                  )}
+                </td>
+              </tr>
+            );
+          })
+        )}
       </Table>
 
       {/* Realistic Admin Refund Modal */}
@@ -233,7 +301,7 @@ export function PaymentsView() {
         isSubmitting={refundMutation.isPending}
       />
 
-      {/* Refund Details Record Modal */}
+      {/* Refund / Failure Details Record Modal */}
       <AdminRefundDetailsModal
         isOpen={Boolean(activeDetailsTxn)}
         onClose={() => setActiveDetailsTxn(null)}
