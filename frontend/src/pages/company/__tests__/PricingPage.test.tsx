@@ -193,6 +193,25 @@ describe('PricingPage Tier Locking & Blocked Cursor', () => {
     expect(await screen.findByTestId('student-modal')).toBeInTheDocument();
     unmount();
 
+    // While pending Admin review, subscribing to Student plan is blocked and notice is displayed
+    (apiClient.get as any).mockImplementation((url: string) => {
+      if (url === '/student/status') {
+        return Promise.resolve({
+          data: { verified: false, is_eligible_for_9_rupees: false, status: 'pending_review' },
+        });
+      }
+      return Promise.resolve({ data: null });
+    });
+
+    const { unmount: unmountPending } = renderPricing();
+    expect(await screen.findByText('PENDING ADMIN REVIEW')).toBeInTheDocument();
+    expect(screen.getByText(/Please wait 2 to 4 hours for Admin approval/i)).toBeInTheDocument();
+    const pendingCardBtn = screen.getByRole('button', { name: /Pending Approval \(2–4 hrs\)/i });
+    expect(pendingCardBtn).toBeDisabled();
+    fireEvent.click(pendingCardBtn);
+    expect(screen.queryByTestId('payment-modal')).toBeNull();
+    unmountPending();
+
     (apiClient.get as any).mockImplementation((url: string) => {
       if (url === '/student/status') {
         return Promise.resolve({ data: { verified: true, is_eligible_for_9_rupees: true, status: 'approved' } });

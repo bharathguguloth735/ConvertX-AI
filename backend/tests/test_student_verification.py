@@ -79,8 +79,10 @@ async def test_duplicate_student_id_detection():
 
 
 @pytest.mark.asyncio
-async def test_image_student_id_ocr_auto_approval_and_status(mock_user, auth_headers, async_client, monkeypatch):
-    """Uploading a readable PNG student ID card extracts text via OCR and unlocks ₹99 pricing."""
+async def test_student_id_upload_stays_pending_blocks_subscription_until_admin_approves(
+    mock_user, auth_headers, mock_admin, admin_auth_headers, async_client, monkeypatch
+):
+    """Uploading Student ID sends it to Admin as pending_review, blocks Student subscription until approved, then unlocks ₹99."""
     import io
     import shutil
     import uuid
@@ -120,26 +122,96 @@ async def test_image_student_id_ocr_auto_approval_and_status(mock_user, auth_hea
     )
     assert res.status_code == 200
     payload = res.json()
-    assert payload["status"] == "approved"
+    assert payload["status"] == "pending_review"
     assert payload["confidence"] >= 0.60
+    assert "2 to 4 hours" in payload["message"]
+    assert "Free plan" in payload["message"]
+    verif_id = payload["verification_id"]
 
+    # Student status remains unverified / locked while pending Admin review
     status_res = await async_client.get("/api/student/status", headers=auth_headers)
     assert status_res.status_code == 200
     status_data = status_res.json()
-    assert status_data["verified"] is True
-    assert status_data["is_eligible_for_9_rupees"] is True
-    assert status_data["is_eligible_for_student_pricing"] is True
-    assert status_data["student_price"] == 99.0
-    assert status_data["discounted_price"] == 99.0
+    assert status_data["verified"] is False
+    assert status_data["status"] == "pending_review"
+    assert status_data["is_eligible_for_9_rupees"] is False
+    assert status_data["is_eligible_for_student_pricing"] is False
+
+    # Subscribing / creating checkout order for Student Plan is blocked (403) while pending
+    blocked_order = await async_client.post(
+        "/api/payments/create-order",
+        headers=auth_headers,
+        json={"plan_id": "student", "billing_name": "Mock Student", "billing_email": mock_user.email},
+    )
+    assert blocked_order.status_code == 403
+    assert "2 to 4 hours" in blocked_order.json()["detail"]
+
+    blocked_stripe = await async_client.post(
+        "/api/payments/stripe/create-checkout-session",
+        headers=auth_headers,
+        json={"plan_id": "student", "currency": "INR"},
+    )
+    assert blocked_stripe.status_code == 403
+
+    # Application appears in Admin queue
+    admin_queue = await async_client.get("/api/admin/student-verifications", headers=admin_auth_headers)
+    assert admin_queue.status_code == 200
+    assert any(item["id"] == verif_id and item["status"] == "pending_review" for item in admin_queue.json()["items"])
+
+    # Admin approves the application -> unlocks Student Plan subscription
+    approve_res = await async_client.post(
+        f"/api/admin/student-verifications/{verif_id}/review",
+        headers=admin_auth_headers,
+        json={"action": "approve"},
+    )
+    assert approve_res.status_code == 200
+    assert approve_res.json()["status"] == "approved"
+
+    after_status = await async_client.get("/api/student/status", headers=auth_headers)
+    assert after_status.status_code == 200
+    assert after_status.json()["verified"] is True
+    assert after_status.json()["status"] == "approved"
+    assert after_status.json()["is_eligible_for_student_pricing"] is True
+    assert after_status.json()["student_price"] == 99.0
 
 
 @pytest.mark.asyncio
-async def test_student_pricing_consistent_99_inr_across_payment_endpoints(mock_user, auth_headers, async_client):
-    """Razorpay and Stripe catalogs both price Student Plan at ₹99.00 INR and reject stale ₹9 orders."""
+async def test_student_pricing_consistent_99_inr_across_payment_endpoints(
+    mock_user, auth_headers, async_client
+):
+    """Unapproved students cannot subscribe to Student Plan (403); once approved, Razorpay prices Student Plan at ₹99.00 INR and rejects stale ₹9 orders."""
+    import uuid
+
     from app.api.payments import GLOBAL_PLAN_PRICING, PLAN_PRICING
+    from app.database import AsyncSessionLocal, create_tables
+    from app.models.student import StudentVerification
 
     assert PLAN_PRICING["student"]["price"] == 99.0
     assert GLOBAL_PLAN_PRICING["student"]["prices"]["INR"] == 99.0
+
+    # Without Admin approval, creating a student plan order must be rejected
+    unapproved_order = await async_client.post(
+        "/api/payments/create-order",
+        headers=auth_headers,
+        json={"plan_id": "student", "billing_name": "Student User", "billing_email": mock_user.email},
+    )
+    assert unapproved_order.status_code == 403
+
+    await create_tables()
+    async with AsyncSessionLocal() as db:
+        db.add(
+            StudentVerification(
+                id=str(uuid.uuid4()),
+                user_id=mock_user.id,
+                student_name="Student User",
+                college_name="IIT Madras",
+                student_id_number=f"STU_{uuid.uuid4().hex[:6]}",
+                id_card_filename="id.png",
+                id_card_path="student_ids/id.png",
+                status=StudentVerificationStatus.APPROVED.value,
+            )
+        )
+        await db.commit()
 
     order_res = await async_client.post(
         "/api/payments/create-order",

@@ -154,6 +154,18 @@ export const PlanTierGrid: React.FC<PlanTierGridProps> = ({
                   >
                     Included in {currentPlanName} Tier
                   </button>
+                ) : isStudent && studentEligibility.isPendingReview ? (
+                  <button
+                    type="button"
+                    disabled
+                    aria-disabled="true"
+                    data-plan-cta={plan.id}
+                    className={PLAN_CARD_CTA_LOCKED_CLASS}
+                    title="Your Student ID application is pending Admin review (2 to 4 hours). Continue on Free plan until approved."
+                  >
+                    <GraduationCap className="w-3.5 h-3.5 shrink-0" />
+                    <span>{studentEligibility.cardCtaLabel}</span>
+                  </button>
                 ) : isStudent ? (
                   <button
                     type="button"

@@ -60,13 +60,14 @@ export const StudentProgramModal: React.FC<StudentProgramModalProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [scanStepIndex, setScanStepIndex] = useState(0);
   const [verificationResult, setVerificationResult] = useState<any>(null);
+  const [showResubmitForm, setShowResubmitForm] = useState(false);
 
   const scanSteps = [
     'Encrypting and uploading student ID document...',
-    'Enhancing resolution & contrast for character clarity...',
-    'Running AI student credential extraction...',
-    'Verifying institution credentials & roll number...',
-    'Finalizing student discount verification...',
+    'Preparing uploaded student ID preview...',
+    'Reading student details & institution fields...',
+    'Running duplicate Student ID verification checks...',
+    'Sending Student ID application to Admin for review...',
   ];
 
   // Sync full name when user signs in after initial mount
@@ -85,6 +86,7 @@ export const StudentProgramModal: React.FC<StudentProgramModalProps> = ({
       }
       setIsSubmitting(false);
       setVerificationResult(null);
+      setShowResubmitForm(false);
     }
     return () => {
       if (stepIntervalRef.current) {
@@ -201,7 +203,8 @@ export const StudentProgramModal: React.FC<StudentProgramModalProps> = ({
         toast.success('Student ID verified! ₹99 Student Plan unlocked.');
         onVerificationApproved();
       } else if (data.status === 'pending_review') {
-        toast('Your ID has been submitted for quick verification.', { icon: '⏳' });
+        setShowResubmitForm(false);
+        toast('Application sent to Admin. Wait 2 to 4 hours & continue on your Free plan.', { icon: '⏳' });
       } else {
         toast.error(data.message || 'Verification could not be approved.');
       }
@@ -283,16 +286,16 @@ export const StudentProgramModal: React.FC<StudentProgramModalProps> = ({
             Verify Student ID & Get Pro for <span className="text-transparent bg-clip-text bg-gradient-to-r from-brand-600 via-indigo-600 to-amber-600">₹99</span>
           </h2>
           <p className="text-xs sm:text-sm text-slate-600 mt-1 leading-relaxed">
-            Instant AI student verification for college & university students. Upload your student card to unlock all premium tools at ₹99 (regularly ₹499).
+            Submit your student ID card for Admin verification (2 to 4 hours). You can continue using your Free plan until Admin approves it and unlocks the ₹99 Student Plan.
           </p>
         </div>
 
         {/* Content Body — Clean white scrollable body */}
         <div className="px-4 pb-4 pt-2 sm:px-6 sm:pb-6 sm:pt-2.5 space-y-4 sm:space-y-5 overflow-y-auto flex-1 bg-white">
-          {/* Result view */}
-          {verificationResult ? (
+          {/* Result or Existing Pending Review view */}
+          {verificationResult || (!showResubmitForm && user && studentStatus?.status === 'pending_review') ? (
             <div className="space-y-6 text-center py-4">
-              {verificationResult.status === 'approved' && (
+              {verificationResult?.status === 'approved' && (
                 <div className="space-y-4">
                   <div className="w-16 h-16 bg-emerald-100 border border-emerald-300 rounded-full flex items-center justify-center mx-auto text-emerald-600 shadow-sm">
                     <CheckCircle2 className="w-8 h-8" />
@@ -334,38 +337,69 @@ export const StudentProgramModal: React.FC<StudentProgramModalProps> = ({
                 </div>
               )}
 
-              {verificationResult.status === 'pending_review' && (
+              {(verificationResult?.status === 'pending_review' ||
+                (!verificationResult && studentStatus?.status === 'pending_review')) && (
                 <div className="space-y-4">
                   <div className="w-16 h-16 bg-amber-100 border border-amber-300 rounded-full flex items-center justify-center mx-auto text-amber-600">
                     <Clock className="w-8 h-8" />
                   </div>
                   <div>
-                    <h3 className="text-xl font-bold text-slate-900">Application Under Review</h3>
+                    <h3 className="text-xl font-bold text-slate-900">Application Pending Admin Verification</h3>
                     <p className="text-slate-600 text-sm max-w-md mx-auto mt-1">
-                      {verificationResult.message}
+                      {verificationResult?.message ||
+                        'Your Student ID application is pending Admin review. Please wait 2 to 4 hours for verification — Student Plan subscription stays locked until Admin accepts or rejects it. Continue using your Free plan until then.'}
                     </p>
+                  </div>
+                  <div className="p-4 rounded-2xl bg-amber-50/70 border border-amber-200 max-w-md mx-auto text-left space-y-2 text-xs text-slate-700">
+                    <div className="flex justify-between">
+                      <span className="text-slate-500">Status:</span>
+                      <span className="font-bold text-amber-800">Pending Admin Review (2–4 hrs)</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-slate-500">Active Access:</span>
+                      <span className="font-semibold text-slate-900">Continue Free Plan</span>
+                    </div>
+                    {(verificationResult?.student_name || studentStatus?.verification_details?.student_name) && (
+                      <div className="flex justify-between">
+                        <span className="text-slate-500">Applicant:</span>
+                        <span className="font-semibold text-slate-900">
+                          {verificationResult?.student_name || studentStatus?.verification_details?.student_name}
+                        </span>
+                      </div>
+                    )}
+                    {(verificationResult?.college_name || studentStatus?.verification_details?.college_name) && (
+                      <div className="flex justify-between">
+                        <span className="text-slate-500">Institution:</span>
+                        <span className="font-semibold text-slate-900">
+                          {verificationResult?.college_name || studentStatus?.verification_details?.college_name}
+                        </span>
+                      </div>
+                    )}
                   </div>
                   <div className="flex flex-wrap items-center justify-center gap-2.5">
                     <button
                       type="button"
-                      onClick={resetForm}
-                      className="px-5 py-2.5 rounded-xl text-sm bg-brand-600 hover:bg-brand-700 text-white font-semibold inline-flex items-center gap-2 transition-colors shadow-sm"
+                      onClick={onClose}
+                      className="px-6 py-2.5 rounded-xl text-sm bg-brand-600 hover:bg-brand-700 text-white font-semibold transition-colors shadow-sm cursor-pointer"
                     >
-                      <RefreshCw className="w-4 h-4" />
-                      <span>Upload Clearer Photo / PDF</span>
+                      Continue Free Plan
                     </button>
                     <button
                       type="button"
-                      onClick={onClose}
-                      className="px-6 py-2.5 rounded-xl text-sm bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold transition-colors"
+                      onClick={() => {
+                        setVerificationResult(null);
+                        setShowResubmitForm(true);
+                      }}
+                      className="px-5 py-2.5 rounded-xl text-sm bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer"
                     >
-                      Close &amp; Check Status Later
+                      <RefreshCw className="w-4 h-4" />
+                      <span>Update Submitted ID</span>
                     </button>
                   </div>
                 </div>
               )}
 
-              {verificationResult.status === 'rejected' && (
+              {verificationResult?.status === 'rejected' && (
                 <div className="space-y-4">
                   <div className="w-16 h-16 bg-rose-100 border border-rose-300 rounded-full flex items-center justify-center mx-auto text-rose-600">
                     <AlertCircle className="w-8 h-8" />
@@ -638,12 +672,12 @@ export const StudentProgramModal: React.FC<StudentProgramModalProps> = ({
                   {isSubmitting ? (
                     <>
                       <Loader2 className="w-5 h-5 animate-spin" />
-                      <span>Scanning ID with AI...</span>
+                      <span>Submitting to Admin...</span>
                     </>
                   ) : (
                     <>
                       <ShieldCheck className="w-5 h-5 text-amber-200" />
-                      <span>Verify Student ID & Unlock ₹99 Plan</span>
+                      <span>Submit Student ID for Admin Review</span>
                     </>
                   )}
                 </button>

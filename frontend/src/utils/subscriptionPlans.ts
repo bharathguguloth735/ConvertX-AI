@@ -161,10 +161,10 @@ export function getStudentPlanEligibility(studentStatus?: any): StudentEligibili
       isVerified: false,
       isPendingReview: true,
       isRejected: false,
-      badgeLabel: 'ID UNDER REVIEW',
-      subtitle: '⏳ ID submitted • Under review (or re-upload clearer ID)',
-      cardCtaLabel: 'Review / Re-verify ID',
-      bannerCtaLabel: 'Check / Re-verify ID',
+      badgeLabel: 'PENDING ADMIN REVIEW',
+      subtitle: '⏳ Application pending • Wait 2–4 hrs & continue on Free plan until Admin approves',
+      cardCtaLabel: 'Pending Approval (2–4 hrs)',
+      bannerCtaLabel: 'Pending Review (2–4 hrs)',
     };
   }
   if (isRejected) {

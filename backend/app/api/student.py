@@ -106,6 +106,16 @@ async def get_student_status(
         }
 
     is_approved = verification.status == StudentVerificationStatus.APPROVED.value
+    is_pending = verification.status == StudentVerificationStatus.PENDING_REVIEW.value
+    status_message = (
+        "Student ID approved! You can now subscribe to the ₹99 Student Plan."
+        if is_approved
+        else (
+            "Your Student ID application is pending Admin review. Please wait 2 to 4 hours and continue using your Free plan until approved."
+            if is_pending
+            else (verification.rejection_reason or "Student ID verification was rejected by Admin.")
+        )
+    )
     return {
         "verified": is_approved,
         "status": verification.status,
@@ -114,6 +124,7 @@ async def get_student_status(
         "current_plan": current_user.plan,
         "student_price": 99.0 if is_approved else 499.0,
         "discounted_price": 99.0,
+        "message": status_message,
         "verification_details": {
             "id": verification.id,
             "student_name": verification.student_name,

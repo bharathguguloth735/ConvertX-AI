@@ -1,7 +1,7 @@
 // ConvertXAI — PricingPage
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { Check, Crown, GraduationCap, CheckCircle2 } from 'lucide-react';
+import { Check, Clock, Crown, GraduationCap, CheckCircle2 } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import apiClient from '@/api/client';
@@ -201,7 +201,7 @@ export const PricingPage: React.FC = () => {
                   <strong className="text-amber-700 dark:text-amber-300 font-bold bg-amber-100 dark:bg-amber-950/70 px-1.5 py-0.5 rounded whitespace-nowrap">
                     ₹99/month
                   </strong>{' '}
-                  with instant AI student verification.
+                  once Admin approves your Student ID (2–4 hours).
                 </p>
               </div>
               <div className="w-full md:w-auto shrink-0">
@@ -221,6 +221,17 @@ export const PricingPage: React.FC = () => {
                 </button>
               </div>
             </div>
+            {studentEligibility.isPendingReview && (
+              <div
+                role="status"
+                className="mt-3 rounded-xl border border-amber-300 bg-amber-50 dark:bg-amber-950/60 dark:border-amber-700 px-3.5 py-2.5 text-xs text-amber-950 dark:text-amber-100 flex items-start gap-2"
+              >
+                <Clock className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                <span>
+                  <strong>Application Pending Admin Verification:</strong> Please wait 2 to 4 hours for Admin approval. Student Plan subscription is locked until approved — continue using your Free plan until then.
+                </span>
+              </div>
+            )}
           </div>
         )}
 
@@ -236,7 +247,8 @@ export const PricingPage: React.FC = () => {
             const planTierIndex = getPlanTierIndex(plan.id);
             const isNextUpgrade = !!user && nextPlan?.id === plan.id;
             const isLowerTier = !!user && planTierIndex < activeTierIndex;
-            const isLocked = isCurrent || isEnterprise || isLowerTier;
+            const isPendingStudentLock = isStudent && studentEligibility.isPendingReview;
+            const isLocked = isCurrent || isEnterprise || isLowerTier || isPendingStudentLock;
             const planTheme = PLAN_CARD_THEMES_PUBLIC[plan.id] || DEFAULT_PLAN_CARD_THEME;
             const topBadge = getPlanTopBadge({
               planId: plan.id,
@@ -352,6 +364,17 @@ export const PricingPage: React.FC = () => {
                       className={PLAN_CARD_CTA_LOCKED_CLASS}
                     >
                       Included in {activePlanObj.name} Tier
+                    </button>
+                  ) : isPendingStudentLock ? (
+                    <button
+                      type="button"
+                      disabled
+                      aria-disabled="true"
+                      className={PLAN_CARD_CTA_LOCKED_CLASS}
+                      title="Your Student ID application is pending Admin review (2 to 4 hours). Continue using your Free plan until approved."
+                    >
+                      <Clock className="w-4 h-4 shrink-0" />
+                      <span>{studentEligibility.cardCtaLabel}</span>
                     </button>
                   ) : isStudent ? (
                     <button

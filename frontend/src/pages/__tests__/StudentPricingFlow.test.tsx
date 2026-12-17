@@ -53,38 +53,46 @@ describe('Student Pricing End-to-End Flow (PricingPage & SubscriptionPage)', () 
     );
   }
 
-  it('opens real StudentProgramModal on PricingPage without crashing, verifies ID, and opens PaymentModal at ₹99', async () => {
+  it('submits Student ID for Admin review (2-4 hrs), keeps Student Plan locked while pending, and lets user continue Free plan', async () => {
+    let studentStatusPayload: any = {
+      verified: false,
+      is_eligible_for_9_rupees: false,
+      is_eligible_for_student_pricing: false,
+      status: 'not_submitted',
+    };
+
     (apiClient.get as any).mockImplementation((url: string) => {
       if (url === '/auth/me') {
         return Promise.resolve({ data: useAuthStore.getState().user });
       }
       if (url === '/student/status') {
-        return Promise.resolve({ data: { verified: false, is_eligible_for_9_rupees: false, status: 'not_submitted' } });
+        return Promise.resolve({ data: studentStatusPayload });
       }
       return Promise.resolve({ data: null });
     });
 
     (apiClient.post as any).mockImplementation((url: string) => {
       if (url === '/student/verify-id') {
+        studentStatusPayload = {
+          verified: false,
+          is_eligible_for_9_rupees: false,
+          is_eligible_for_student_pricing: false,
+          status: 'pending_review',
+          verification_details: {
+            student_name: 'Rahul Sharma',
+            college_name: 'NIT Warangal',
+            student_id_number: '21BCE0412',
+          },
+        };
         return Promise.resolve({
           data: {
             success: true,
-            status: 'approved',
+            status: 'pending_review',
             confidence: 0.88,
-            message: 'Congratulations! Your student ID card has been verified automatically. ₹99 Student Plan unlocked!',
+            message:
+              'Your Student ID application has been sent to Admin for review. Please wait 2 to 4 hours for verification — you can continue using your Free plan until Admin approves it.',
             student_name: 'Rahul Sharma',
             college_name: 'NIT Warangal',
-          },
-        });
-      }
-      if (url === '/payments/create-order') {
-        return Promise.resolve({
-          data: {
-            order_id: 'CNTAI_ORD_STU_99',
-            order_token: 'tok_ord_99',
-            razorpay_order_id: 'order_rzp_99',
-            razorpay_key_id: 'rzp_test_stu',
-            amount: 99,
           },
         });
       }
@@ -111,13 +119,17 @@ describe('Student Pricing End-to-End Flow (PricingPage & SubscriptionPage)', () 
     expect(consentCheckbox.className).toContain('shrink-0');
     fireEvent.click(consentCheckbox);
 
-    fireEvent.click(screen.getByRole('button', { name: /Verify Student ID & Unlock ₹99 Plan/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Submit Student ID for Admin Review/i }));
 
-    expect(await screen.findByText(/Student ID Verified!/i)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Proceed to ₹99 Checkout/i }));
+    expect(await screen.findByText(/Application Pending Admin Verification/i)).toBeInTheDocument();
+    expect(screen.getByText(/Please wait 2 to 4 hours for verification/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Proceed to ₹99 Checkout/i })).not.toBeInTheDocument();
 
-    expect(await screen.findByText('ConvertXAI Checkout')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Pay ₹99 with Razorpay/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Continue Free Plan/i }));
+
+    const pendingBtn = await screen.findByRole('button', { name: /Pending Approval \(2–4 hrs\)/i });
+    expect(pendingBtn).toBeDisabled();
+    expect(screen.getByText(/PENDING ADMIN REVIEW/i)).toBeInTheDocument();
   });
 
   it('SubscriptionPage charges ₹99 (not ₹9) for verified students and after modal approval', async () => {

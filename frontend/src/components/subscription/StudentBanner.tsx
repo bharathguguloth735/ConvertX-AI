@@ -1,5 +1,5 @@
 import React from 'react';
-import { AlertCircle, Crown, GraduationCap } from 'lucide-react';
+import { AlertCircle, Clock, Crown, GraduationCap } from 'lucide-react';
 import { SUBSCRIPTION_PLANS, getStudentPlanEligibility } from '@/utils/tools';
 
 export interface StudentBannerProps {
@@ -30,7 +30,7 @@ export const StudentBanner: React.FC<StudentBannerProps> = ({
                 Are you a <span className="text-amber-600">College</span> or <span className="text-blue-600">University</span> Student?
               </h3>
               <p className="text-slate-700 text-xs sm:text-sm font-medium leading-relaxed">
-                Unlock 100 high-speed conversions, 100 AI Intelligence credits &amp; full Pro tool capabilities for just <strong className="text-amber-700 font-bold bg-amber-100 px-1.5 py-0.5 rounded whitespace-nowrap">₹99/month</strong> via instant student verification.
+                Unlock 100 high-speed conversions, 100 AI Intelligence credits &amp; full Pro tool capabilities for just <strong className="text-amber-700 font-bold bg-amber-100 px-1.5 py-0.5 rounded whitespace-nowrap">₹99/month</strong> once Admin approves your Student ID (2–4 hours).
               </p>
             </div>
             <button
@@ -47,6 +47,17 @@ export const StudentBanner: React.FC<StudentBannerProps> = ({
               <span>{studentEligibility.bannerCtaLabel}</span>
             </button>
           </div>
+          {studentEligibility.isPendingReview && (
+            <div
+              role="status"
+              className="mt-3 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-950 flex items-start gap-2"
+            >
+              <Clock className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+              <span>
+                <strong>Application Pending Admin Verification:</strong> Please wait 2 to 4 hours for Admin approval. Student Plan subscription is disabled until approved — continue using your Free plan in the meantime.
+              </span>
+            </div>
+          )}
           {studentStatus?.status === 'rejected' && (
             <div
               role="status"

@@ -303,29 +303,17 @@ class StudentVerificationService:
         )
 
         now = datetime.now(timezone.utc).replace(tzinfo=None)
-        valid_until = now + timedelta(days=365)  # 1 year verification validity
 
         # 5. Status determination:
-        # High confidence (>= 0.60) -> Auto Approved
-        # Moderate confidence (0.30 - 0.59) -> Pending Manual Review
-        # Low confidence (< 0.30) -> Rejected (Prompt for clearer image)
+        # All submitted applications require manual Admin review (accept or reject).
+        # AI OCR confidence is stored strictly as an advisory signal for Admins.
+        status = StudentVerificationStatus.PENDING_REVIEW.value
         rejection_reason = None
-        reviewed_by = None
-
-        if confidence >= 0.60:
-            status = StudentVerificationStatus.APPROVED.value
-            reviewed_by = "AI_AUTO_VERIFIER"
-            message = (
-                "Congratulations! Your student ID card has been verified automatically. ₹99 Student Plan unlocked!"
-            )
-        elif confidence >= 0.30 or (student_name and college_name and student_id_number):
-            status = StudentVerificationStatus.PENDING_REVIEW.value
-            reviewed_by = "PENDING_ADMIN_REVIEW"
-            message = "Your student ID was received. It is pending quick verification by our team (typically under 10 minutes)."
-        else:
-            status = StudentVerificationStatus.REJECTED.value
-            rejection_reason = "Unable to detect student identity marks or institutional name. Please upload a clear photo of your student ID card."
-            message = rejection_reason
+        reviewed_by = "PENDING_ADMIN_REVIEW"
+        message = (
+            "Your Student ID application has been sent to Admin for review. "
+            "Please wait 2 to 4 hours for verification — you can continue using your Free plan until Admin approves it."
+        )
 
         # 6. Check existing verification for this user
         existing_stmt = select(StudentVerification).where(StudentVerification.user_id == user_id)
@@ -347,7 +335,7 @@ class StudentVerificationService:
             record.status = status
             record.rejection_reason = rejection_reason
             record.reviewed_by = reviewed_by
-            record.valid_until = valid_until if status == StudentVerificationStatus.APPROVED.value else None
+            record.valid_until = None
             record.updated_at = now
         else:
             record = StudentVerification(
@@ -367,7 +355,7 @@ class StudentVerificationService:
                 status=status,
                 rejection_reason=rejection_reason,
                 reviewed_by=reviewed_by,
-                valid_until=valid_until if status == StudentVerificationStatus.APPROVED.value else None,
+                valid_until=None,
                 created_at=now,
                 updated_at=now,
             )

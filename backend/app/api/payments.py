@@ -170,6 +170,45 @@ class CreateOrderRequest(BaseModel):
     billing_email: Optional[str] = None
 
 
+async def _enforce_student_plan_approval(db: AsyncSession, current_user: Optional[User], plan_key: str) -> bool:
+    """Require explicit Admin Student ID approval before allowing ₹99 Student Plan checkout/subscription."""
+    if plan_key != "student":
+        return False
+
+    if not current_user or getattr(current_user, "is_guest", False):
+        raise HTTPException(
+            status_code=403,
+            detail="Please sign in and submit your Student ID for Admin approval before subscribing to the ₹99 Student Plan.",
+        )
+
+    from app.models.student import StudentVerificationStatus
+    from app.services.student.student_verification_service import StudentVerificationService
+
+    verification = await StudentVerificationService.get_user_verification(db, current_user.id)
+    if not verification:
+        raise HTTPException(
+            status_code=403,
+            detail="Please submit your Student ID for Admin verification before subscribing to the ₹99 Student Plan.",
+        )
+
+    if verification.status == StudentVerificationStatus.PENDING_REVIEW.value:
+        raise HTTPException(
+            status_code=403,
+            detail=(
+                "Your Student ID application is pending Admin review. Please wait 2 to 4 hours "
+                "and continue using your Free plan until Admin approves your request."
+            ),
+        )
+
+    if verification.status != StudentVerificationStatus.APPROVED.value:
+        raise HTTPException(
+            status_code=403,
+            detail="Admin approval of your Student ID is required before subscribing to the ₹99 Student Plan.",
+        )
+
+    return True
+
+
 class VerifyPaymentRequest(BaseModel):
     order_id: str
     transaction_id: str
@@ -202,15 +241,8 @@ async def create_payment_order(
     plan_info = PLAN_PRICING[plan_key]
     total_amount: float = float(plan_info["price"])
 
-    # Reflect verified student status accurately for authenticated users
-    student_verified = False
-    if plan_key == "student":
-        if current_user and not getattr(current_user, "is_guest", False):
-            from app.models.student import StudentVerificationStatus
-            from app.services.student.student_verification_service import StudentVerificationService
-
-            verification = await StudentVerificationService.get_user_verification(db, current_user.id)
-            student_verified = bool(verification and verification.status == StudentVerificationStatus.APPROVED.value)
+    # Strictly enforce Admin-approved Student ID before allowing Student Plan checkout
+    student_verified = await _enforce_student_plan_approval(db, current_user, plan_key)
 
     subtotal = round(total_amount / 1.18, 2)
     gst_amount = round(total_amount - subtotal, 2)
@@ -318,6 +350,8 @@ async def verify_payment(
     plan_key = data.plan_id.lower()
     if plan_key not in PLAN_PRICING:
         raise HTTPException(status_code=400, detail=f"Invalid plan '{data.plan_id}'")
+
+    await _enforce_student_plan_approval(db, current_user, plan_key)
 
     plan_info = PLAN_PRICING[plan_key]
 
@@ -699,6 +733,8 @@ async def create_stripe_checkout_session(
     if plan_key not in GLOBAL_PLAN_PRICING:
         raise HTTPException(status_code=400, detail=f"Invalid plan '{data.plan_id}'")
 
+    await _enforce_student_plan_approval(db, current_user, plan_key)
+
     currency = data.currency.upper()
     if currency not in GLOBAL_CURRENCIES:
         raise HTTPException(
@@ -787,6 +823,8 @@ async def verify_stripe_payment(
     plan_key = data.plan_id.lower()
     if plan_key not in GLOBAL_PLAN_PRICING:
         raise HTTPException(status_code=400, detail=f"Invalid plan '{data.plan_id}'")
+
+    await _enforce_student_plan_approval(db, current_user, plan_key)
 
     currency = data.currency.upper()
     if currency not in GLOBAL_CURRENCIES:
