@@ -277,4 +277,36 @@ describe('ScanToPDFToolPage Component', () => {
     expect(screen.getByTestId('camera-scanner-card')).toHaveClass('max-w-3xl');
     expect(screen.getByTestId('camera-viewfinder-frame')).toBeInTheDocument();
   });
+
+  it('compiles valid scanned PNG pages into a local PDF immediately without backend upload', async () => {
+    const api = (await import('@/api/client')).default;
+    const pngBase64 =
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+    const raw = atob(pngBase64);
+    const pngBytes = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) pngBytes[i] = raw.charCodeAt(i);
+
+    const createUrlSpy = vi.fn().mockReturnValue('blob:local-scan-pdf');
+    (URL as any).createObjectURL = createUrlSpy;
+
+    renderComponent();
+    const fileInputs = document.querySelectorAll('input[type="file"]');
+    const dropInput = fileInputs[fileInputs.length - 1] as HTMLInputElement;
+
+    const validScan = new File([pngBytes.buffer as ArrayBuffer], 'valid_scan.png', {
+      type: 'image/png',
+    });
+    fireEvent.change(dropInput, { target: { files: [validScan] } });
+
+    const convertBtn = await screen.findByRole('button', { name: /Convert to PDF/i });
+    fireEvent.click(convertBtn);
+
+    await waitFor(() => {
+      expect(screen.getByText('Processing Complete!')).toBeInTheDocument();
+      const dlLink = screen.getByRole('link', { name: /Download PDF/i });
+      expect(dlLink.getAttribute('href')).toBe('blob:local-scan-pdf');
+    });
+
+    expect(api.post).not.toHaveBeenCalled();
+  });
 });

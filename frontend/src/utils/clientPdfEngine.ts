@@ -289,7 +289,9 @@ export function downloadLocalPDF(result: LocalPDFResult): void {
 export async function imagesToPDFLocally(
   files: File[],
   pageSize: 'fit' | 'a4' | 'letter' = 'a4',
-  margin: 'none' | 'small' | 'large' = 'small'
+  margin: 'none' | 'small' | 'large' = 'small',
+  orientation: 'auto' | 'portrait' | 'landscape' = 'auto',
+  fillPage = false
 ): Promise<LocalPDFResult> {
   const pdfDoc = await PDFDocument.create();
 
@@ -327,15 +329,19 @@ export async function imagesToPDFLocally(
       pageHeight = image.height + marginPt * 2;
     } else {
       const dims = PAGE_SIZES[pageSize] || PAGE_SIZES.a4;
-      pageWidth = dims[0];
-      pageHeight = dims[1];
+      const isLandscape =
+        orientation === 'landscape' || (orientation === 'auto' && image.width > image.height);
+      pageWidth = isLandscape ? dims[1] : dims[0];
+      pageHeight = isLandscape ? dims[0] : dims[1];
     }
 
     const page = pdfDoc.addPage([pageWidth, pageHeight]);
 
     const maxWidth = pageWidth - marginPt * 2;
     const maxHeight = pageHeight - marginPt * 2;
-    const scale = Math.min(maxWidth / image.width, maxHeight / image.height, 1);
+    const scale = fillPage
+      ? Math.min(maxWidth / image.width, maxHeight / image.height)
+      : Math.min(maxWidth / image.width, maxHeight / image.height, 1);
     const scaledWidth = image.width * scale;
     const scaledHeight = image.height * scale;
 

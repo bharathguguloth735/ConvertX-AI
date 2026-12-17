@@ -253,4 +253,19 @@ describe('documentScanner', () => {
     expect(out.data[midIdx + 1]).toBeLessThan(80);
     expect(out.data[midIdx + 2]).toBeLessThan(60);
   });
+
+  it('detects soft-contrast paper on a warm beige desk within milliseconds', () => {
+    // Low-contrast cream paper [232, 230, 224] over warm light-wood desk [194, 184, 168]
+    const img = makeImageData(160, 120, [194, 184, 168]);
+    drawFilledRect(img, 32, 18, 128, 102, [232, 230, 224]);
+
+    const t0 = performance.now();
+    const det = detectDocumentOrItem(img);
+    const elapsedMs = performance.now() - t0;
+
+    expect(det.detected).toBe(true);
+    expect(det.alignmentIssue).toBe('none');
+    expect(det.corners).not.toBeNull();
+    expect(elapsedMs).toBeLessThan(50);
+  });
 });

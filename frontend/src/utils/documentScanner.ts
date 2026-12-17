@@ -185,7 +185,7 @@ function measureQuadEdgeSupport(
         const yy = clamp(py + dy, 1, h - 2);
         for (let dx = -radius; dx <= radius; dx++) {
           const xx = clamp(px + dx, 1, w - 2);
-          if (edges[yy * w + xx] >= 36) {
+          if (edges[yy * w + xx] >= 28) {
             found = true;
             break;
           }
@@ -228,36 +228,48 @@ function computeEdgeAndSmoothMaps(
   h: number
 ): { smooth: Uint8ClampedArray; edges: Float32Array } {
   const smooth = new Uint8ClampedArray(w * h);
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      let acc = 0;
-      let cnt = 0;
-      for (let dy = -1; dy <= 1; dy++) {
-        const yy = y + dy;
-        if (yy < 0 || yy >= h) continue;
-        for (let dx = -1; dx <= 1; dx++) {
-          const xx = x + dx;
-          if (xx < 0 || xx >= w) continue;
-          acc += lum[yy * w + xx];
-          cnt++;
-        }
-      }
-      smooth[y * w + x] = (acc / cnt) | 0;
+  const inv9 = 1 / 9;
+
+  // Border pixels copy directly; interior uses branchless 3x3 box filter
+  for (let x = 0; x < w; x++) {
+    smooth[x] = lum[x];
+    smooth[(h - 1) * w + x] = lum[(h - 1) * w + x];
+  }
+  for (let y = 1; y < h - 1; y++) {
+    const row = y * w;
+    const prevRow = row - w;
+    const nextRow = row + w;
+    smooth[row] = lum[row];
+    smooth[row + w - 1] = lum[row + w - 1];
+    for (let x = 1; x < w - 1; x++) {
+      const sum =
+        lum[prevRow + x - 1] +
+        lum[prevRow + x] +
+        lum[prevRow + x + 1] +
+        lum[row + x - 1] +
+        lum[row + x] +
+        lum[row + x + 1] +
+        lum[nextRow + x - 1] +
+        lum[nextRow + x] +
+        lum[nextRow + x + 1];
+      smooth[row + x] = (sum * inv9) | 0;
     }
   }
 
   const edges = new Float32Array(w * h);
   for (let y = 1; y < h - 1; y++) {
     const row = y * w;
+    const prevRow = row - w;
+    const nextRow = row + w;
     for (let x = 1; x < w - 1; x++) {
-      const tl = smooth[(y - 1) * w + (x - 1)];
-      const t = smooth[(y - 1) * w + x];
-      const tr = smooth[(y - 1) * w + (x + 1)];
-      const l = smooth[row + (x - 1)];
-      const r = smooth[row + (x + 1)];
-      const bl = smooth[(y + 1) * w + (x - 1)];
-      const b = smooth[(y + 1) * w + x];
-      const br = smooth[(y + 1) * w + (x + 1)];
+      const tl = smooth[prevRow + x - 1];
+      const t = smooth[prevRow + x];
+      const tr = smooth[prevRow + x + 1];
+      const l = smooth[row + x - 1];
+      const r = smooth[row + x + 1];
+      const bl = smooth[nextRow + x - 1];
+      const b = smooth[nextRow + x];
+      const br = smooth[nextRow + x + 1];
       const gx = -tl + tr - 2 * l + 2 * r - bl + br;
       const gy = -tl - 2 * t - tr + bl + 2 * b + br;
       edges[row + x] = Math.abs(gx) + Math.abs(gy);
@@ -455,7 +467,10 @@ function fitQuadFromMask(
  * Detects any prominent document, card, or foreground item inside a downscaled
  * RGBA camera frame (`ImageData`) and returns normalized corners & alignment guidance.
  */
-export function detectDocumentOrItem(imageData: ImageData): DetectionResult {
+export function detectDocumentOrItem(
+  imageData: ImageData,
+  precomputedLum?: Uint8ClampedArray
+): DetectionResult {
   const { width: w, height: h, data } = imageData;
   const emptyResult: DetectionResult = {
     detected: false,
@@ -472,7 +487,8 @@ export function detectDocumentOrItem(imageData: ImageData): DetectionResult {
     return emptyResult;
   }
 
-  const lum = extractLuminance(imageData);
+  const lum =
+    precomputedLum && precomputedLum.length === w * h ? precomputedLum : extractLuminance(imageData);
   const { edges } = computeEdgeAndSmoothMaps(lum, w, h);
 
   // 1. Estimate background RGB from outer top/left/right margin strips (less prone to bottom torso/desk bias)
@@ -511,8 +527,8 @@ export function detectDocumentOrItem(imageData: ImageData): DetectionResult {
   }
   const bgMAD = bgVarSum / (bgCount || 1);
 
-  // 2. Edge-bracket enclosure map (captures any textured/colored object bounded by strong edges)
-  const edgeThreshold = 58;
+  // 2. Edge-bracket enclosure map (captures any textured/colored object bounded by edges)
+  const edgeThreshold = 34;
   const rowLeft = new Int16Array(h).fill(-1);
   const rowRight = new Int16Array(h).fill(-1);
   for (let y = 1; y < h - 1; y++) {
@@ -548,7 +564,7 @@ export function detectDocumentOrItem(imageData: ImageData): DetectionResult {
   }
 
   // 3. Pixel-level foreground + edge-enclosed mask
-  const colorThresh = Math.max(58, bgMAD * 1.65);
+  const colorThresh = Math.max(32, bgMAD * 1.42);
   const fgMask = new Uint8Array(w * h);
 
   for (let y = 1; y < h - 1; y++) {
@@ -693,12 +709,12 @@ export function detectDocumentOrItem(imageData: ImageData): DetectionResult {
     for (let y = clamp(yStart, 1, h - 2); y <= clamp(yEnd, 1, h - 2); y++) {
       for (let x = clamp(xStart, 1, w - 2); x <= clamp(xEnd, 1, w - 2); x++) {
         const e = edges[y * w + x];
-        if (e >= 55) hits++;
+        if (e >= 34) hits++;
         if (e > maxE) maxE = e;
         total++;
       }
     }
-    return total > 0 && (hits / total >= 0.08 || maxE >= 90);
+    return total > 0 && (hits / total >= 0.06 || maxE >= 64);
   };
 
   const hasTopEdge = sampleEdgeBand(bx0, bx1, by0 - band, by0 + band);
@@ -743,15 +759,15 @@ export function detectDocumentOrItem(imageData: ImageData): DetectionResult {
 
   const rawCorners = fitQuadFromMask(cleanMask, w, h, bx0, by0, bx1, by1);
   const rawSupports = measureQuadEdgeSupport(edges, w, h, rawCorners);
-  const rawStrongSides = rawSupports.filter((s) => s >= 0.32).length;
+  const rawStrongSides = rawSupports.filter((s) => s >= 0.24).length;
   const rawMeanSupport = rawSupports.reduce((a, b) => a + b, 0) / 4;
 
   let corners: QuadCorners | null =
-    isValidItemQuad(rawCorners) && rawStrongSides >= 3 && rawMeanSupport >= 0.28
+    isValidItemQuad(rawCorners) && rawStrongSides >= 3 && rawMeanSupport >= 0.20
       ? rawCorners
       : null;
 
-  // Fallback to tight upright bounding rectangle only for strictly inset items with strong perimeter contrast
+  // Fallback to tight upright bounding rectangle only for strictly inset items with clear perimeter contrast
   if (!corners && bx0 >= 6 && by0 >= 6 && bx1 <= w - 7 && by1 <= h - 7) {
     const bboxQuad: QuadCorners = [
       { x: bx0 / w, y: by0 / h },
@@ -760,9 +776,9 @@ export function detectDocumentOrItem(imageData: ImageData): DetectionResult {
       { x: bx0 / w, y: (by1 + 1) / h },
     ];
     const bboxSupports = measureQuadEdgeSupport(edges, w, h, bboxQuad);
-    const bboxStrongSides = bboxSupports.filter((s) => s >= 0.32).length;
+    const bboxStrongSides = bboxSupports.filter((s) => s >= 0.24).length;
     const bboxMeanSupport = bboxSupports.reduce((a, b) => a + b, 0) / 4;
-    if (isValidItemQuad(bboxQuad) && bboxStrongSides >= 3 && bboxMeanSupport >= 0.30) {
+    if (isValidItemQuad(bboxQuad) && bboxStrongSides >= 3 && bboxMeanSupport >= 0.22) {
       corners = bboxQuad;
     }
   }
@@ -889,7 +905,7 @@ export function computeHomography(srcQuad: QuadCorners, dstQuad: QuadCorners): n
 export function rectifyQuadImageData(
   srcData: ImageData,
   normalizedCorners: QuadCorners,
-  maxDimension = 1800
+  maxDimension = 1400
 ): ImageData {
   const { width: srcW, height: srcH, data: src } = srcData;
 
@@ -929,17 +945,24 @@ export function rectifyQuadImageData(
 
   const outBytes = new Uint8ClampedArray(outW * outH * 4);
   const [h0, h1, h2, h3, h4, h5, h6, h7] = Hinv;
+  const maxX = srcW - 1;
+  const maxY = srcH - 1;
+  const rowStride = srcW * 4;
 
   for (let v = 0; v < outH; v++) {
-    const rowOut = v * outW;
-    const uTermBaseX = h1 * v + h2;
-    const uTermBaseY = h4 * v + h5;
-    const uTermBaseW = h7 * v + 1;
+    let nx = h1 * v + h2;
+    let ny = h4 * v + h5;
+    let nw = h7 * v + 1;
+    let dstIdx = v * outW * 4;
 
-    for (let u = 0; u < outW; u++) {
-      const wPrime = h6 * u + uTermBaseW;
-      const sx = clamp((h0 * u + uTermBaseX) / wPrime, 0, srcW - 1);
-      const sy = clamp((h3 * u + uTermBaseY) / wPrime, 0, srcH - 1);
+    for (let u = 0; u < outW; u++, nx += h0, ny += h3, nw += h6, dstIdx += 4) {
+      const invW = 1 / nw;
+      let sx = nx * invW;
+      let sy = ny * invW;
+      if (sx < 0) sx = 0;
+      else if (sx > maxX) sx = maxX;
+      if (sy < 0) sy = 0;
+      else if (sy > maxY) sy = maxY;
 
       const x0 = sx | 0;
       const y0 = sy | 0;
@@ -950,17 +973,18 @@ export function rectifyQuadImageData(
       const invFx = 1 - fx;
       const invFy = 1 - fy;
 
-      const p00 = (y0 * srcW + x0) * 4;
-      const p10 = (y0 * srcW + x1) * 4;
-      const p01 = (y1 * srcW + x0) * 4;
-      const p11 = (y1 * srcW + x1) * 4;
+      const row0 = y0 * rowStride;
+      const row1 = y1 * rowStride;
+      const p00 = row0 + x0 * 4;
+      const p10 = row0 + x1 * 4;
+      const p01 = row1 + x0 * 4;
+      const p11 = row1 + x1 * 4;
 
       const w00 = invFx * invFy;
       const w10 = fx * invFy;
       const w01 = invFx * fy;
       const w11 = fx * fy;
 
-      const dstIdx = (rowOut + u) * 4;
       outBytes[dstIdx] = src[p00] * w00 + src[p10] * w10 + src[p01] * w01 + src[p11] * w11;
       outBytes[dstIdx + 1] =
         src[p00 + 1] * w00 + src[p10 + 1] * w10 + src[p01 + 1] * w01 + src[p11 + 1] * w11;
@@ -976,7 +1000,7 @@ export function rectifyQuadImageData(
 }
 
 /**
- * Captures the current `<video>` frame at full resolution, and if `autoAlign` is enabled
+ * Captures the current `<video>` frame at crisp document resolution, and if `autoAlign` is enabled
  * with a valid convex quadrilateral, automatically straightens & crops the item.
  */
 export async function captureAlignedFromVideo(
@@ -984,9 +1008,13 @@ export async function captureAlignedFromVideo(
   corners: QuadCorners | null,
   options: { autoAlign?: boolean; jpegQuality?: number } = {}
 ): Promise<AlignedCaptureResult | null> {
-  const { autoAlign = true, jpegQuality = 0.94 } = options;
-  const srcW = video.videoWidth || 1280;
-  const srcH = video.videoHeight || 720;
+  const { autoAlign = true, jpegQuality = 0.92 } = options;
+  const rawW = video.videoWidth || 1280;
+  const rawH = video.videoHeight || 720;
+  // Cap intermediate capture buffer at 1600px on longest edge so 4K mobile sensors process in <60ms
+  const capScale = Math.max(rawW, rawH) > 1600 ? 1600 / Math.max(rawW, rawH) : 1;
+  const srcW = Math.max(1, Math.round(rawW * capScale));
+  const srcH = Math.max(1, Math.round(rawH * capScale));
 
   const fullCanvas = document.createElement('canvas');
   fullCanvas.width = srcW;

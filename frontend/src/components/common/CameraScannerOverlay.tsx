@@ -186,7 +186,7 @@ export const CameraScannerOverlay: React.FC<CameraScannerOverlayProps> = ({
           {autoCaptureEnabled && isLocking && pct > 0 && (
             <div className="w-32 sm:w-40 h-1.5 bg-slate-900/80 rounded-full overflow-hidden border border-white/15">
               <div
-                className="h-full bg-emerald-400 transition-all duration-100"
+                className="h-full bg-emerald-400 transition-all duration-75"
                 style={{ width: `${pct}%` }}
               />
             </div>

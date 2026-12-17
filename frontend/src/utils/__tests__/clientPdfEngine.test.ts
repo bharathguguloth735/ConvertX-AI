@@ -106,4 +106,20 @@ describe('clientPdfEngine', () => {
     expect(result.filename).toBe('images_document.pdf');
     expect(result.bytes.byteLength).toBeGreaterThan(0);
   });
+
+  it('auto-orients landscape scanned images onto landscape A4 pages when fillPage is enabled', async () => {
+    // Valid 2x1 PNG (landscape)
+    const canvasPng =
+      'iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    const raw = atob(canvasPng);
+    const bytes = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+    const landscapeFile = new File([bytes.buffer as ArrayBuffer], 'wide_scan.png', { type: 'image/png' });
+
+    const result = await imagesToPDFLocally([landscapeFile], 'a4', 'small', 'auto', true);
+    expect(result.pageCount).toBe(1);
+    const loaded = await PDFDocument.load(result.bytes);
+    const size = loaded.getPage(0).getSize();
+    expect(size.width).toBeGreaterThan(size.height);
+  });
 });

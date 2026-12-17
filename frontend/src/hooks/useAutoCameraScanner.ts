@@ -30,13 +30,13 @@ const IDLE_DETECTION: DetectionResult = {
   guidanceText: 'Show item or document in frame',
 };
 
-const ANALYSIS_INTERVAL_MS = 110;
+const ANALYSIS_INTERVAL_MS = 55;
 const ANALYSIS_TARGET_WIDTH = 160;
-const MOTION_STEADY_THRESHOLD = 0.048;
-const CORNER_STEADY_THRESHOLD = 0.045;
-const STABILITY_STEP = 0.18; // ~6 steady frames (~0.66s) -> auto capture
+const MOTION_STEADY_THRESHOLD = 0.065;
+const CORNER_STEADY_THRESHOLD = 0.062;
+const STABILITY_STEP = 0.34; // ~3 steady frames (~0.17s) -> fast auto capture
 const SCENE_SWAP_DIFF = 0.08;
-const AUTO_REARM_MS = 1200;
+const AUTO_REARM_MS = 850;
 
 /**
  * Runs live computer-vision document/item detection on a `<video>` feed,
@@ -148,7 +148,7 @@ export function useAutoCameraScanner({
       return;
     }
 
-    const timer = window.setInterval(() => {
+    const analyzeFrame = () => {
       const video = videoRef.current;
       if (!video || video.readyState < 2 || !video.videoWidth || !video.videoHeight) {
         return;
@@ -195,7 +195,7 @@ export function useAutoCameraScanner({
         }
       }
 
-      const det = detectDocumentOrItem(imgData);
+      const det = detectDocumentOrItem(imgData, currLum);
       setDetection(det);
 
       let cornerDelta = 1;
@@ -204,7 +204,7 @@ export function useAutoCameraScanner({
       if (det.detected && det.corners) {
         lostFramesRef.current = 0;
         cornerDelta = maxCornerDelta(smoothedCornersRef.current, det.corners);
-        activeCorners = smoothQuadCorners(smoothedCornersRef.current, det.corners, 0.38);
+        activeCorners = smoothQuadCorners(smoothedCornersRef.current, det.corners, 0.52);
         smoothedCornersRef.current = activeCorners;
         setSmoothedCorners(activeCorners);
       } else {
@@ -237,20 +237,24 @@ export function useAutoCameraScanner({
             void executeCapture(activeCorners, true, currLum);
           }
         } else {
-          const decayed = Math.max(0, progressRef.current - 0.14);
+          const decayed = Math.max(0, progressRef.current - 0.08);
           progressRef.current = decayed;
           setStabilityProgress(decayed);
         }
       } else {
         if (progressRef.current > 0) {
-          const resetProg = Math.max(0, progressRef.current - 0.3);
+          const resetProg = Math.max(0, progressRef.current - 0.25);
           progressRef.current = resetProg;
           setStabilityProgress(resetProg);
         }
       }
-    }, ANALYSIS_INTERVAL_MS);
+    };
+
+    const initialTimer = window.setTimeout(analyzeFrame, 0);
+    const timer = window.setInterval(analyzeFrame, ANALYSIS_INTERVAL_MS);
 
     return () => {
+      window.clearTimeout(initialTimer);
       window.clearInterval(timer);
     };
   }, [isActive, videoRef, autoCaptureEnabled, executeCapture]);

@@ -154,4 +154,56 @@ describe('useAutoCameraScanner', () => {
     expect(onCapture).toHaveBeenCalledTimes(1);
     expect(onCapture.mock.calls[0][1]).toBe(false);
   });
+
+  it('locks onto a newly aligned document and auto-captures in well under 400ms', async () => {
+    const activeFrame = buildFrameBytes(160, 120, [30, 32, 36], {
+      x0: 36,
+      y0: 20,
+      x1: 124,
+      y1: 100,
+      fg: [240, 242, 245],
+    });
+
+    vi.spyOn(document, 'createElement').mockImplementation((tagName: string) => {
+      const el = originalCreateElement(tagName);
+      if (tagName === 'canvas') {
+        const fakeCanvas = el as HTMLCanvasElement;
+        (fakeCanvas as any).getContext = () => ({
+          drawImage: vi.fn(),
+          getImageData: (_x: number, _y: number, w: number, h: number) =>
+            w === 160 ? activeFrame : buildFrameBytes(w, h, [30, 32, 36]),
+          putImageData: vi.fn(),
+        });
+        (fakeCanvas as any).toDataURL = () => 'data:image/jpeg;base64,fast-auto';
+        (fakeCanvas as any).toBlob = (cb: (b: Blob) => void) =>
+          cb(new Blob(['fast-bytes'], { type: 'image/jpeg' }));
+      }
+      return el;
+    });
+
+    const onCapture = vi.fn();
+    const videoRef = {
+      current: { readyState: 4, videoWidth: 1280, videoHeight: 720 } as HTMLVideoElement,
+    };
+
+    renderHook(() =>
+      useAutoCameraScanner({
+        videoRef,
+        isActive: true,
+        autoCaptureEnabled: true,
+        autoAlignEnabled: true,
+        onCapture,
+      })
+    );
+
+    // 250ms total simulated time is enough for fast lock & capture
+    for (let i = 0; i < 4; i++) {
+      await act(async () => {
+        vi.advanceTimersByTime(60);
+      });
+    }
+
+    expect(onCapture).toHaveBeenCalledTimes(1);
+    expect(onCapture.mock.calls[0][1]).toBe(true);
+  });
 });

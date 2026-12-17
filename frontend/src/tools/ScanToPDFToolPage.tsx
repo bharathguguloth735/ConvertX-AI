@@ -23,6 +23,8 @@ import { BackToToolsButton } from '@/components/BackToToolsButton';
 import { SubscriptionDownloadGate } from '@/components/SubscriptionDownloadGate';
 import { useToolSubscriptionGate } from '@/hooks/useToolSubscriptionGate';
 import { executeSmartBack } from '@/utils/navigationTracker';
+import { imagesToPDFLocally } from '@/utils/clientPdfEngine';
+import toast from 'react-hot-toast';
 import { CustomOutputNameField, buildFinalFilename } from './common/CustomOutputNameField';
 import { GuestModeBanner } from './common/GuestModeBanner';
 import { CameraScannerOverlay } from '@/components/common/CameraScannerOverlay';
@@ -42,6 +44,25 @@ interface ScannedPage {
   previewUrl: string;
   rotation: number;
   filter: 'none' | 'bw' | 'grayscale' | 'contrast';
+}
+
+interface ExtraDownloadPage {
+  url: string;
+  filename: string;
+  size: number;
+}
+
+const MAX_SCAN_EXPORT_DIM = 1800;
+const PASS_THROUGH_MAX_BYTES = 1_800_000;
+
+function revokeBlobUrl(url?: string | null): void {
+  if (url && url.startsWith('blob:') && typeof URL.revokeObjectURL === 'function') {
+    try {
+      URL.revokeObjectURL(url);
+    } catch {
+      // Ignore cleanup errors
+    }
+  }
 }
 
 export type DocumentOutputFormat = 'pdf' | 'jpg';
@@ -65,6 +86,7 @@ export const ScanToPDFToolPage: React.FC = () => {
     download_url: string;
     filename: string;
     size: number;
+    extraPages?: ExtraDownloadPage[];
   } | null>(null);
   const [scanError, setScanError] = useState<string | null>(null);
 
@@ -102,10 +124,15 @@ export const ScanToPDFToolPage: React.FC = () => {
 
   const handleScannerCapture = useCallback(
     (captured: AlignedCaptureResult, isAuto: boolean) => {
+      const hasBlob = captured.blob && captured.blob.size > 0;
+      const previewUrl =
+        hasBlob && typeof URL.createObjectURL === 'function'
+          ? URL.createObjectURL(captured.blob)
+          : captured.dataUrl;
       const newPage: ScannedPage = {
         id: `scan-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         blob: captured.blob,
-        previewUrl: captured.dataUrl,
+        previewUrl,
         rotation: 0,
         filter: 'none',
       };
@@ -338,7 +365,10 @@ export const ScanToPDFToolPage: React.FC = () => {
   const handleConfirmDiscardAndLeave = () => {
     setShowDiscardConfirm(false);
     stopCamera();
-    setPages([]);
+    setPages((prev) => {
+      prev.forEach((p) => revokeBlobUrl(p.previewUrl));
+      return [];
+    });
     executeSmartBack(navigate, {
       fallbackUrl: '/tools?category=pdf',
       locationState: location.state,
@@ -453,54 +483,159 @@ export const ScanToPDFToolPage: React.FC = () => {
 
   // Delete page
   const deletePage = (pageId: string) => {
-    setPages((prev) => prev.filter((page) => page.id !== pageId));
+    setPages((prev) => {
+      const removed = prev.find((page) => page.id === pageId);
+      if (removed) revokeBlobUrl(removed.previewUrl);
+      return prev.filter((page) => page.id !== pageId);
+    });
   };
 
-  // Apply Document Filter onto canvas before submission
+  // Apply adaptive B&W / Contrast / Grayscale filter onto canvas before submission
   const applyFilterToCanvas = (img: HTMLImageElement, filter: string, rotation: number): Promise<Blob> => {
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
+      const natW = Math.max(1, img.naturalWidth || img.width || 1);
+      const natH = Math.max(1, img.naturalHeight || img.height || 1);
+      const scale = Math.min(1, MAX_SCAN_EXPORT_DIM / Math.max(natW, natH));
+      const drawW = Math.max(1, Math.round(natW * scale));
+      const drawH = Math.max(1, Math.round(natH * scale));
+
       const canvas = document.createElement('canvas');
       const isSideways = rotation === 90 || rotation === 270;
-      canvas.width = isSideways ? img.naturalHeight : img.naturalWidth;
-      canvas.height = isSideways ? img.naturalWidth : img.naturalHeight;
+      canvas.width = isSideways ? drawH : drawW;
+      canvas.height = isSideways ? drawW : drawH;
 
-      const ctx = canvas.getContext('2d')!;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        reject(new Error('Canvas context unavailable'));
+        return;
+      }
       ctx.translate(canvas.width / 2, canvas.height / 2);
       ctx.rotate((rotation * Math.PI) / 180);
-      ctx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight / 2);
+      ctx.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
+
+      const cw = canvas.width;
+      const ch = canvas.height;
 
       if (filter === 'bw' || filter === 'grayscale' || filter === 'contrast') {
-        const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const imgData = ctx.getImageData(0, 0, cw, ch);
         const data = imgData.data;
 
-        for (let i = 0; i < data.length; i += 4) {
-          const r = data[i];
-          const g = data[i + 1];
-          const b = data[i + 2];
-          const gray = 0.299 * r + 0.587 * g + 0.114 * b;
+        if (filter === 'bw') {
+          // Block-adaptive document binarization (handles shadows/uneven lighting cleanly)
+          const pixelCount = cw * ch;
+          const lum = new Float32Array(pixelCount);
+          const grid = 16;
+          const tileMax = new Float32Array(grid * grid);
+          const tileSum = new Float32Array(grid * grid);
+          const tileCnt = new Int32Array(grid * grid);
 
-          if (filter === 'bw') {
-            // High-contrast binary document threshold
-            const val = gray > 140 ? 255 : 0;
-            data[i] = val;
-            data[i + 1] = val;
-            data[i + 2] = val;
-          } else if (filter === 'contrast') {
-            // Color-preserving crisp contrast & clarity enhancement
-            data[i] = Math.min(255, Math.max(0, (r - 128) * 1.32 + 128));
-            data[i + 1] = Math.min(255, Math.max(0, (g - 128) * 1.32 + 128));
-            data[i + 2] = Math.min(255, Math.max(0, (b - 128) * 1.32 + 128));
-          } else if (filter === 'grayscale') {
-            data[i] = gray;
-            data[i + 1] = gray;
-            data[i + 2] = gray;
+          for (let y = 0; y < ch; y++) {
+            const gy = Math.min(grid - 1, Math.floor((y * grid) / ch));
+            const rowOff = y * cw;
+            for (let x = 0; x < cw; x++) {
+              const i = rowOff + x;
+              const p = i * 4;
+              const gray = 0.299 * data[p] + 0.587 * data[p + 1] + 0.114 * data[p + 2];
+              lum[i] = gray;
+              const gx = Math.min(grid - 1, Math.floor((x * grid) / cw));
+              const gi = gy * grid + gx;
+              if (gray > tileMax[gi]) tileMax[gi] = gray;
+              tileSum[gi] += gray;
+              tileCnt[gi] += 1;
+            }
+          }
+
+          const tileBg = new Float32Array(grid * grid);
+          for (let gi = 0; gi < grid * grid; gi++) {
+            const mean = tileCnt[gi] > 0 ? tileSum[gi] / tileCnt[gi] : 200;
+            tileBg[gi] = Math.max(90, tileMax[gi] * 0.68 + mean * 0.32);
+          }
+
+          for (let y = 0; y < ch; y++) {
+            const fy = ((y + 0.5) * grid) / ch - 0.5;
+            const gy0 = Math.max(0, Math.min(grid - 1, Math.floor(fy)));
+            const gy1 = Math.max(0, Math.min(grid - 1, gy0 + 1));
+            const wy = Math.max(0, Math.min(1, fy - gy0));
+            const rowOff = y * cw;
+
+            for (let x = 0; x < cw; x++) {
+              const fx = ((x + 0.5) * grid) / cw - 0.5;
+              const gx0 = Math.max(0, Math.min(grid - 1, Math.floor(fx)));
+              const gx1 = Math.max(0, Math.min(grid - 1, gx0 + 1));
+              const wx = Math.max(0, Math.min(1, fx - gx0));
+
+              const bg0 = tileBg[gy0 * grid + gx0] * (1 - wx) + tileBg[gy0 * grid + gx1] * wx;
+              const bg1 = tileBg[gy1 * grid + gx0] * (1 - wx) + tileBg[gy1 * grid + gx1] * wx;
+              const localBg = bg0 * (1 - wy) + bg1 * wy;
+
+              const i = rowOff + x;
+              const val = lum[i] < localBg * 0.80 && lum[i] < 210 ? 0 : 255;
+              const p = i * 4;
+              data[p] = val;
+              data[p + 1] = val;
+              data[p + 2] = val;
+            }
+          }
+        } else {
+          for (let i = 0; i < data.length; i += 4) {
+            const r = data[i];
+            const g = data[i + 1];
+            const b = data[i + 2];
+
+            if (filter === 'contrast') {
+              // Crisp color-preserving contrast & white-point enhancement
+              data[i] = Math.min(255, Math.max(0, (r - 118) * 1.38 + 132));
+              data[i + 1] = Math.min(255, Math.max(0, (g - 118) * 1.38 + 132));
+              data[i + 2] = Math.min(255, Math.max(0, (b - 118) * 1.38 + 132));
+            } else {
+              const gray = 0.299 * r + 0.587 * g + 0.114 * b;
+              data[i] = gray;
+              data[i + 1] = gray;
+              data[i + 2] = gray;
+            }
           }
         }
         ctx.putImageData(imgData, 0, 0);
       }
 
-      canvas.toBlob((blob) => resolve(blob || new Blob()), 'image/jpeg', 0.92);
+      canvas.toBlob((blob) => resolve(blob || new Blob([], { type: 'image/jpeg' })), 'image/jpeg', 0.9);
     });
+  };
+
+  // Process a single scanned page cleanly (zero-copy fast path for clean JPEG/PNG scans)
+  const processPageBlobForFormat = async (
+    page: ScannedPage,
+    targetFormat: DocumentOutputFormat
+  ): Promise<Blob> => {
+    const isJpeg = page.blob.type === 'image/jpeg';
+    const isPng = page.blob.type === 'image/png';
+    const canPassThrough =
+      page.filter === 'none' &&
+      page.rotation === 0 &&
+      page.blob.size > 0 &&
+      page.blob.size <= PASS_THROUGH_MAX_BYTES &&
+      (targetFormat === 'pdf' ? isJpeg || isPng : isJpeg);
+
+    if (canPassThrough) {
+      return page.blob;
+    }
+
+    const img = new Image();
+    let tempUrl: string | null = null;
+    const srcUrl =
+      page.previewUrl ||
+      (typeof URL.createObjectURL === 'function' ? (tempUrl = URL.createObjectURL(page.blob)) : '');
+
+    try {
+      await new Promise<void>((res, rej) => {
+        img.onload = () => res();
+        img.onerror = () => rej(new Error('Unable to read scanned image for processing.'));
+        img.src = srcUrl;
+      });
+      return await applyFilterToCanvas(img, page.filter, page.rotation);
+    } finally {
+      if (tempUrl) revokeBlobUrl(tempUrl);
+    }
   };
 
   // Generate & Download Document in chosen format (PDF or JPG)
@@ -515,53 +650,82 @@ export const ScanToPDFToolPage: React.FC = () => {
     stopCamera();
 
     try {
-      const processedBlobs: Blob[] = [];
+      // Process all pages concurrently for instant multi-page throughput
+      const processedBlobs = await Promise.all(
+        pages.map((page) => processPageBlobForFormat(page, outputFormat))
+      );
 
-      // Process each image with rotation & filter applied
-      for (const page of pages) {
-        const img = new Image();
-        img.src = page.previewUrl;
-        await new Promise((res) => {
-          img.onload = res;
-        });
-        const processedBlob = await applyFilterToCanvas(img, page.filter, page.rotation);
-        processedBlobs.push(processedBlob);
-      }
-
-      // Format Option 1: Clean High-Resolution JPG Image
+      // Format Option 1: Clean High-Resolution JPG Image(s)
       if (outputFormat === 'jpg') {
         const firstBlob = processedBlobs[0];
         const blobUrl = URL.createObjectURL(firstBlob);
         const fileName = buildFinalFilename(customFilename, `scanned_document_${Date.now()}.jpg`, 'jpg');
+        const stem = fileName.replace(/\.jpg$/i, '');
+        const extraPages: ExtraDownloadPage[] | undefined =
+          processedBlobs.length > 1
+            ? processedBlobs.map((b, idx) => ({
+                url: URL.createObjectURL(b),
+                filename: `${stem}_page_${idx + 1}.jpg`,
+                size: b.size,
+              }))
+            : undefined;
+
         window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
         setResult({
           download_url: blobUrl,
           filename: fileName,
           size: firstBlob.size,
+          extraPages,
         });
         setResultFormat('jpg');
+        toast.success(`Scanned ${processedBlobs.length > 1 ? 'images' : 'image'} ready!`);
         return;
       }
 
-      // Step 2: Compile images to searchable PDF via backend
-      const fd = new FormData();
-      processedBlobs.forEach((b, idx) => {
-        fd.append('files', new File([b], `scanned_page_${idx + 1}.jpg`, { type: 'image/jpeg' }));
-      });
+      // Format Option 2: Compile PDF instantaneously in-browser via pdf-lib (zero network upload wait)
       const finalDocName = buildFinalFilename(customFilename, `scanned_document.${outputFormat}`, outputFormat);
+      const imageFiles = processedBlobs.map((b, idx) => {
+        const isPng = b.type === 'image/png';
+        return new File([b], `scanned_page_${idx + 1}.${isPng ? 'png' : 'jpg'}`, {
+          type: isPng ? 'image/png' : 'image/jpeg',
+        });
+      });
+
+      try {
+        const localPdf = await imagesToPDFLocally(imageFiles, 'a4', 'small', 'auto', true);
+        if (localPdf.pageCount > 0) {
+          const pdfBlob = new Blob([localPdf.bytes.buffer as ArrayBuffer], { type: 'application/pdf' });
+          const blobUrl = URL.createObjectURL(pdfBlob);
+          window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+          setResult({
+            download_url: blobUrl,
+            filename: finalDocName,
+            size: pdfBlob.size,
+          });
+          setResultFormat('pdf');
+          toast.success('Scanned PDF ready in seconds!');
+          return;
+        }
+      } catch {
+        // Fallback cleanly to backend compilation for exotic inputs or test mocks
+      }
+
+      const fd = new FormData();
+      imageFiles.forEach((file) => {
+        fd.append('files', file);
+      });
       fd.append('custom_filename', finalDocName);
 
       const pdfRes = await api.post('/pdf/images-to-pdf', fd, {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
 
-      // Format Option 2: PDF Document
       window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
       setResult(pdfRes.data);
       setResultFormat('pdf');
     } catch (err: any) {
       console.error('Scanned document conversion error:', err);
-      setScanError(err.response?.data?.detail || 'Failed to convert scanned document');
+      setScanError(err.response?.data?.detail || err?.message || 'Failed to convert scanned document');
     } finally {
       setIsProcessing(false);
     }
@@ -675,7 +839,12 @@ export const ScanToPDFToolPage: React.FC = () => {
               })()}
               <button
                 onClick={() => {
-                  setPages([]);
+                  revokeBlobUrl(result.download_url);
+                  result.extraPages?.forEach((p) => revokeBlobUrl(p.url));
+                  setPages((prev) => {
+                    prev.forEach((p) => revokeBlobUrl(p.previewUrl));
+                    return [];
+                  });
                   setResult(null);
                   void startCamera();
                 }}
@@ -685,6 +854,27 @@ export const ScanToPDFToolPage: React.FC = () => {
                 <span>Scan New Document</span>
               </button>
             </div>
+
+            {result.extraPages && result.extraPages.length > 1 && !gate.isSubscriptionLocked && (
+              <div className="mt-4 pt-4 border-t border-slate-100">
+                <p className="text-[11px] font-semibold text-slate-500 mb-2">
+                  Download individual scanned JPG pages:
+                </p>
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  {result.extraPages.map((pg, idx) => (
+                    <a
+                      key={pg.filename}
+                      href={pg.url}
+                      download={pg.filename}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>Page {idx + 1}</span>
+                    </a>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         ) : (
           <div className="space-y-6">
@@ -977,7 +1167,12 @@ export const ScanToPDFToolPage: React.FC = () => {
                         />
                         <button
                           type="button"
-                          onClick={() => setPages([])}
+                          onClick={() =>
+                            setPages((prev) => {
+                              prev.forEach((p) => revokeBlobUrl(p.previewUrl));
+                              return [];
+                            })
+                          }
                           className="col-span-2 sm:col-span-1 w-full sm:w-auto text-xs font-semibold text-rose-600 hover:text-rose-700 bg-rose-50/70 sm:bg-transparent hover:bg-rose-50 border border-rose-200/80 sm:border-transparent px-2.5 py-1.5 rounded-xl inline-flex items-center justify-center transition-colors cursor-pointer whitespace-nowrap shrink-0"
                           title="Clear all pages"
                         >
