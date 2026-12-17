@@ -268,4 +268,24 @@ describe('documentScanner', () => {
     expect(det.corners).not.toBeNull();
     expect(elapsedMs).toBeLessThan(50);
   });
+
+  it('detects documents cleanly despite margin clutter, bottom proximity, or window glare', () => {
+    // Scene A: cluttered desk margins + large document near bottom border
+    const cluttered = makeImageData(160, 120, [182, 165, 142]);
+    drawFilledRect(cluttered, 0, 15, 17, 105, [40, 42, 48]);
+    drawFilledRect(cluttered, 143, 20, 159, 95, [55, 50, 45]);
+    drawFilledRect(cluttered, 36, 18, 124, 115, [242, 240, 236]);
+    const detCluttered = detectDocumentOrItem(cluttered);
+    expect(detCluttered.detected).toBe(true);
+    expect(detCluttered.alignmentIssue).toBe('none');
+
+    // Scene B: textured desk + top-left window glare + paper held at bottom
+    const noisy = makeImageData(160, 120, [125, 110, 92]);
+    drawFilledRect(noisy, 0, 0, 44, 29, [225, 228, 232]);
+    drawFilledRect(noisy, 34, 16, 126, 102, [236, 234, 230]);
+    const detNoisy = detectDocumentOrItem(noisy);
+    expect(detNoisy.detected).toBe(true);
+    expect(detNoisy.alignmentIssue).toBe('none');
+    expect(detNoisy.areaRatio).toBeLessThan(0.7);
+  });
 });

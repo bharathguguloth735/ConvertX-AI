@@ -30,11 +30,11 @@ const IDLE_DETECTION: DetectionResult = {
   guidanceText: 'Show item or document in frame',
 };
 
-const ANALYSIS_INTERVAL_MS = 55;
+const ANALYSIS_INTERVAL_MS = 50;
 const ANALYSIS_TARGET_WIDTH = 160;
-const MOTION_STEADY_THRESHOLD = 0.065;
-const CORNER_STEADY_THRESHOLD = 0.062;
-const STABILITY_STEP = 0.34; // ~3 steady frames (~0.17s) -> fast auto capture
+const MOTION_STEADY_THRESHOLD = 0.11;
+const CORNER_STEADY_THRESHOLD = 0.068;
+const STABILITY_STEP = 0.5; // ~2 steady frames (~100ms) -> ultra-fast auto capture
 const SCENE_SWAP_DIFF = 0.08;
 const AUTO_REARM_MS = 850;
 
@@ -129,9 +129,34 @@ export function useAutoCameraScanner({
     [videoRef, autoAlignEnabled, triggerFlash]
   );
 
+  const sampleQuickCorners = useCallback((video: HTMLVideoElement): QuadCorners | null => {
+    try {
+      if (!video.videoWidth || !video.videoHeight || typeof document === 'undefined') return null;
+      const aw = ANALYSIS_TARGET_WIDTH;
+      const ah = Math.max(48, Math.round((ANALYSIS_TARGET_WIDTH * video.videoHeight) / video.videoWidth));
+      if (!analysisCanvasRef.current) {
+        analysisCanvasRef.current = document.createElement('canvas');
+      }
+      const canvas = analysisCanvasRef.current;
+      canvas.width = aw;
+      canvas.height = ah;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (!ctx) return null;
+      ctx.drawImage(video, 0, 0, aw, ah);
+      const imgData = ctx.getImageData(0, 0, aw, ah);
+      return detectDocumentOrItem(imgData).corners;
+    } catch {
+      return null;
+    }
+  }, []);
+
   const manualCapture = useCallback(() => {
-    return executeCapture(smoothedCornersRef.current, false, prevLumRef.current);
-  }, [executeCapture]);
+    let cornersToUse = smoothedCornersRef.current;
+    if (!cornersToUse && autoAlignEnabled && videoRef.current) {
+      cornersToUse = sampleQuickCorners(videoRef.current);
+    }
+    return executeCapture(cornersToUse, false, prevLumRef.current);
+  }, [executeCapture, sampleQuickCorners, autoAlignEnabled, videoRef]);
 
   useEffect(() => {
     if (!isActive) {
@@ -139,6 +164,7 @@ export function useAutoCameraScanner({
       smoothedCornersRef.current = null;
       progressRef.current = 0;
       awaitingNewItemRef.current = false;
+      capturingRef.current = false;
       capturedSignatureLumRef.current = null;
       setDetection(IDLE_DETECTION);
       setSmoothedCorners(null);
@@ -217,7 +243,9 @@ export function useAutoCameraScanner({
       }
 
       const steadyNow =
-        det.detected && motion < MOTION_STEADY_THRESHOLD && cornerDelta < CORNER_STEADY_THRESHOLD;
+        det.detected &&
+        ((cornerDelta < 0.035 && motion < 0.16) ||
+          (motion < MOTION_STEADY_THRESHOLD && cornerDelta < CORNER_STEADY_THRESHOLD));
       setIsSteady(steadyNow);
 
       if (
@@ -236,7 +264,7 @@ export function useAutoCameraScanner({
           if (nextProg >= 1) {
             void executeCapture(activeCorners, true, currLum);
           }
-        } else {
+        } else if (cornerDelta > 0.09 || motion > 0.18) {
           const decayed = Math.max(0, progressRef.current - 0.08);
           progressRef.current = decayed;
           setStabilityProgress(decayed);
@@ -250,10 +278,21 @@ export function useAutoCameraScanner({
       }
     };
 
+    const videoEl = videoRef.current;
+    const onFrameReady = () => analyzeFrame();
+    if (videoEl && typeof videoEl.addEventListener === 'function') {
+      videoEl.addEventListener('loadeddata', onFrameReady);
+      videoEl.addEventListener('playing', onFrameReady);
+    }
+
     const initialTimer = window.setTimeout(analyzeFrame, 0);
     const timer = window.setInterval(analyzeFrame, ANALYSIS_INTERVAL_MS);
 
     return () => {
+      if (videoEl && typeof videoEl.removeEventListener === 'function') {
+        videoEl.removeEventListener('loadeddata', onFrameReady);
+        videoEl.removeEventListener('playing', onFrameReady);
+      }
       window.clearTimeout(initialTimer);
       window.clearInterval(timer);
     };
