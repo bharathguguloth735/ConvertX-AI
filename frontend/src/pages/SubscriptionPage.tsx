@@ -1,5 +1,5 @@
 // ConvertXAI — Dedicated Subscription & Billing Management Page
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Crown } from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
 import { SUBSCRIPTION_PLANS, getNextPlan, isLastSubscription, getPlanTierIndex, getStudentPlanEligibility } from '@/utils/tools';
@@ -21,9 +21,17 @@ export const SubscriptionPage: React.FC = () => {
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
   const [isStudentModalOpen, setIsStudentModalOpen] = useState(false);
   const [selectedTxId, setSelectedTxId] = useState<string | null>(null);
+  const autoOpenedStudentRef = useRef(false);
 
   // Sync user from backend on mount so active plan and quotas are 100% current
   useEffect(() => {
+    if (!autoOpenedStudentRef.current && typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('openStudent') === 'true') {
+        autoOpenedStudentRef.current = true;
+        setIsStudentModalOpen(true);
+      }
+    }
     apiClient.get('/auth/me')
       .then(({ data }) => {
         if (data) {

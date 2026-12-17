@@ -1,5 +1,5 @@
 import React from 'react';
-import { Crown, GraduationCap } from 'lucide-react';
+import { AlertCircle, Crown, GraduationCap } from 'lucide-react';
 import { SUBSCRIPTION_PLANS, getStudentPlanEligibility } from '@/utils/tools';
 
 export interface StudentBannerProps {
@@ -47,6 +47,28 @@ export const StudentBanner: React.FC<StudentBannerProps> = ({
               <span>{studentEligibility.bannerCtaLabel}</span>
             </button>
           </div>
+          {studentStatus?.status === 'rejected' && (
+            <div
+              role="status"
+              className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-900 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+            >
+              <div className="flex items-start gap-2 min-w-0">
+                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                <span>
+                  <strong>Student ID Rejected:</strong>{' '}
+                  {studentStatus?.verification_details?.rejection_reason ||
+                    'Your previous submission was not approved.'}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsStudentModalOpen(true)}
+                className="text-xs font-bold text-rose-700 hover:text-rose-900 underline whitespace-nowrap self-start sm:self-auto shrink-0 cursor-pointer"
+              >
+                Re-upload Clearer ID →
+              </button>
+            </div>
+          )}
         </div>
       )}
 

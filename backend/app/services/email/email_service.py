@@ -1085,5 +1085,88 @@ class EmailService:
         text = f"Hello {name},\n\nUpdate on Ticket #{ticket_id} [{status}]:\n\n{reply_text}\n\nTrack your ticket: {track_url}\n\nBest regards,\n{settings.app_name} Support"
         return await self.send_email(to_email, email_subject, html, text)
 
+    async def send_student_verification_result_email(
+        self,
+        *,
+        to_email: str,
+        student_name: str,
+        college_name: str,
+        status: str,
+        reason: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Notify the student applicant via email when their Student ID verification is approved or rejected."""
+        is_approved = status == "approved"
+        sub_url = f"{settings.frontend_url.rstrip('/')}/dashboard/subscription?openStudent=true"
+        name_esc = html_lib.escape(student_name or "Student")
+        college_esc = html_lib.escape(college_name or "your institution")
+        resolved_reason = reason or "Unclear ID document or unverified credentials."
+        reason_esc = html_lib.escape(resolved_reason)
+        cta_url_esc = html_lib.escape(sub_url, quote=True)
+
+        if is_approved:
+            subject = f"[{settings.app_name}] Student ID Approved — ₹99/mo Plan Unlocked"
+            badge_text = "Student Program • Approved"
+            badge_bg, badge_border, badge_color = "#064e3b", "#10b981", "#6ee7b7"
+            title = "Your Student ID Has Been Approved"
+            decision_html = (
+                f'<p style="margin:0 0 16px 0; font-size:14px; line-height:1.65; color:#cbd5e1;">'
+                f'Great news, <strong style="color:#ffffff;">{name_esc}</strong>! Your Student ID from '
+                f'<strong style="color:#ffffff;">{college_esc}</strong> has been verified. '
+                f'You can now activate the <strong style="color:#fbbf24;">&#8377;99/month Student Plan</strong>.'
+                f"</p>"
+            )
+            cta_label = "Claim Student Plan"
+            text = (
+                f"Hello {student_name},\n\n"
+                f"Your Student ID verification for {college_name} has been APPROVED.\n"
+                f"Activate your ₹99/month Student Plan here: {sub_url}\n\n"
+                f"Best regards,\n{settings.app_name} Team"
+            )
+        else:
+            subject = f"[{settings.app_name}] Student ID Verification Rejected"
+            badge_text = "Student Program • Action Needed"
+            badge_bg, badge_border, badge_color = "#7f1d1d", "#ef4444", "#fecaca"
+            title = "Student ID Verification Rejected"
+            decision_html = (
+                f'<p style="margin:0 0 14px 0; font-size:14px; line-height:1.65; color:#cbd5e1;">'
+                f'Hello <strong style="color:#ffffff;">{name_esc}</strong>, your Student ID submission for '
+                f'<strong style="color:#ffffff;">{college_esc}</strong> was not approved.'
+                f"</p>"
+                f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" '
+                f'style="width:100%; background-color:#0f172a; border:1px solid #ef4444; border-radius:10px; margin:0 0 18px 0;">'
+                f'<tr><td style="padding:14px 16px; font-size:13px; line-height:1.6; color:#fecaca;">'
+                f'<strong style="color:#ffffff;">Rejection Message:</strong> {reason_esc}'
+                f"</td></tr></table>"
+                f'<p style="margin:0 0 16px 0; font-size:13px; line-height:1.6; color:#94a3b8;">'
+                f"Please upload a clearer front photo or PDF of your valid Student ID card to apply again."
+                f"</p>"
+            )
+            cta_label = "Upload Clearer Student ID"
+            text = (
+                f"Hello {student_name},\n\n"
+                f"Your Student ID verification for {college_name} was REJECTED.\n"
+                f"Message: {resolved_reason}\n\n"
+                f"Re-upload a clearer Student ID here: {sub_url}\n\n"
+                f"Best regards,\n{settings.app_name} Team"
+            )
+
+        body_html = (
+            decision_html
+            + f'<div style="text-align:center; padding-top:6px;">'
+            + f'<a href="{cta_url_esc}" style="display:inline-block; background-color:#dc2626; color:#ffffff; '
+            + f'padding:12px 24px; border-radius:10px; font-size:14px; font-weight:700; text-decoration:none;">'
+            + f"{cta_label}</a></div>"
+        )
+        html = self._render_dark_card_shell(
+            badge_text=badge_text,
+            badge_bg=badge_bg,
+            badge_border=badge_border,
+            badge_color=badge_color,
+            title=title,
+            body_html=body_html,
+            footer_text=f"Sent automatically by {settings.app_name} Student Verification Team",
+        )
+        return await self.send_email(to_email, subject, html, text)
+
 
 email_service = EmailService()

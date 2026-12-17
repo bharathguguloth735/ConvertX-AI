@@ -180,3 +180,107 @@ async def test_student_pricing_consistent_99_inr_across_payment_endpoints(mock_u
     assert good_verify.status_code == 200
     assert good_verify.json()["plan"] == "student"
     assert good_verify.json()["amount"] == 99.0
+
+
+@pytest.mark.asyncio
+async def test_admin_reject_hides_from_default_queue_blocks_reapprove_and_notifies_student(
+    mock_user, auth_headers, mock_admin, admin_auth_headers, async_client, monkeypatch
+):
+    """Rejecting removes the row from the default admin list, blocks approve after reject, and notifies the student."""
+    import uuid
+
+    from app.database import AsyncSessionLocal, create_tables
+    from app.models.core import UserNotification
+    from app.models.student import StudentVerification
+    from app.services.email.email_service import email_service
+    from sqlalchemy import select
+
+    await create_tables()
+
+    verif_id = str(uuid.uuid4())
+    roll_num = f"21OSM{uuid.uuid4().hex[:6].upper()}"
+    async with AsyncSessionLocal() as db:
+        db.add(
+            StudentVerification(
+                id=verif_id,
+                user_id=mock_user.id,
+                student_name="Guguloth Bharath",
+                college_name="Osmania University",
+                student_id_number=roll_num,
+                id_card_filename="card.png",
+                id_card_path="student_ids/card.png",
+                ai_confidence_score=0.72,
+                status=StudentVerificationStatus.PENDING_REVIEW.value,
+            )
+        )
+        await db.commit()
+
+    sent_emails = []
+
+    async def fake_send_student_email(**kwargs):
+        sent_emails.append(kwargs)
+        return {"success": True}
+
+    monkeypatch.setattr(email_service, "send_student_verification_result_email", fake_send_student_email)
+
+    # Pending record appears in default admin queue before rejection
+    before_list = await async_client.get("/api/admin/student-verifications", headers=admin_auth_headers)
+    assert before_list.status_code == 200
+    assert any(item["id"] == verif_id for item in before_list.json()["items"])
+
+    custom_reason = "ID photo is too blurry; please upload a clear front scan."
+    reject_res = await async_client.post(
+        f"/api/admin/student-verifications/{verif_id}/review",
+        headers=admin_auth_headers,
+        json={"action": "reject", "reason": custom_reason},
+    )
+    assert reject_res.status_code == 200
+    reject_payload = reject_res.json()
+    assert reject_payload["status"] == "rejected"
+    assert reject_payload["rejection_reason"] == custom_reason
+    assert reject_payload["notification_sent"] is True
+    assert reject_payload["email_sent"] is True
+
+    # Default list excludes rejected records completely
+    after_list = await async_client.get("/api/admin/student-verifications", headers=admin_auth_headers)
+    assert after_list.status_code == 200
+    assert all(item["id"] != verif_id for item in after_list.json()["items"])
+
+    # Rejected record cannot be approved directly afterward
+    approve_after_reject = await async_client.post(
+        f"/api/admin/student-verifications/{verif_id}/review",
+        headers=admin_auth_headers,
+        json={"action": "approve"},
+    )
+    assert approve_after_reject.status_code == 400
+
+    # Student received both email + in-app notification + status details with rejection message
+    assert len(sent_emails) == 1
+    assert sent_emails[0]["to_email"] == mock_user.email
+    assert sent_emails[0]["status"] == "rejected"
+    assert sent_emails[0]["reason"] == custom_reason
+
+    notif_res = await async_client.get("/api/jobs/notifications", headers=auth_headers)
+    assert notif_res.status_code == 200
+    notifs = notif_res.json()["items"]
+    assert any(
+        n.get("event_type") == "student.verification.rejected" and custom_reason in n.get("message", "")
+        for n in notifs
+    )
+
+    async with AsyncSessionLocal() as db:
+        db_notif = (
+            await db.execute(
+                select(UserNotification).where(
+                    UserNotification.user_id == mock_user.id,
+                    UserNotification.event_type == "student.verification.rejected",
+                )
+            )
+        ).scalar_one_or_none()
+        assert db_notif is not None
+        assert custom_reason in db_notif.message
+
+    student_status_res = await async_client.get("/api/student/status", headers=auth_headers)
+    assert student_status_res.status_code == 200
+    assert student_status_res.json()["status"] == "rejected"
+    assert student_status_res.json()["verification_details"]["rejection_reason"] == custom_reason

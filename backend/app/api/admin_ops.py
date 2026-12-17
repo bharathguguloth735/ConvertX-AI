@@ -235,6 +235,63 @@ class StudentReviewRequest(BaseModel):
     reason: Optional[str] = Field(None, max_length=1000)
 
 
+async def _notify_student_verification_decision(
+    db: AsyncSession,
+    record: StudentVerification,
+    *,
+    status_str: str,
+    reason: Optional[str],
+) -> tuple[bool, bool]:
+    """Notify the student applicant via persistent in-app notification + WebSocket and email."""
+    notification_sent = False
+    email_sent = False
+    is_approved = status_str == StudentVerificationStatus.APPROVED.value
+
+    try:
+        from app.services.notification_service import create_and_push_notification
+
+        if is_approved:
+            title = "Student ID Approved — ₹99 Plan Unlocked!"
+            message = f"Your {record.college_name} Student ID has been approved. Activate the ₹99/month Student Plan anytime."
+            severity = "success"
+            event_type = "student.verification.approved"
+        else:
+            title = "Student ID Verification Rejected"
+            message = f"{reason or 'Student ID verification was not approved.'} Click to upload a clearer Student ID."
+            severity = "error"
+            event_type = "student.verification.rejected"
+
+        await create_and_push_notification(
+            user_id=str(record.user_id),
+            title=title,
+            message=message,
+            severity=severity,
+            event_type=event_type,
+            action_url="/dashboard/subscription?openStudent=true",
+        )
+        notification_sent = True
+    except Exception as exc:
+        logger.warning(f"Could not push in-app notification for student verification {record.id}: {exc}")
+
+    try:
+        student_user = await db.scalar(select(User).where(User.id == record.user_id))
+        if student_user and student_user.email:
+            from app.services.email.email_service import email_service
+
+            email_res = await email_service.send_student_verification_result_email(
+                to_email=student_user.email,
+                student_name=record.student_name or student_user.full_name or student_user.username,
+                college_name=record.college_name,
+                status=status_str,
+                reason=reason,
+            )
+            email_sent = bool(email_res.get("success", False))
+    except Exception as exc:
+        logger.warning(f"Could not send email for student verification {record.id}: {exc}")
+
+    return notification_sent, email_sent
+
+
 @router.get("/student-verifications")
 async def list_student_verifications(
     page: int = Query(1, ge=1),
@@ -244,23 +301,39 @@ async def list_student_verifications(
     _: User = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ):
-    """List student ID submissions for verification and admin approval."""
+    """List student ID submissions for verification and admin approval.
+
+    By default (or status='active'), rejected applications are excluded so they no longer
+    clutter the review list. Pass status='rejected' or status='all' explicitly if needed.
+    """
     query = select(StudentVerification)
-    if status:
-        query = query.where(StudentVerification.status == status)
+    count_query = select(func.count(StudentVerification.id))
+
+    if status and status.lower() not in ("all", "active"):
+        query = query.where(StudentVerification.status == status.lower())
+        count_query = count_query.where(StudentVerification.status == status.lower())
+    elif status and status.lower() == "all":
+        pass
+    else:
+        query = query.where(StudentVerification.status != StudentVerificationStatus.REJECTED.value)
+        count_query = count_query.where(StudentVerification.status != StudentVerificationStatus.REJECTED.value)
+
     if search:
         from app.security.input_sanitizer import escape_like
 
         escaped = escape_like(search)
-        query = query.where(
+        search_filter = (
             StudentVerification.student_name.ilike(f"%{escaped}%", escape="\\")
             | StudentVerification.college_name.ilike(f"%{escaped}%", escape="\\")
             | StudentVerification.student_id_number.ilike(f"%{escaped}%", escape="\\")
         )
+        query = query.where(search_filter)
+        count_query = count_query.where(search_filter)
+
     query = query.order_by(desc(StudentVerification.created_at))
     result = await db.execute(query.offset((page - 1) * per_page).limit(per_page))
     items = result.scalars().all()
-    total = await db.scalar(select(func.count(StudentVerification.id))) or 0
+    total = await db.scalar(count_query) or 0
 
     return {
         "total": total,
@@ -300,18 +373,25 @@ async def review_student_verification(
     if not record:
         raise HTTPException(status_code=404, detail="Student verification record not found")
 
+    action = data.action.lower().strip()
     now = datetime.now(timezone.utc).replace(tzinfo=None)
 
-    if data.action.lower() == "approve":
+    if action == "approve":
+        if record.status == StudentVerificationStatus.REJECTED.value:
+            raise HTTPException(
+                status_code=400,
+                detail="Rejected applications cannot be approved directly. Ask the student to submit a clearer Student ID.",
+            )
         record.status = StudentVerificationStatus.APPROVED.value
         record.reviewed_by = f"ADMIN:{admin.username}"
         record.valid_until = now + timedelta(days=365)
         record.rejection_reason = None
         audit(db, admin.id, "student.approved", f"verification_id={record.id}; user_id={record.user_id}")
-    elif data.action.lower() == "reject":
+    elif action == "reject":
         record.status = StudentVerificationStatus.REJECTED.value
         record.reviewed_by = f"ADMIN:{admin.username}"
-        record.rejection_reason = data.reason or "Student ID verification rejected by administrator"
+        record.valid_until = None
+        record.rejection_reason = (data.reason or "").strip() or "Student ID verification rejected by administrator"
         audit(
             db,
             admin.id,
@@ -327,17 +407,27 @@ async def review_student_verification(
             actor_id=admin.id,
             verification_id=record.id,
             user_id=record.user_id,
-            action=data.action.lower(),
+            action=action,
             status=record.status,
             reason=record.rejection_reason,
         ),
         db,
     )
     await db.commit()
+
+    notification_sent, email_sent = await _notify_student_verification_decision(
+        db,
+        record,
+        status_str=record.status,
+        reason=record.rejection_reason,
+    )
     return {
         "message": f"Student verification {record.status}",
         "verification_id": record.id,
         "status": record.status,
+        "rejection_reason": record.rejection_reason,
+        "notification_sent": notification_sent,
+        "email_sent": email_sent,
     }
 
 
